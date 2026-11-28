@@ -370,6 +370,62 @@ void FilePage::BindEditorMenu() {
                             this);
   EventNotifier::Get()->Bind(wxEVT_LSP_DEFINITION, &FilePage::OnDefinition,
                              this);
+  BindDefinitionLink();
+}
+
+void FilePage::BindDefinitionLink() {
+  wxStyledTextCtrl *ctrl = m_editor->GetCtrl();
+  ctrl->Bind(wxEVT_MOTION, &FilePage::OnEditorMouseMove, this);
+  ctrl->Bind(wxEVT_LEFT_DOWN, &FilePage::OnEditorLeftDown, this);
+  ctrl->Bind(wxEVT_KEY_DOWN, &FilePage::OnEditorAltKey, this);
+  ctrl->Bind(wxEVT_KEY_UP, &FilePage::OnEditorAltKey, this);
+  ctrl->Bind(wxEVT_LEAVE_WINDOW, &FilePage::OnEditorLinkReset, this);
+  ctrl->Bind(wxEVT_KILL_FOCUS, &FilePage::OnEditorLinkReset, this);
+}
+
+void FilePage::UpdateDefinitionLink(bool altDown, const wxPoint &point) {
+  wxStyledTextCtrl *ctrl = m_editor->GetCtrl();
+  const int pos = altDown ? ctrl->PositionFromPointClose(point.x, point.y)
+                          : wxSTC_INVALID_POSITION;
+  if (pos == wxSTC_INVALID_POSITION) {
+    m_editor->HideLink();
+  } else {
+    m_editor->ShowLink(pos);
+  }
+}
+
+void FilePage::OnEditorMouseMove(wxMouseEvent &event) {
+  event.Skip();
+  UpdateDefinitionLink(event.AltDown(), event.GetPosition());
+}
+
+void FilePage::OnEditorAltKey(wxKeyEvent &event) {
+  event.Skip(); // Alt alone still opens the menu bar where the system does
+  if (event.GetKeyCode() == WXK_ALT) {
+    const wxPoint mouse =
+        m_editor->GetCtrl()->ScreenToClient(wxGetMousePosition());
+    UpdateDefinitionLink(event.GetEventType() == wxEVT_KEY_DOWN, mouse);
+  }
+}
+
+void FilePage::OnEditorLinkReset(wxEvent &event) {
+  event.Skip();
+  m_editor->HideLink();
+}
+
+void FilePage::OnEditorLeftDown(wxMouseEvent &event) {
+  wxStyledTextCtrl *ctrl = m_editor->GetCtrl();
+  // Alt+Shift+drag is the rectangular selection of the editor.
+  const int pos = event.AltDown() && !event.ShiftDown()
+                      ? ctrl->PositionFromPointClose(event.GetX(), event.GetY())
+                      : wxSTC_INVALID_POSITION;
+  if (pos == wxSTC_INVALID_POSITION) {
+    event.Skip();
+    return;
+  }
+  m_editor->HideLink();
+  ctrl->GotoPos(pos);
+  FindDefinition();
 }
 
 void FilePage::FindDefinition() {

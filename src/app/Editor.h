@@ -57,6 +57,11 @@ public:
   void GotoLine(int line, int column = 1, int length = 0);
   // Selects the word at the caret (nothing when the caret is not in a word).
   void SelectWordAtCaret();
+  // Shows the word at the position `pos` as a link: it is underlined and the
+  // mouse is a hand. Nothing is shown when `pos` is not in a word. One link at
+  // a time; HideLink() takes it away.
+  void ShowLink(int pos);
+  void HideLink();
   void SetTheme(const wxTerminalTheme &theme);
   // Wraps the long lines, or lets them run off to the right.
   void SetWrapLines(bool wrap);
@@ -155,6 +160,11 @@ private:
   static constexpr int kBookmarkMarker = 1; // 25 and up are for folding
   // The indicator of the highlighted word (0 to 7 are for the lexers).
   static constexpr int kWordIndicator = 9;
+  // The indicator of the word that is shown as a link (see ShowLink()).
+  static constexpr int kLinkIndicator = 10;
+  // The hand: the value of `cursorHand` of Scintilla, which wxSTC has no name
+  // for (wxSTC_CURSORNORMAL, _ARROW, _WAIT and _REVERSEARROW are all it has).
+  static constexpr int kHandCursor = 8;
   // A longer selection is not a word; the most places marked in one pass.
   static constexpr size_t kMaxHighlightedWord = 256;
   static constexpr int kMaxHighlights = 2000;
@@ -186,11 +196,14 @@ private:
     ApplySemanticWords();
     InitBookmarks();
     InitWordHighlight();
+    InitLink();
     InitMultipleCarets();
     UpdateLineNumbers();
   }
   // The look of the mark of the highlighted word, in the colours of the theme.
   void InitWordHighlight();
+  // The look of the underline of a link, in the colours of the theme.
+  void InitLink();
   // Turns on editing with many carets and selections: Ctrl+click adds a caret,
   // Ctrl+drag a selection, Alt+Shift+arrows (or Alt+Shift+drag) a rectangular
   // one. What is typed, deleted or pasted goes to every one of them.

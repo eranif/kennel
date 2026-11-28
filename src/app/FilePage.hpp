@@ -231,6 +231,17 @@ private:
   void ShowDefinitionMenu(const std::vector<LspLocation> &locations);
   // The context menu of the editor: Find Definition, and the edit commands.
   void BindEditorMenu();
+  // Alt+click is Find Definition. While Alt is down the word under the mouse is
+  // a link (underlined, with a hand): see UpdateDefinitionLink().
+  void BindDefinitionLink();
+  void OnEditorMouseMove(wxMouseEvent &event);
+  void OnEditorLeftDown(wxMouseEvent &event);
+  void OnEditorAltKey(wxKeyEvent &event);
+  // The mouse left the editor or the editor lost the focus: no link.
+  void OnEditorLinkReset(wxEvent &event);
+  // Shows the word at `point` (in the editor) as a link when `altDown`, and
+  // takes the link away when not.
+  void UpdateDefinitionLink(bool altDown, const wxPoint &point);
   void OnEditorContextMenu(wxContextMenuEvent &event);
   // Puts the caret at the mouse (`screenPos`), unless it is in the selection.
   void MoveCaretToMouse(const wxPoint &screenPos);

@@ -1122,6 +1122,41 @@ void Editor::InitWordHighlight() {
   m_ctrl->IndicatorSetUnder(kWordIndicator, true);
 }
 
+void Editor::InitLink() {
+  m_ctrl->IndicatorSetStyle(kLinkIndicator, wxSTC_INDIC_PLAIN);
+  m_ctrl->IndicatorSetForeground(kLinkIndicator, IsDarkColour(m_theme.bg)
+                                                     ? m_theme.brightBlue
+                                                     : m_theme.blue);
+}
+
+void Editor::ShowLink(int pos) {
+  const int from = m_ctrl->WordStartPosition(pos, /*onlyWordCharacters=*/true);
+  const int to = m_ctrl->WordEndPosition(pos, /*onlyWordCharacters=*/true);
+  // The mouse moves a lot over the same word: nothing to do then.
+  if (from != to && m_ctrl->IndicatorValueAt(kLinkIndicator, from) != 0 &&
+      m_ctrl->IndicatorStart(kLinkIndicator, from) == from &&
+      m_ctrl->IndicatorEnd(kLinkIndicator, from) == to) {
+    return;
+  }
+  HideLink();
+  if (from == to) {
+    return;
+  }
+  m_ctrl->SetIndicatorCurrent(kLinkIndicator);
+  m_ctrl->IndicatorFillRange(from, to - from);
+  m_ctrl->SetSTCCursor(kHandCursor);
+}
+
+void Editor::HideLink() {
+  // The cursor tells whether a link is shown (see ShowLink()).
+  if (m_ctrl->GetSTCCursor() != kHandCursor) {
+    return;
+  }
+  m_ctrl->SetIndicatorCurrent(kLinkIndicator);
+  m_ctrl->IndicatorClearRange(0, m_ctrl->GetLength());
+  m_ctrl->SetSTCCursor(wxSTC_CURSORNORMAL);
+}
+
 void Editor::OnIdle(wxIdleEvent &event) {
   event.Skip();
   if (m_wordsDirty) {
