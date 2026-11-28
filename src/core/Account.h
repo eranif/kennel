@@ -107,6 +107,23 @@ struct Account {
     return inside == root || inside.StartsWith(root + "/");
   }
 
+  // `path` as the start folder sees it: from the folder, with `/`, when the
+  // path is inside it (see IsInRootDir()); otherwise `path` as it is. The start
+  // folder itself is not "inside": it comes back as it is.
+  wxString GetPathInRootDir(const wxString &path) const {
+    wxString root = m_rootDir;
+    wxString inside = path;
+    root.Replace("\\", "/");
+    inside.Replace("\\", "/");
+    while (root.size() > 1 && root.EndsWith("/")) {
+      root.RemoveLast();
+    }
+    if (!IsInRootDir(path) || inside.length() <= root.length()) {
+      return path;
+    }
+    return inside.Mid(root == "/" ? 1 : root.length() + 1);
+  }
+
   bool operator==(const Account &other) const {
     return GetId() == other.GetId() && m_rootDir == other.m_rootDir;
   }

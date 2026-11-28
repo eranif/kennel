@@ -3,9 +3,7 @@
 ## HARD RULE, above all others
 
 **Do EXACTLY what the user tells you. NEVER assume. NEVER put something somewhere
-"for convenience". Do NOT make decisions: ASK.** A class, a place, a name, an approach, a
-behaviour that the user did not give is a decision, and it is the user's: stop and ask one short
-question first.
+"for convenience". When in doubt ASK.
 
 ## HARD RULES for code (apply to all code you write or touch)
 
@@ -55,14 +53,11 @@ In addition, if you have't done so, read @CLAUDE.md
 - **ALWAYS use wxWidgets events for notifications and callbacks.** Avoid `std::function`.
 - **Logging goes through `KLOG_DEBUG()/KLOG_INFO()/KLOG_WARN()/KLOG_ERROR()`**
   (`core/Logger.h`), never `wxLog*`. Output goes to `~/.kennel/logs/kennel.log`.
-- **NEVER name a function `XxxOf(...)` or `XxxFor(...)`.** Not `DistroOf`, `ClientKindOf`,
-  `TmuxTargetOf`, `DefaultIconFor`, `SessionNameFor`, `NodeOf`: the name never says what
+- **NEVER name a function `XxxOf(...)`.** Not `DistroOf`, `ClientKindOf`,
+  `TmuxTargetOf`, `DefaultIconFor`, `NodeOf` etc.: the name never says what
   comes back or what the argument is. Write a verb that says it: `GetDistroNameFrom(shell)`,
   `GetClientKindFrom(executable)`, `IsXxx()` for a bool, `GetXxx()` for a value that is held
-  or worked out, `FindXxx()` for a lookup that can fail. `For` is allowed only when it is
-  absolutely needed, for example when a wxWidgets API we override or call has it
-  (`GetBitmapFor`). The existing `XxxOf` / `XxxFor` functions are debt, to be renamed: do not
-  copy them, and rename one when you touch the code around it.
+  or worked out, `FindXxx()` for a lookup that can fail.
 - **A method on the object, NOT a global helper.** If the question or the work is about one
   of our types (`Session`, `Account`, `AgentDef`, a page), it is a **non-static
   method of that type**: `session.IsTmuxSession()`, `session.GetTmuxTarget(...)`,

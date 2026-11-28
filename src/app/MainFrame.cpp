@@ -586,6 +586,12 @@ void MainFrame::BuildSearchMenu(wxMenuBar *menuBar) {
 #endif
   Bind(wxEVT_MENU, &MainFrame::OnGotoLine, this, XRCID("goto-line"));
   Bind(wxEVT_UPDATE_UI, &MainFrame::OnGotoLineUI, this, XRCID("goto-line"));
+  searchMenu->Append(XRCID("find-definition"), _("Find Definition\tF12"),
+                     _("Go to where the symbol at the caret is defined"));
+  Bind(wxEVT_MENU, &MainFrame::OnFindDefinition, this,
+       XRCID("find-definition"));
+  Bind(wxEVT_UPDATE_UI, &MainFrame::OnFindDefinitionUI, this,
+       XRCID("find-definition"));
   menuBar->Append(searchMenu, _("Search"));
 }
 
@@ -1415,6 +1421,14 @@ void MainFrame::OnFindUI(wxUpdateUIEvent &e) {
 
 void MainFrame::OnGotoLine(wxCommandEvent &) {
   m_mainView->GetSessionsBook()->GotoLine();
+}
+
+void MainFrame::OnFindDefinition(wxCommandEvent &) {
+  m_mainView->GetSessionsBook()->FindDefinition();
+}
+
+void MainFrame::OnFindDefinitionUI(wxUpdateUIEvent &e) {
+  e.Enable(m_mainView->GetSessionsBook()->CanFindDefinition());
 }
 
 void MainFrame::OnGotoLineUI(wxUpdateUIEvent &e) {

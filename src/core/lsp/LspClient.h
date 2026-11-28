@@ -3,8 +3,10 @@
 #include "core/IEditor.h"
 #include "core/Status.h"
 #include "core/lsp/JsonRpcFramer.h"
+#include "core/lsp/LspDefinition.h"
 #include "core/lsp/LspEvent.h"
 #include "core/lsp/LspLanguage.h"
+#include "core/lsp/LspSemanticTokens.h"
 #include "core/lsp/LspServer.h"
 #include "core/lsp/LspServerKey.h"
 
@@ -60,6 +62,18 @@ public:
   // open on the server or the request could not be sent.
   std::optional<RequestID> GetSemanticHighlightsFor(IEditor *editor);
 
+  // The editor wants to know where the symbol at a place of its text is
+  // defined. `line` and `character` are from 0, as the protocol writes them.
+  // `character` counts the bytes of the line, as the editor does: right for a
+  // server that counts in UTF-8 (the one that the client asks for), and for any
+  // server on a line that is ASCII up to the place. A server that counts in
+  // UTF-16 anyway gets the byte offset too (see LspSemanticTokens). The changes
+  // of the text are sent first, as for GetSemanticHighlightsFor(). Returns the
+  // ID of the request: wxEVT_LSP_DEFINITION comes later with it. Nothing when
+  // the file is not open on the server or the request could not be sent.
+  std::optional<RequestID> GetDefinitionFor(IEditor *editor, int line,
+                                            int character);
+
   // The file of the editor is closed, or is going to have another name: the
   // server forgets it. Nothing when it was not open here.
   void CloseDocument(IEditor *editor);
@@ -90,11 +104,17 @@ public:
   void OnServerStderr(std::string buffer);
 
 private:
+  // What a request asks for.
+  enum class RequestKind {
+    kSemanticTokens,
+    kDefinition,
+  };
   // A request that waits for its answer.
   struct Request {
     // What the editor was given, and the editor (IEditor::GetEditorUID()) and
     // the file that it is about.
     RequestID id{0};
+    RequestKind kind{RequestKind::kSemanticTokens};
     FilePageUID editorId{0};
     Account account;
     wxString path;
@@ -119,8 +139,38 @@ private:
   // `textDocument/semanticTokens/full` for the document at `path`: the id of
   // the request of the protocol.
   StatusOr<int> RequestSemanticTokens(const wxString &path);
+  // `textDocument/definition` for the document at `path`, at the place `line`
+  // and `character` (from 0): the id of the request of the protocol.
+  StatusOr<int> RequestDefinition(const wxString &path, int line,
+                                  int character);
+  // Sends the changes of the text of `editor` that the server lacks
+  // (didChange). False when the file is not open on the server, or the message
+  // failed.
+  bool SendPendingChanges(IEditor *editor);
+  // Sends the whole text of `editor` as a change (didChange).
+  bool SendChange(IEditor *editor);
+  // Keeps the request `protocolId` that was sent for `editor`: the ID that the
+  // editor is given.
+  RequestID AddRequest(int protocolId, IEditor *editor, RequestKind kind);
+  // The editor that made `request`, or null when it is not there any more.
+  IEditor *FindRequestingEditor(const Request &request) const;
+  // Puts what `request` knows (its ID and its file) on the answer.
+  void SetRequestOnEvent(const Request &request, LspEvent *event) const;
+  // The server answered `request` with an error: a request for a definition
+  // tells its editor with an event that has no location.
+  void OnRequestFailed(const Request &request, const wxString &error);
+  // Sends wxEVT_LSP_DEFINITION for `request`: with `error` (empty when it
+  // worked) and the `locations` that the server named.
+  void SendDefinitionEvent(const Request &request,
+                           const std::vector<LspLocation> &locations,
+                           const wxString &error);
   // The answer to the request `id` of the protocol.
   void OnResponse(int id, const std::string &result, const wxString &error);
+  void OnSemanticTokensResponse(const Request &request,
+                                const std::string &result);
+  void SendSemanticTokensEvent(const Request &request,
+                               const LspSemanticWords &words);
+  void OnDefinitionResponse(const Request &request, const std::string &result);
 
   // Sends the request `method` with the JSON text `params`: the id of the
   // request.

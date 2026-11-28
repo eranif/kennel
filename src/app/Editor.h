@@ -55,6 +55,8 @@ public:
   // (not past the end of the line), and then the column and the length count
   // characters, not bytes.
   void GotoLine(int line, int column = 1, int length = 0);
+  // Selects the word at the caret (nothing when the caret is not in a word).
+  void SelectWordAtCaret();
   void SetTheme(const wxTerminalTheme &theme);
   // Wraps the long lines, or lets them run off to the right.
   void SetWrapLines(bool wrap);

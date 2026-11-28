@@ -480,7 +480,7 @@ MainNotebook::FindOrOpenFile(const Account &account, const FileLocation &where,
       // Fetched on a worker thread: the page comes later, and the caret goes
       // to `where` when it does.
       OpenRemoteFile(host, where.path, searchDirs, where.line, where.column,
-                     where.length);
+                     where.length, where.selectWord);
       return nullptr;
     }
     OpenLocalFile(path);
@@ -491,7 +491,7 @@ MainNotebook::FindOrOpenFile(const Account &account, const FileLocation &where,
     ShowPage(page);
   }
   if (page != nullptr && where.line > 0) {
-    page->GotoLine(where.line, where.column, where.length);
+    page->GotoLocation(where);
   }
   return page;
 }
@@ -1166,11 +1166,13 @@ void MainNotebook::OnFileSaveDone(FileEvent &e) {
 void MainNotebook::OpenRemoteFile(const RemoteHostDetails &remoteHost,
                                   const wxString &clickedPath,
                                   const std::vector<wxString> &searchDirs,
-                                  int line, int column, int length) {
+                                  int line, int column, int length,
+                                  bool selectWord) {
   KLOG_DEBUG() << "Opening remote file: " << clickedPath;
   const wxString key = FileEvent::MakeKey(clickedPath, remoteHost);
   if (line > 0) {
-    m_gotoAfterFetch[key] = FileLocation{clickedPath, line, column, length};
+    m_gotoAfterFetch[key] =
+        FileLocation{clickedPath, line, column, length, selectWord};
   }
   if (!m_fetchingRemote.insert(key).second) {
     // A previous click, or the restore of the file, is still
@@ -1294,7 +1296,7 @@ void MainNotebook::OnRemoteFileRead(const RemoteReadResult &result) {
   ShowRemoteFile(result.remoteHost, path, text, editable, reload, restoring);
   if (target) {
     if (auto *page = FindFile(FileEvent::MakeKey(path, result.remoteHost))) {
-      page->GotoLine(target->line, target->column, target->length);
+      page->GotoLocation(*target);
     }
   }
 }
@@ -1388,7 +1390,7 @@ void MainNotebook::OpenFileAt(const FileLocation &where) {
     return;
   }
   if (auto *page = FindFile(wxFileName(where.path).GetFullPath())) {
-    page->GotoLine(where.line, where.column, where.length);
+    page->GotoLocation(where);
   }
 }
 
@@ -2102,6 +2104,16 @@ void MainNotebook::GotoLine() {
 }
 
 bool MainNotebook::CanGotoLine() const {
+  return dynamic_cast<FilePage *>(GetCurrentPage()) != nullptr;
+}
+
+void MainNotebook::FindDefinition() {
+  if (auto *file = dynamic_cast<FilePage *>(GetCurrentPage())) {
+    file->FindDefinition();
+  }
+}
+
+bool MainNotebook::CanFindDefinition() const {
   return dynamic_cast<FilePage *>(GetCurrentPage()) != nullptr;
 }
 

@@ -644,6 +644,13 @@ void Editor::GotoLine(int line, int column, int length) {
   m_ctrl->VerticalCentreCaret();
 }
 
+void Editor::SelectWordAtCaret() {
+  const int pos = m_ctrl->GetCurrentPos();
+  m_ctrl->SetSelection(
+      m_ctrl->WordStartPosition(pos, /*onlyWordCharacters=*/true),
+      m_ctrl->WordEndPosition(pos, /*onlyWordCharacters=*/true));
+}
+
 void Editor::InitBookmarks() {
   m_ctrl->SetMarginMask(kBookmarkMargin, 1 << kBookmarkMarker);
   m_ctrl->SetMarginWidth(kBookmarkMargin, m_ctrl->FromDIP(14));

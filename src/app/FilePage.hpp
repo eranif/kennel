@@ -7,7 +7,9 @@
 #include "app/SearchablePage.hpp"
 #include "core/Account.h"
 #include "core/FileEvent.hpp"
+#include "core/FileLocation.h"
 #include "core/IEditor.h"
+#include "core/lsp/LspDefinition.h"
 #include "core/lsp/LspManager.h"
 #include "terminal_theme.h"
 
@@ -143,6 +145,13 @@ public:
   // that many characters, is selected, and the column and the length count
   // characters, not bytes (what a search reports).
   void GotoLine(int line, int column = 1, int length = 0);
+  // GotoLine() for a FileLocation: also selects the word at the place when
+  // `where.selectWord` says so.
+  void GotoLocation(const FileLocation &where);
+  // Asks the language server where the symbol at the caret is defined (see
+  // OnDefinition()). Says so in the status bar when the file has no language
+  // server that can answer.
+  void FindDefinition();
   // Saved before a move of the caret that may be taken back (GotoLine() as the
   // user types), and put back with SetViewState(). That also cancels the
   // centring that GotoLine() has still to do.
@@ -200,6 +209,42 @@ private:
   // The language server named the words of the text: the editor colours them
   // when the event answers a request of this page.
   void OnSemanticTokens(LspSemanticTokensEvent &event);
+  // The language server named the places where the symbol is defined: the one
+  // place is shown, several are listed in a popup menu, and the status bar says
+  // when there is none or the request failed. Only for the last request of this
+  // page (m_definitionRequestId): an older answer is for a place that the user
+  // has left.
+  void OnDefinition(LspDefinitionEvent &event);
+  // Tells the user what the answer of the server is: the place, the list of
+  // places, or why there is none.
+  void ShowDefinitionResult(const LspDefinitionEvent &event);
+  // Shows the file of `location` with the word at the place selected.
+  void OpenDefinition(const LspLocation &location);
+  // The text of an item of the menu of the definitions: the path (from the
+  // folder of the session when it is inside it) and the line.
+  wxString GetDefinitionLabel(const LspLocation &location) const;
+  // Puts `locations` in `menu` (up to kMaxDefinitions; a last item that does
+  // nothing says how many more there are).
+  void AppendDefinitionItems(wxMenu *menu,
+                             const std::vector<LspLocation> &locations);
+  // Lists `locations` in a popup menu at the caret; the one chosen is shown.
+  void ShowDefinitionMenu(const std::vector<LspLocation> &locations);
+  // The context menu of the editor: Find Definition, and the edit commands.
+  void BindEditorMenu();
+  void OnEditorContextMenu(wxContextMenuEvent &event);
+  // Puts the caret at the mouse (`screenPos`), unless it is in the selection.
+  void MoveCaretToMouse(const wxPoint &screenPos);
+  // Whether `screenPos` is over the margins of the editor (line numbers,
+  // bookmarks), which have no menu.
+  bool IsInMargin(const wxPoint &screenPos) const;
+  // Just below the caret, in the coordinates of the editor: where a menu that
+  // is not opened by the mouse goes.
+  wxPoint GetCaretPoint() const;
+  // The edit commands (Undo ... Select All) in `menu`: each item is added and
+  // bound to OnEditCommand() together.
+  void AppendEditItems(wxMenu *menu);
+  void AppendEditItem(wxMenu *menu, int id, bool enabled);
+  void OnEditCommand(wxCommandEvent &event);
   // The tools of the bookmarks and of the editor options on the toolbar.
   void OnBookmarkTool(wxCommandEvent &event);
   // The user toggled Show Line Numbers or Highlight Word on the toolbar.
@@ -268,6 +313,9 @@ private:
   // The requests of this page that wait for their answer (see
   // LspManager::GetSemanticHighlightsFor()).
   std::unordered_set<RequestID> m_lspRequestIds;
+  // The request of the last Find Definition that waits for its answer (0:
+  // none).
+  RequestID m_definitionRequestId{0};
   // See GetEditorUID().
   const FilePageUID m_uid;
   // Lets Ctrl+Tab (and the other global shortcuts) work while the

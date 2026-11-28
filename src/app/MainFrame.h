@@ -134,6 +134,8 @@ private:
   // Go to Line: the box on top of the file that is showing.
   void OnGotoLine(wxCommandEvent &e);
   void OnGotoLineUI(wxUpdateUIEvent &e);
+  void OnFindDefinition(wxCommandEvent &e);
+  void OnFindDefinitionUI(wxUpdateUIEvent &e);
 
   // Build the search menu
   void BuildSearchMenu(wxMenuBar *menuBar);

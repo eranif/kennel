@@ -12,6 +12,9 @@ struct FileLocation {
   // How many characters to select from the place (a match of a search), and
   // then `column` and `length` count characters, not bytes. 0: no selection.
   int length{0};
+  // Select the word that is at the place (the name that a language server
+  // found). Without a `length`.
+  bool selectWord{false};
 };
 
 // Splits "path:line:column" (the column is optional) into its parts. The path

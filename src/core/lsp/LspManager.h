@@ -104,6 +104,15 @@ public:
   // that the server is.
   std::optional<RequestID> GetSemanticHighlightsFor(IEditor *editor);
 
+  // The editor wants to know where the symbol at a place of its text is
+  // defined (`line` and `character` from 0, `character` in bytes). Like
+  // GetSemanticHighlightsFor(), the manager only gives the call to the client
+  // of the server of the file (LspClient::GetDefinitionFor()); the answer comes
+  // as wxEVT_LSP_DEFINITION with the returned ID. Nothing (std::nullopt) when
+  // the server is not ready, or will never be, or does not have the file.
+  std::optional<RequestID> GetDefinitionFor(IEditor *editor, int line,
+                                            int character);
+
   // The client of the server of `key` when it is ready. Otherwise an error that
   // says why (StatusCode):
   //  - kUnavailable: it is not ready yet (a server that is not known yet is
@@ -152,6 +161,10 @@ private:
     SessionRef m_ref;
   };
 
+  // The client of the server of the file of `editor`, when it is ready: starts
+  // the server when there is none. Null when it is not ready (or never will
+  // be).
+  std::shared_ptr<LspClient> GetReadyClientFor(IEditor *editor);
   // The client of the server of the file of `editor`, or null when the server
   // is not known. Never starts a server.
   std::shared_ptr<LspClient> FindClient(const IEditor &editor) const;

@@ -496,13 +496,13 @@ bool LspManager::NotifyOpened(IEditor *editor) {
   return (*client)->NotifyOpened(editor);
 }
 
-std::optional<RequestID> LspManager::GetSemanticHighlightsFor(IEditor *editor) {
+std::shared_ptr<LspClient> LspManager::GetReadyClientFor(IEditor *editor) {
   if (m_isShutdown || editor == nullptr) {
-    return std::nullopt;
+    return nullptr;
   }
   const std::optional<LspServerKey> key = editor->GetServerKey();
   if (!key) {
-    return std::nullopt;
+    return nullptr;
   }
   // Starts the server when there is none. When it is not ready yet,
   // wxEVT_LSP_SERVER_READY tells the editor to ask again.
@@ -510,9 +510,21 @@ std::optional<RequestID> LspManager::GetSemanticHighlightsFor(IEditor *editor) {
   if (!client.ok()) {
     KLOG_DEBUG() << "LSP | " << editor->GetFilePath() << ": "
                  << client.status().message();
-    return std::nullopt;
+    return nullptr;
   }
-  return (*client)->GetSemanticHighlightsFor(editor);
+  return *client;
+}
+
+std::optional<RequestID> LspManager::GetSemanticHighlightsFor(IEditor *editor) {
+  const auto client = GetReadyClientFor(editor);
+  return client ? client->GetSemanticHighlightsFor(editor) : std::nullopt;
+}
+
+std::optional<RequestID> LspManager::GetDefinitionFor(IEditor *editor, int line,
+                                                      int character) {
+  const auto client = GetReadyClientFor(editor);
+  return client ? client->GetDefinitionFor(editor, line, character)
+                : std::nullopt;
 }
 
 void LspManager::NotifyClosed(IEditor *editor) {

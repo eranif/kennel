@@ -182,6 +182,11 @@ public:
   // CanGotoLine() is for the menu item and the key.
   void GotoLine();
   bool CanGotoLine() const;
+  // Find Definition: asks the language server where the symbol at the caret of
+  // the file that is showing is defined. CanFindDefinition() is for the menu
+  // item: true while a file is showing.
+  void FindDefinition();
+  bool CanFindDefinition() const;
 
   // Opens an empty editor page named "Untitled" (the file is asked for when
   // the user saves it).
@@ -220,7 +225,7 @@ public:
   void OpenRemoteFile(const RemoteHostDetails &remoteHost,
                       const wxString &clickedPath,
                       const std::vector<wxString> &searchDirs, int line = 0,
-                      int column = 0, int length = 0);
+                      int column = 0, int length = 0, bool selectWord = false);
 
   // Shows `text`, fetched from `path` on `remoteHost`, in an editor page.
   // Saving writes it back over SFTP. An already-open page is refreshed, unless

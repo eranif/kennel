@@ -37,6 +37,10 @@ const int ID_BOOKMARK_TOGGLE = wxWindow::NewControlId();
 const int ID_BOOKMARK_NEXT = wxWindow::NewControlId();
 const int ID_BOOKMARK_PREVIOUS = wxWindow::NewControlId();
 const int ID_BOOKMARK_CLEAR = wxWindow::NewControlId();
+// The most places that the menu of the definitions lists, and the first ID of
+// them.
+constexpr int kMaxDefinitions = 40;
+const int ID_DEFINITION_FIRST = wxWindow::NewControlId(kMaxDefinitions);
 } // namespace
 
 FilePage::FilePage(wxWindow *parent, const wxString &path,
@@ -127,6 +131,7 @@ FilePage::FilePage(wxWindow *parent, const wxString &path,
   EventNotifier::Get()->Bind(wxEVT_PAGE_ADDED, &FilePage::OnPageAdded, this);
   EventNotifier::Get()->Bind(wxEVT_LSP_SERVER_READY,
                              &FilePage::OnLspServerReady, this);
+  BindEditorMenu();
 }
 
 void FilePage::ApplyToolBarStyle() { toolbar::ApplyStyle(m_toolbar); }
@@ -211,6 +216,8 @@ FilePage::~FilePage() {
   EventNotifier::Get()->Unbind(wxEVT_PAGE_ADDED, &FilePage::OnPageAdded, this);
   EventNotifier::Get()->Unbind(wxEVT_LSP_SERVER_READY,
                                &FilePage::OnLspServerReady, this);
+  EventNotifier::Get()->Unbind(wxEVT_LSP_DEFINITION, &FilePage::OnDefinition,
+                               this);
   if (m_saveThread.joinable()) {
     m_saveThread.join();
   }
@@ -345,6 +352,7 @@ void FilePage::NotifyLspTerminated() {
   // registers again when a new server is ready.
   m_lspState = EditorLspState::kPendingReady;
   m_lspRequestIds.clear();
+  m_definitionRequestId = 0;
 }
 
 void FilePage::OnSemanticTokens(LspSemanticTokensEvent &event) {
@@ -352,6 +360,198 @@ void FilePage::OnSemanticTokens(LspSemanticTokensEvent &event) {
   // The answer of a request of this page, and of nobody else.
   if (m_lspRequestIds.erase(event.GetRequestId()) != 0) {
     m_editor->SetSemanticWords(event.GetWords());
+  }
+}
+
+void FilePage::BindEditorMenu() {
+  // The menu is ours: the editor does not show its own.
+  m_editor->GetCtrl()->UsePopUp(wxSTC_POPUP_NEVER);
+  m_editor->GetCtrl()->Bind(wxEVT_CONTEXT_MENU, &FilePage::OnEditorContextMenu,
+                            this);
+  EventNotifier::Get()->Bind(wxEVT_LSP_DEFINITION, &FilePage::OnDefinition,
+                             this);
+}
+
+void FilePage::FindDefinition() {
+  wxStyledTextCtrl *ctrl = m_editor->GetCtrl();
+  const int pos = ctrl->GetCurrentPos();
+  const int line = ctrl->LineFromPosition(pos);
+  // The position of the server: the line from 0, and the bytes of the line.
+  const int character = pos - ctrl->PositionFromLine(line);
+  const auto requestId =
+      LspManager::Get().GetDefinitionFor(this, line, character);
+  if (!requestId) {
+    GetMainFrame()->SetActivityText(
+        _("No language server can tell where this is defined"));
+    return;
+  }
+  m_definitionRequestId = *requestId;
+}
+
+void FilePage::OnDefinition(LspDefinitionEvent &event) {
+  event.Skip();
+  // The answer to the last request of this page, and of nobody else: an older
+  // one is for a place that the user has left.
+  if (event.GetRequestId() != m_definitionRequestId) {
+    return;
+  }
+  m_definitionRequestId = 0;
+  ShowDefinitionResult(event);
+}
+
+void FilePage::ShowDefinitionResult(const LspDefinitionEvent &event) {
+  const std::vector<LspLocation> &locations = event.GetLocations();
+  if (!event.GetString().empty()) {
+    GetMainFrame()->SetActivityText(
+        wxString::Format(_("Find Definition failed: %s"), event.GetString()));
+  } else if (locations.empty()) {
+    GetMainFrame()->SetActivityText(_("No definition found"));
+  } else if (locations.size() == 1) {
+    OpenDefinition(locations[0]);
+  } else if (!IsShownOnScreen()) {
+    // The answer came after the user went to another page: a menu on a page
+    // that is not showing has no place.
+    GetMainFrame()->SetActivityText(
+        _("Several definitions were found: press F12 again in the file"));
+  } else {
+    ShowDefinitionMenu(locations);
+  }
+}
+
+void FilePage::OpenDefinition(const LspLocation &location) {
+  GetMainView()->GetSessionsBook()->FindOrOpenFile(
+      GetAccount(), {location.path, location.line, location.column, 0, true});
+}
+
+wxString FilePage::GetDefinitionLabel(const LspLocation &location) const {
+  // Inside the folder of the session: the path from that folder.
+  const wxString path = m_sessionAccount
+                            ? m_sessionAccount->GetPathInRootDir(location.path)
+                            : location.path;
+  return wxString::Format("%s:%d", path, location.line);
+}
+
+void FilePage::AppendDefinitionItems(
+    wxMenu *menu, const std::vector<LspLocation> &locations) {
+  const int count = std::min<int>(locations.size(), kMaxDefinitions);
+  for (int i = 0; i < count; ++i) {
+    menu->Append(ID_DEFINITION_FIRST + i, GetDefinitionLabel(locations[i]));
+  }
+  if (count < static_cast<int>(locations.size())) {
+    // Said, not cut in silence; it does nothing.
+    menu->Append(wxID_ANY,
+                 wxString::Format(_("... and %d more"),
+                                  static_cast<int>(locations.size()) - count))
+        ->Enable(false);
+  }
+}
+
+void FilePage::ShowDefinitionMenu(const std::vector<LspLocation> &locations) {
+  wxMenu menu;
+  AppendDefinitionItems(&menu, locations);
+  menu.Bind(
+      wxEVT_MENU,
+      [this, locations](wxCommandEvent &event) {
+        OpenDefinition(locations[event.GetId() - ID_DEFINITION_FIRST]);
+      },
+      ID_DEFINITION_FIRST, ID_DEFINITION_FIRST + kMaxDefinitions - 1);
+  // Where the caret is: the answer came later, and the mouse may be far away.
+  m_editor->GetCtrl()->PopupMenu(&menu, GetCaretPoint());
+}
+
+wxPoint FilePage::GetCaretPoint() const {
+  wxStyledTextCtrl *ctrl = m_editor->GetCtrl();
+  const int pos = ctrl->GetCurrentPos();
+  wxPoint point = ctrl->PointFromPosition(pos);
+  point.y += ctrl->TextHeight(ctrl->LineFromPosition(pos)); // Below the line
+  // The caret may be out of the view (the user scrolled): the menu stays in it.
+  const wxSize size = ctrl->GetClientSize();
+  point.x = std::clamp(point.x, 0, size.x);
+  point.y = std::clamp(point.y, 0, size.y);
+  return point;
+}
+
+bool FilePage::IsInMargin(const wxPoint &screenPos) const {
+  if (screenPos == wxDefaultPosition) {
+    return false; // The menu key
+  }
+  wxStyledTextCtrl *ctrl = m_editor->GetCtrl();
+  int width = 0;
+  for (int margin = 0; margin < ctrl->GetMarginCount(); ++margin) {
+    width += ctrl->GetMarginWidth(margin);
+  }
+  return ctrl->ScreenToClient(screenPos).x < width;
+}
+
+void FilePage::MoveCaretToMouse(const wxPoint &screenPos) {
+  if (screenPos == wxDefaultPosition) {
+    return; // The menu key: the caret is where the user is
+  }
+  wxStyledTextCtrl *ctrl = m_editor->GetCtrl();
+  const int pos = ctrl->PositionFromPoint(ctrl->ScreenToClient(screenPos));
+  if (pos != wxSTC_INVALID_POSITION &&
+      (pos < ctrl->GetSelectionStart() || pos > ctrl->GetSelectionEnd())) {
+    ctrl->GotoPos(pos);
+  }
+}
+
+void FilePage::OnEditorContextMenu(wxContextMenuEvent &event) {
+  const wxPoint screenPos = event.GetPosition();
+  if (IsInMargin(screenPos)) {
+    return; // The line numbers and the bookmarks have no menu
+  }
+  MoveCaretToMouse(screenPos);
+  wxMenu menu;
+  menu.Append(XRCID("find-definition"), _("Find Definition\tF12"));
+  menu.Bind(
+      wxEVT_MENU, [this](wxCommandEvent &) { FindDefinition(); },
+      XRCID("find-definition"));
+  menu.AppendSeparator();
+  AppendEditItems(&menu);
+  wxStyledTextCtrl *ctrl = m_editor->GetCtrl();
+  // At the mouse, or at the caret when the menu key opened it.
+  ctrl->PopupMenu(&menu, screenPos == wxDefaultPosition
+                             ? GetCaretPoint()
+                             : ctrl->ScreenToClient(screenPos));
+}
+
+void FilePage::AppendEditItems(wxMenu *menu) {
+  wxStyledTextCtrl *ctrl = m_editor->GetCtrl();
+  const bool hasSelection =
+      ctrl->GetSelectionStart() != ctrl->GetSelectionEnd();
+  AppendEditItem(menu, wxID_UNDO, ctrl->CanUndo());
+  AppendEditItem(menu, wxID_REDO, ctrl->CanRedo());
+  menu->AppendSeparator();
+  AppendEditItem(menu, wxID_CUT, hasSelection && ctrl->IsEditable());
+  AppendEditItem(menu, wxID_COPY, hasSelection);
+  AppendEditItem(menu, wxID_PASTE, ctrl->CanPaste());
+  menu->AppendSeparator();
+  AppendEditItem(menu, wxID_SELECTALL, true);
+}
+
+void FilePage::AppendEditItem(wxMenu *menu, int id, bool enabled) {
+  menu->Append(id)->Enable(enabled);
+  // The menu lives only for the PopupMenu() call, and the page outlives it.
+  menu->Bind(wxEVT_MENU, &FilePage::OnEditCommand, this, id);
+}
+
+void FilePage::OnEditCommand(wxCommandEvent &event) {
+  wxStyledTextCtrl *ctrl = m_editor->GetCtrl();
+  switch (event.GetId()) {
+  case wxID_UNDO:
+    return ctrl->Undo();
+  case wxID_REDO:
+    return ctrl->Redo();
+  case wxID_CUT:
+    return ctrl->Cut();
+  case wxID_COPY:
+    return ctrl->Copy();
+  case wxID_PASTE:
+    return ctrl->Paste();
+  case wxID_SELECTALL:
+    return ctrl->SelectAll();
+  default:
+    return;
   }
 }
 
@@ -608,6 +808,13 @@ void FilePage::GotoLine(int line, int column, int length) {
       m_editor->GetCtrl()->VerticalCentreCaret();
     }
   });
+}
+
+void FilePage::GotoLocation(const FileLocation &where) {
+  GotoLine(where.line, where.column, where.length);
+  if (where.selectWord) {
+    m_editor->SelectWordAtCaret();
+  }
 }
 
 void FilePage::OnKeyDown(wxKeyEvent &event) {

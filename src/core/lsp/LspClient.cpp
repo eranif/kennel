@@ -5,6 +5,7 @@
 #include "core/IManager.h"
 #include "core/Logger.h"
 #include "core/json.hpp"
+#include "core/lsp/LspDefinition.h"
 #include "core/lsp/LspSemanticTokens.h"
 #include "core/lsp/LspUri.h"
 
@@ -175,46 +176,100 @@ bool LspClient::NotifyOpened(IEditor *editor) {
   return true;
 }
 
-std::optional<RequestID> LspClient::GetSemanticHighlightsFor(IEditor *editor) {
+bool LspClient::SendPendingChanges(IEditor *editor) {
   if (editor == nullptr) {
-    return std::nullopt;
+    return false;
   }
-  const wxString path = editor->GetFilePath();
-  const uint64_t changeCounter = editor->GetChangeCounter();
-
   // The server has the file since NotifyOpened(), or it is not ready.
   const auto known = m_changeCounters.find(editor->GetEditorUID());
   if (known == m_changeCounters.end()) {
-    return std::nullopt;
+    return false;
   }
-  // The changes since: before the request, the server answers for the text that
+  // The changes since: before a request, the server answers for the text that
   // it has.
-  if (known->second != changeCounter) {
-    const Status changed =
-        DidChange(path, static_cast<int>(changeCounter), editor->GetText());
-    if (!changed.ok()) {
-      KLOG_WARN() << "LSP | didChange " << path << ": " << changed.message();
-      return std::nullopt;
-    }
-    known->second = changeCounter;
+  const uint64_t changeCounter = editor->GetChangeCounter();
+  if (known->second != changeCounter && !SendChange(editor)) {
+    return false;
   }
+  known->second = changeCounter;
+  return true;
+}
 
-  const StatusOr<int> sent = RequestSemanticTokens(path);
-  if (!sent.ok()) {
-    KLOG_WARN() << "LSP | semantic tokens " << path << ": "
-                << sent.status().message();
-    return std::nullopt;
+bool LspClient::SendChange(IEditor *editor) {
+  const wxString path = editor->GetFilePath();
+  const Status changed = DidChange(
+      path, static_cast<int>(editor->GetChangeCounter()), editor->GetText());
+  if (!changed.ok()) {
+    KLOG_WARN() << "LSP | didChange " << path << ": " << changed.message();
   }
+  return changed.ok();
+}
+
+RequestID LspClient::AddRequest(int protocolId, IEditor *editor,
+                                RequestKind kind) {
   // One ID for all the clients: an editor may wait for answers of several.
   static std::atomic<RequestID> nextRequestId{1};
   Request request;
   request.id = nextRequestId++;
+  request.kind = kind;
   request.editorId = editor->GetEditorUID();
   request.account = editor->GetAccount();
-  request.path = path;
-  request.changeCounter = changeCounter;
-  m_requests.emplace(*sent, request);
+  request.path = editor->GetFilePath();
+  request.changeCounter = editor->GetChangeCounter();
+  m_requests.emplace(protocolId, request);
   return request.id;
+}
+
+std::optional<RequestID> LspClient::GetSemanticHighlightsFor(IEditor *editor) {
+  if (!SendPendingChanges(editor)) {
+    return std::nullopt;
+  }
+  const StatusOr<int> sent = RequestSemanticTokens(editor->GetFilePath());
+  if (!sent.ok()) {
+    KLOG_WARN() << "LSP | semantic tokens " << editor->GetFilePath() << ": "
+                << sent.status().message();
+    return std::nullopt;
+  }
+  return AddRequest(*sent, editor, RequestKind::kSemanticTokens);
+}
+
+std::optional<RequestID> LspClient::GetDefinitionFor(IEditor *editor, int line,
+                                                     int character) {
+  if (!SendPendingChanges(editor)) {
+    return std::nullopt;
+  }
+  const StatusOr<int> sent =
+      RequestDefinition(editor->GetFilePath(), line, character);
+  if (!sent.ok()) {
+    KLOG_WARN() << "LSP | definition " << editor->GetFilePath() << ": "
+                << sent.status().message();
+    return std::nullopt;
+  }
+  return AddRequest(*sent, editor, RequestKind::kDefinition);
+}
+
+StatusOr<int> LspClient::RequestDefinition(const wxString &path, int line,
+                                           int character) {
+  const json params = {
+      {"textDocument",
+       {{"uri", LspUri(path).GetUri().ToStdString(wxConvUTF8)}}},
+      {"position", {{"line", line}, {"character", character}}}};
+  KLOG_DEBUG() << "LSP | definition " << path << " " << line << ":"
+               << character;
+  return SendRequest("textDocument/definition", params.dump());
+}
+
+IEditor *LspClient::FindRequestingEditor(const Request &request) const {
+  // The editor is fetched from the live application, if it is still there.
+  IManager *manager = GetKennelManager();
+  return manager ? manager->FindEditorByUID(request.editorId) : nullptr;
+}
+
+void LspClient::SetRequestOnEvent(const Request &request,
+                                  LspEvent *event) const {
+  event->SetRequestId(request.id);
+  event->SetAccount(request.account);
+  event->SetFilePath(request.path);
 }
 
 void LspClient::OnResponse(int id, const std::string &result,
@@ -226,19 +281,24 @@ void LspClient::OnResponse(int id, const std::string &result,
   const Request request = found->second;
   m_requests.erase(found);
   if (!error.empty()) {
-    KLOG_WARN() << "LSP | " << request.path << ": " << error;
+    OnRequestFailed(request, error);
     return;
   }
-  // The editor is fetched from the live application, if it is still there.
-  IManager *manager = GetKennelManager();
-  IEditor *editor =
-      manager ? manager->FindEditorByUID(request.editorId) : nullptr;
+  switch (request.kind) {
+  case RequestKind::kSemanticTokens:
+    return OnSemanticTokensResponse(request, result);
+  case RequestKind::kDefinition:
+    return OnDefinitionResponse(request, result);
+  }
+}
+
+void LspClient::OnSemanticTokensResponse(const Request &request,
+                                         const std::string &result) {
+  IEditor *editor = FindRequestingEditor(request);
+  // The file was closed, or its text changed since the server was asked: the
+  // answer is for the old one. The editor asks again for the new one.
   if (editor == nullptr ||
       editor->GetChangeCounter() != request.changeCounter) {
-    // The file was closed, or its text changed since the server was asked: the
-    // answer is for the old one. The editor asks again for the new one.
-    KLOG_DEBUG() << "LSP | " << request.path
-                 << ": the semantic tokens are old, dropped";
     return;
   }
   const StatusOr<LspSemanticWords> words =
@@ -248,13 +308,50 @@ void LspClient::OnResponse(int id, const std::string &result,
     KLOG_WARN() << "LSP | " << request.path << ": " << words.status().message();
     return;
   }
-  KLOG_DEBUG() << "LSP | " << request.path << ": semantic tokens";
+  SendSemanticTokensEvent(request, *words);
+}
+
+void LspClient::SendSemanticTokensEvent(const Request &request,
+                                        const LspSemanticWords &words) {
   LspSemanticTokensEvent tokens(wxEVT_LSP_SEMANTIC_TOKENS);
-  tokens.SetRequestId(request.id);
-  tokens.SetAccount(request.account);
-  tokens.SetFilePath(request.path);
-  tokens.SetWords(*words);
+  SetRequestOnEvent(request, &tokens);
+  tokens.SetWords(words);
   EventNotifier::Get()->ProcessEvent(tokens);
+}
+
+void LspClient::OnDefinitionResponse(const Request &request,
+                                     const std::string &result) {
+  // The text may have changed since: the place that the server named is still
+  // the one that the user asked for. Only an editor that is gone has no use
+  // for it.
+  if (FindRequestingEditor(request) == nullptr) {
+    return;
+  }
+  const auto locations = LspDefinition().GetLocations(result);
+  if (!locations.ok()) {
+    OnRequestFailed(request, locations.status().message());
+    return;
+  }
+  SendDefinitionEvent(request, *locations, wxEmptyString);
+}
+
+void LspClient::OnRequestFailed(const Request &request, const wxString &error) {
+  KLOG_WARN() << "LSP | " << request.path << ": " << error;
+  // The user asked for it: it says why nothing happened.
+  if (request.kind == RequestKind::kDefinition &&
+      FindRequestingEditor(request) != nullptr) {
+    SendDefinitionEvent(request, {}, error);
+  }
+}
+
+void LspClient::SendDefinitionEvent(const Request &request,
+                                    const std::vector<LspLocation> &locations,
+                                    const wxString &error) {
+  LspDefinitionEvent event(wxEVT_LSP_DEFINITION);
+  SetRequestOnEvent(request, &event);
+  event.SetLocations(locations);
+  event.SetString(error);
+  EventNotifier::Get()->ProcessEvent(event);
 }
 
 void LspClient::NotifyTerminated() {
