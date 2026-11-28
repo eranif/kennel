@@ -1,13 +1,15 @@
 # Plan: LSP support in Kennel
 
 Progress: `[x]` done, `[ ]` open. Tick a box when its commit is pushed.
-Status as of 2026-11-28 (everything below marked done is pushed, up to `d816fe2`).
+Status as of 2026-11-29 (everything below marked done is pushed, up to `3040166`).
 clangd works on this machine from start to end: the install question, launch, handshake,
 `didOpen` / `didChange` / `didSave` / `didClose`, semantic highlights for C and C++, the watcher
 with its backoff, the dead-server flow, and ending the servers that no page needs. The user saw
 the highlights work. Verified by running (2026-11-28): local, WSL and ssh files (install,
 handshake, highlights); a killed server is restarted and the pages register again; quitting
 with C++ files open. Not verified by running: Save As and reload.
+Built since, not tried by running yet: the servers for Go, Rust, Python and PHP (Phase 9), and Find
+Definition (Phase 4).
 
 ## Context
 Kennel opens files in `FilePage` (an `Editor`, a `wxStyledTextCtrl`) for this machine, a WSL
@@ -185,9 +187,35 @@ stored in `DialogAnswers` and the user takes it back in Settings.
       Python files get the server but no semantic colours. gopls: not looked at what it offers.
 
 ### Phase 4 - Go to definition
-- [ ] `textDocument/definition` (Ctrl+click, F12) through a new method of the manager and an
-      `LspEvent` answer; several results -> a small popup list.
-- [ ] Back / forward after a jump.
+- [x] `textDocument/definition` through `LspManager::GetDefinitionFor()` (the manager gives the
+      call to `LspClient::GetDefinitionFor()`, which sends the changes first) and the answer
+      `wxEVT_LSP_DEFINITION` (`LspDefinitionEvent`: the locations, or the reason in
+      `GetString()`; read by `LspDefinition`, with `LspUriPath` for the `file://` URI). Built, not
+      tried by running.
+- [x] The ways to ask: F12 and **Search → Find Definition** (enabled while a file is showing), the
+      context menu of the editor (Find Definition, Undo, Redo, Cut, Copy, Paste, Select All; it
+      replaces the menu of Scintilla), and **Alt+click** (while Alt is down the word under the
+      mouse is underlined with a hand: `Editor::ShowLink()`). Ctrl+click is not used (Alt+click
+      was chosen).
+- [x] The answer: one place opens its file with the word at the place selected
+      (`FileLocation::selectWord`, also for a remote file that is fetched first); several places
+      are listed in a popup menu at the caret (up to 40, paths from the folder of the session); no
+      place or an error says so in the status bar. `FilePage` keeps the ID of its last request and
+      drops an older answer.
+- [x] Back / forward after a jump: `NavigationHistory` (core: two stacks of places, the account
+      with a path and a line and column; at most 100), owned by `MainNotebook` (`JumpTo()`,
+      `NavigateBack()`, `NavigateForward()`). The place that is kept is the caret where F12 was
+      pressed (taken with the request, so it does not depend on the page showing when the answer
+      comes). Back and Forward open a file that was closed again (a remote one is fetched
+      again). Keys: Alt+Left / Alt+Right (Ctrl+[ and Ctrl+] on macOS), in a group of the Search
+      menu and as two tools of the file toolbar (blue and green arrows); enabled only while a
+      file with a name is showing, so a terminal keeps Alt+Left. Built, not tried by running.
+- Known limits: `character` is a byte offset, as for the semantic tokens (Decision 4: wrong on a
+  UTF-16 server on a line with non-ASCII text); the link look (hand, underline) shows in every
+  file, also where there is no language server; only the jumps of Find Definition are kept (not a
+  click in the file explorer, a search result, Go to Line or a compiler error); the places are
+  lines, so editing a file moves what they point at; the history is not kept when Kennel ends;
+  a file that does not open on Back or Forward has already moved from one stack to the other.
 
 ### Phase 5 - Document outline
 - [ ] `textDocument/documentSymbol` in a dialog (through `UI.wxcp`): filter box, kinds, Enter goes to

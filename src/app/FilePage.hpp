@@ -9,6 +9,7 @@
 #include "core/FileEvent.hpp"
 #include "core/FileLocation.h"
 #include "core/IEditor.h"
+#include "core/NavigationHistory.h"
 #include "core/lsp/LspDefinition.h"
 #include "core/lsp/LspManager.h"
 #include "terminal_theme.h"
@@ -148,6 +149,13 @@ public:
   // GotoLine() for a FileLocation: also selects the word at the place when
   // `where.selectWord` says so.
   void GotoLocation(const FileLocation &where);
+  // Where the caret is: the path in the notation of GetAccount(), and the line
+  // and the column (bytes) from 1.
+  FileLocation GetCaretLocation() const;
+  // The place of the caret as a place to come back to (see NavigationHistory).
+  // Nothing for a page that has no file: one that has no name yet, and a
+  // read-only text (a diff, a log).
+  std::optional<NavigationPlace> GetNavigationPlace() const;
   // Asks the language server where the symbol at the caret is defined (see
   // OnDefinition()). Says so in the status bar when the file has no language
   // server that can answer.
@@ -217,9 +225,13 @@ private:
   void OnDefinition(LspDefinitionEvent &event);
   // Tells the user what the answer of the server is: the place, the list of
   // places, or why there is none.
-  void ShowDefinitionResult(const LspDefinitionEvent &event);
-  // Shows the file of `location` with the word at the place selected.
-  void OpenDefinition(const LspLocation &location);
+  void ShowDefinitionResult(const LspDefinitionEvent &event,
+                            const std::optional<NavigationPlace> &from);
+  // Shows the file of `location` with the word at the place selected. `from` is
+  // where the user was when Find Definition was asked for (see
+  // m_definitionFrom).
+  void OpenDefinition(const LspLocation &location,
+                      const std::optional<NavigationPlace> &from);
   // The text of an item of the menu of the definitions: the path (from the
   // folder of the session when it is inside it) and the line.
   wxString GetDefinitionLabel(const LspLocation &location) const;
@@ -228,9 +240,15 @@ private:
   void AppendDefinitionItems(wxMenu *menu,
                              const std::vector<LspLocation> &locations);
   // Lists `locations` in a popup menu at the caret; the one chosen is shown.
-  void ShowDefinitionMenu(const std::vector<LspLocation> &locations);
+  void ShowDefinitionMenu(const std::vector<LspLocation> &locations,
+                          const std::optional<NavigationPlace> &from);
   // The context menu of the editor: Find Definition, and the edit commands.
   void BindEditorMenu();
+  // The tools Navigate Back and Navigate Forward, after the bookmarks.
+  void AddNavigationTools();
+  void OnNavigateTool(wxCommandEvent &event);
+  // They are enabled when MainNotebook has a place to go to.
+  void OnNavigateUI(wxUpdateUIEvent &event);
   // Alt+click is Find Definition. While Alt is down the word under the mouse is
   // a link (underlined, with a hand): see UpdateDefinitionLink().
   void BindDefinitionLink();
@@ -327,6 +345,9 @@ private:
   // The request of the last Find Definition that waits for its answer (0:
   // none).
   RequestID m_definitionRequestId{0};
+  // Where the caret was when that Find Definition was asked for: the place that
+  // Navigate Back returns to, whatever the user did while the server worked.
+  std::optional<NavigationPlace> m_definitionFrom;
   // See GetEditorUID().
   const FilePageUID m_uid;
   // Lets Ctrl+Tab (and the other global shortcuts) work while the

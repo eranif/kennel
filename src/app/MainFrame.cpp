@@ -592,6 +592,7 @@ void MainFrame::BuildSearchMenu(wxMenuBar *menuBar) {
        XRCID("find-definition"));
   Bind(wxEVT_UPDATE_UI, &MainFrame::OnFindDefinitionUI, this,
        XRCID("find-definition"));
+  BuildNavigateItems(searchMenu);
   menuBar->Append(searchMenu, _("Search"));
 }
 
@@ -1421,6 +1422,45 @@ void MainFrame::OnFindUI(wxUpdateUIEvent &e) {
 
 void MainFrame::OnGotoLine(wxCommandEvent &) {
   m_mainView->GetSessionsBook()->GotoLine();
+}
+
+void MainFrame::BuildNavigateItems(wxMenu *searchMenu) {
+  // A group: Back and Forward, between separators. They are enabled only while
+  // a file is showing (updated on idle), so a terminal keeps Alt+Left.
+  searchMenu->AppendSeparator();
+  searchMenu->Append(
+      XRCID("navigate-back"),
+      _("Navigate Back") + "\t" + MainNotebook::GetNavigateKey(true),
+      _("Go back to where you were before the last Find Definition jump"));
+  searchMenu->Append(XRCID("navigate-forward"),
+                     _("Navigate Forward") + "\t" +
+                         MainNotebook::GetNavigateKey(false),
+                     _("Go forward again after going back"));
+  searchMenu->AppendSeparator();
+  BindNavigateItems();
+}
+
+void MainFrame::BindNavigateItems() {
+  Bind(wxEVT_MENU, &MainFrame::OnNavigateBack, this, XRCID("navigate-back"));
+  Bind(wxEVT_MENU, &MainFrame::OnNavigateForward, this,
+       XRCID("navigate-forward"));
+  Bind(wxEVT_UPDATE_UI, &MainFrame::OnNavigateUI, this, XRCID("navigate-back"));
+  Bind(wxEVT_UPDATE_UI, &MainFrame::OnNavigateUI, this,
+       XRCID("navigate-forward"));
+}
+
+void MainFrame::OnNavigateBack(wxCommandEvent &) {
+  m_mainView->GetSessionsBook()->NavigateBack();
+}
+
+void MainFrame::OnNavigateForward(wxCommandEvent &) {
+  m_mainView->GetSessionsBook()->NavigateForward();
+}
+
+void MainFrame::OnNavigateUI(wxUpdateUIEvent &e) {
+  const MainNotebook *book = m_mainView->GetSessionsBook();
+  e.Enable(e.GetId() == XRCID("navigate-back") ? book->CanNavigateBack()
+                                               : book->CanNavigateForward());
 }
 
 void MainFrame::OnFindDefinition(wxCommandEvent &) {

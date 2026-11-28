@@ -10,6 +10,7 @@
 #include "core/FileEvent.hpp"
 #include "core/FileLocation.h"
 #include "core/Job.h"
+#include "core/NavigationHistory.h"
 #include "core/PageViewEvent.hpp"
 #include "core/Spinner.h"
 #include "core/TmuxCommands.h"
@@ -187,6 +188,26 @@ public:
   // item: true while a file is showing.
   void FindDefinition();
   bool CanFindDefinition() const;
+
+  // A jump of the user (a Find Definition): remembers `from`, where the user
+  // was when the jump was asked for (nothing when that was not a file with a
+  // name), then shows `where` in the file of `account`, opening it when it is
+  // not open (see FindOrOpenFile()). Only the jumps of Find Definition are
+  // remembered, not a click in the file explorer, a search result or Go to
+  // Line.
+  void JumpTo(const std::optional<NavigationPlace> &from,
+              const Account &account, const FileLocation &where);
+  // Goes back to where the user was before the last jump, or forward again.
+  // A file that was closed meanwhile is opened again. The Can...() are for the
+  // menu items and the tools: true while a file is showing (a terminal keeps
+  // Alt+Left for itself) and there is a place to go to.
+  void NavigateBack();
+  void NavigateForward();
+  // The keys of Navigate Back and Navigate Forward, as a menu item and a
+  // tooltip write them: one place for both.
+  static wxString GetNavigateKey(bool back);
+  bool CanNavigateBack() const;
+  bool CanNavigateForward() const;
 
   // Opens an empty editor page named "Untitled" (the file is asked for when
   // the user saves it).
@@ -386,6 +407,11 @@ private:
   // What the user types in the GotoAnythingBar, and how it closed.
   void OnGotoChanged(wxCommandEvent &event);
   void OnGotoClosed(wxCommandEvent &event);
+  // The file that is showing and its caret; nothing for another page and for a
+  // file that has no name or no file (see FilePage::GetNavigationPlace()).
+  std::optional<NavigationPlace> GetCurrentPlace() const;
+  // NavigateBack() and NavigateForward().
+  void Navigate(bool back);
   // Every page, most recently used first: `first` (if given), then m_recent,
   // then the pages never used, in the order of the tabs.
   std::vector<SessionRef>
@@ -537,6 +563,8 @@ private:
   // back (only in that file).
   wxString m_gotoFileKey;
   FileViewState m_gotoView;
+  // Where the user was before each jump (see JumpTo()).
+  NavigationHistory m_history;
   // Pages by name, most recently used first: the Ctrl+Tab order, persisted
   // in workspace.json. May name pages that were closed since; the users skip
   // those.

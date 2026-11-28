@@ -2117,6 +2117,57 @@ bool MainNotebook::CanFindDefinition() const {
   return dynamic_cast<FilePage *>(GetCurrentPage()) != nullptr;
 }
 
+std::optional<NavigationPlace> MainNotebook::GetCurrentPlace() const {
+  const auto *file = dynamic_cast<FilePage *>(GetCurrentPage());
+  return file ? file->GetNavigationPlace() : std::nullopt;
+}
+
+void MainNotebook::JumpTo(const std::optional<NavigationPlace> &from,
+                          const Account &account, const FileLocation &where) {
+  if (from) {
+    m_history.Push(*from);
+  }
+  FindOrOpenFile(account, where);
+}
+
+wxString MainNotebook::GetNavigateKey(bool back) {
+#ifdef __WXOSX__
+  return back ? "Ctrl+[" : "Ctrl+]";
+#else
+  return back ? "Alt+Left" : "Alt+Right";
+#endif
+}
+
+void MainNotebook::Navigate(bool back) {
+  const auto here = GetCurrentPlace();
+  if (!here) {
+    return;
+  }
+  const auto target =
+      back ? m_history.GoBack(*here) : m_history.GoForward(*here);
+  if (!target) {
+    return;
+  }
+  // A remote file is fetched later; a local one that does not open is said.
+  if (!FindOrOpenFile(target->account, target->location) &&
+      !target->account.IsRemote()) {
+    GetMainFrame()->SetActivityText(
+        wxString::Format(_("Cannot open %s"), target->location.path));
+  }
+}
+
+void MainNotebook::NavigateBack() { Navigate(/*back=*/true); }
+
+void MainNotebook::NavigateForward() { Navigate(/*back=*/false); }
+
+bool MainNotebook::CanNavigateBack() const {
+  return GetCurrentPlace() && m_history.CanGoBack();
+}
+
+bool MainNotebook::CanNavigateForward() const {
+  return GetCurrentPlace() && m_history.CanGoForward();
+}
+
 void MainNotebook::OnGotoChanged(wxCommandEvent &event) {
   // ":12" or ":12:5": the caret follows as the user types.
   const wxString text = event.GetString();

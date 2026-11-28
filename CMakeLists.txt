@@ -266,6 +266,7 @@ add_library(
   src/core/SshConfigParser.cpp
   src/core/DialogAnswers.cpp
   src/core/FileEvent.cpp
+  src/core/NavigationHistory.cpp
   src/core/FileTreeChangedEvent.cpp
   src/core/FileTypesEvent.cpp
   src/core/Globals.cpp

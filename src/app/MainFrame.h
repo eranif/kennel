@@ -136,9 +136,15 @@ private:
   void OnGotoLineUI(wxUpdateUIEvent &e);
   void OnFindDefinition(wxCommandEvent &e);
   void OnFindDefinitionUI(wxUpdateUIEvent &e);
+  void OnNavigateBack(wxCommandEvent &e);
+  void OnNavigateForward(wxCommandEvent &e);
+  void OnNavigateUI(wxUpdateUIEvent &e);
 
   // Build the search menu
   void BuildSearchMenu(wxMenuBar *menuBar);
+  // The group Navigate Back / Navigate Forward at the end of the Search menu.
+  void BuildNavigateItems(wxMenu *searchMenu);
+  void BindNavigateItems();
 
   // Appends the View menu.
   void BuildViewMenu(wxMenuBar *menuBar);

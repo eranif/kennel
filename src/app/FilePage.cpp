@@ -37,6 +37,8 @@ const int ID_BOOKMARK_TOGGLE = wxWindow::NewControlId();
 const int ID_BOOKMARK_NEXT = wxWindow::NewControlId();
 const int ID_BOOKMARK_PREVIOUS = wxWindow::NewControlId();
 const int ID_BOOKMARK_CLEAR = wxWindow::NewControlId();
+const int ID_NAVIGATE_BACK = wxWindow::NewControlId();
+const int ID_NAVIGATE_FORWARD = wxWindow::NewControlId();
 // The most places that the menu of the definitions lists, and the first ID of
 // them.
 constexpr int kMaxDefinitions = 40;
@@ -98,6 +100,7 @@ FilePage::FilePage(wxWindow *parent, const wxString &path,
     m_toolbar->Bind(wxEVT_TOOL, &FilePage::OnBookmarkTool, this, id);
   }
   m_toolbar->Bind(wxEVT_UPDATE_UI, &FilePage::OnSaveUI, this, ID_SAVER);
+  AddNavigationTools();
   m_toolbar->Realize();
   toolbar::ApplyStyle(m_toolbar); // As the toolbar of a session page
 
@@ -442,6 +445,7 @@ void FilePage::FindDefinition() {
     return;
   }
   m_definitionRequestId = *requestId;
+  m_definitionFrom = GetNavigationPlace();
 }
 
 void FilePage::OnDefinition(LspDefinitionEvent &event) {
@@ -451,11 +455,15 @@ void FilePage::OnDefinition(LspDefinitionEvent &event) {
   if (event.GetRequestId() != m_definitionRequestId) {
     return;
   }
+  const auto from = m_definitionFrom;
   m_definitionRequestId = 0;
-  ShowDefinitionResult(event);
+  m_definitionFrom.reset();
+  ShowDefinitionResult(event, from);
 }
 
-void FilePage::ShowDefinitionResult(const LspDefinitionEvent &event) {
+void FilePage::ShowDefinitionResult(
+    const LspDefinitionEvent &event,
+    const std::optional<NavigationPlace> &from) {
   const std::vector<LspLocation> &locations = event.GetLocations();
   if (!event.GetString().empty()) {
     GetMainFrame()->SetActivityText(
@@ -463,20 +471,69 @@ void FilePage::ShowDefinitionResult(const LspDefinitionEvent &event) {
   } else if (locations.empty()) {
     GetMainFrame()->SetActivityText(_("No definition found"));
   } else if (locations.size() == 1) {
-    OpenDefinition(locations[0]);
+    OpenDefinition(locations[0], from);
   } else if (!IsShownOnScreen()) {
     // The answer came after the user went to another page: a menu on a page
     // that is not showing has no place.
     GetMainFrame()->SetActivityText(
         _("Several definitions were found: press F12 again in the file"));
   } else {
-    ShowDefinitionMenu(locations);
+    ShowDefinitionMenu(locations, from);
   }
 }
 
-void FilePage::OpenDefinition(const LspLocation &location) {
-  GetMainView()->GetSessionsBook()->FindOrOpenFile(
-      GetAccount(), {location.path, location.line, location.column, 0, true});
+void FilePage::OpenDefinition(const LspLocation &location,
+                              const std::optional<NavigationPlace> &from) {
+  // A jump: the notebook remembers where the user was, to come back to it.
+  GetMainView()->GetSessionsBook()->JumpTo(
+      from, GetAccount(),
+      {location.path, location.line, location.column, 0, true});
+}
+
+std::optional<NavigationPlace> FilePage::GetNavigationPlace() const {
+  if (m_untitled || m_transient) {
+    return std::nullopt;
+  }
+  return NavigationPlace{GetAccount(), GetCaretLocation()};
+}
+
+FileLocation FilePage::GetCaretLocation() const {
+  wxStyledTextCtrl *ctrl = m_editor->GetCtrl();
+  const int pos = ctrl->GetCurrentPos();
+  const int line = ctrl->LineFromPosition(pos);
+  return {GetAccountPath(), line + 1, pos - ctrl->PositionFromLine(line) + 1};
+}
+
+void FilePage::AddNavigationTools() {
+  const auto &bitmaps = AppManager::Get().GetBitmaps();
+  m_toolbar->AddSeparator();
+  toolbar::AddTool(m_toolbar, ID_NAVIGATE_BACK, _("Navigate Back"),
+                   bitmaps.Get("navigate-back", false),
+                   _("Navigate Back") + "\n" +
+                       MainNotebook::GetNavigateKey(true));
+  toolbar::AddTool(m_toolbar, ID_NAVIGATE_FORWARD, _("Navigate Forward"),
+                   bitmaps.Get("navigate-forward", false),
+                   _("Navigate Forward") + "\n" +
+                       MainNotebook::GetNavigateKey(false));
+  for (const int id : {ID_NAVIGATE_BACK, ID_NAVIGATE_FORWARD}) {
+    m_toolbar->Bind(wxEVT_TOOL, &FilePage::OnNavigateTool, this, id);
+    m_toolbar->Bind(wxEVT_UPDATE_UI, &FilePage::OnNavigateUI, this, id);
+  }
+}
+
+void FilePage::OnNavigateTool(wxCommandEvent &event) {
+  MainNotebook *book = GetMainView()->GetSessionsBook();
+  if (event.GetId() == ID_NAVIGATE_BACK) {
+    book->NavigateBack();
+  } else {
+    book->NavigateForward();
+  }
+}
+
+void FilePage::OnNavigateUI(wxUpdateUIEvent &event) {
+  const MainNotebook *book = GetMainView()->GetSessionsBook();
+  event.Enable(event.GetId() == ID_NAVIGATE_BACK ? book->CanNavigateBack()
+                                                 : book->CanNavigateForward());
 }
 
 wxString FilePage::GetDefinitionLabel(const LspLocation &location) const {
@@ -502,13 +559,14 @@ void FilePage::AppendDefinitionItems(
   }
 }
 
-void FilePage::ShowDefinitionMenu(const std::vector<LspLocation> &locations) {
+void FilePage::ShowDefinitionMenu(const std::vector<LspLocation> &locations,
+                                  const std::optional<NavigationPlace> &from) {
   wxMenu menu;
   AppendDefinitionItems(&menu, locations);
   menu.Bind(
       wxEVT_MENU,
-      [this, locations](wxCommandEvent &event) {
-        OpenDefinition(locations[event.GetId() - ID_DEFINITION_FIRST]);
+      [this, locations, from](wxCommandEvent &event) {
+        OpenDefinition(locations[event.GetId() - ID_DEFINITION_FIRST], from);
       },
       ID_DEFINITION_FIRST, ID_DEFINITION_FIRST + kMaxDefinitions - 1);
   // Where the caret is: the answer came later, and the mouse may be far away.
