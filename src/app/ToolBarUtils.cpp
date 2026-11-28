@@ -4,6 +4,10 @@
 
 namespace toolbar {
 namespace {
+// How much lighter than the faded image a disabled icon is on a light theme
+// (100 is as it is, 200 is white).
+constexpr int kLightThemeDisabledLightness = 180;
+
 // Makes the disabled bitmaps when the bundle asks for them: whatever the scale
 // of the display, the source bundle gives the bitmap.
 class DisabledBundleImpl : public wxBitmapBundleImpl {
@@ -23,11 +27,16 @@ public:
       return bitmap;
     }
     // Fade to the background: black on a dark theme, white on a light one.
-    const unsigned char brightness =
-        wxSystemSettings::GetAppearance().IsDark() ? 50 : 150;
+    const bool dark = wxSystemSettings::GetAppearance().IsDark();
     // ConvertToDisabled() keeps the size and the scale factor: do not rescale
     // the result, that would give a blurry image on a high DPI display.
-    wxBitmap disabled = bitmap.ConvertToDisabled(brightness);
+    wxBitmap disabled = bitmap.ConvertToDisabled(dark ? 50 : 150);
+    if (!dark) {
+      // On a light theme that is still dark (and the colours of a coloured icon
+      // stay strong): lighter, so that it looks disabled.
+      disabled = wxBitmap(disabled.ConvertToImage().ChangeLightness(
+          kLightThemeDisabledLightness));
+    }
     disabled.SetScaleFactor(bitmap.GetScaleFactor());
     return disabled;
   }

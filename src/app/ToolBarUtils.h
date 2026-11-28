@@ -11,7 +11,8 @@
 namespace toolbar {
 
 // The disabled version of `bundle`: the same sizes, with the colors faded to
-// the background of the theme (dark or light). It follows the scale of the
+// the background of the theme (dark or light; lighter still on a light theme).
+// It follows the scale of the
 // display.
 wxBitmapBundle MakeDisabledBundle(const wxBitmapBundle &bundle);
 

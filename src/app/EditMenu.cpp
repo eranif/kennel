@@ -155,6 +155,10 @@ bool EditMenu::CanDo(Action action) const {
     return file->CanUndo();
   case Action::kRedo:
     return file->CanRedo();
+  case Action::kNextBookmark:
+  case Action::kPreviousBookmark:
+  case Action::kClearBookmarks:
+    return file->HasBookmarks();
   default:
     return true;
   }

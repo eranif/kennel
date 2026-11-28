@@ -99,6 +99,10 @@ FilePage::FilePage(wxWindow *parent, const wxString &path,
                        ID_BOOKMARK_PREVIOUS, ID_BOOKMARK_CLEAR}) {
     m_toolbar->Bind(wxEVT_TOOL, &FilePage::OnBookmarkTool, this, id);
   }
+  for (const int id :
+       {ID_BOOKMARK_NEXT, ID_BOOKMARK_PREVIOUS, ID_BOOKMARK_CLEAR}) {
+    m_toolbar->Bind(wxEVT_UPDATE_UI, &FilePage::OnBookmarkUI, this, id);
+  }
   m_toolbar->Bind(wxEVT_UPDATE_UI, &FilePage::OnSaveUI, this, ID_SAVER);
   AddNavigationTools();
   m_toolbar->Realize();
@@ -162,6 +166,10 @@ void FilePage::OnEditorOptionsChanged(wxCommandEvent &event) {
   m_toolbar->ToggleTool(ID_LINE_NUMBERS, prefs.showLineNumbers);
   m_toolbar->ToggleTool(ID_HIGHLIGHT_WORD, prefs.highlightWord);
   m_toolbar->Refresh();
+}
+
+void FilePage::OnBookmarkUI(wxUpdateUIEvent &event) {
+  event.Enable(HasBookmarks());
 }
 
 void FilePage::OnBookmarkTool(wxCommandEvent &event) {

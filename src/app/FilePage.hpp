@@ -190,6 +190,8 @@ public:
   // From the line of the caret, wrapping around; says so when there is none.
   void GotoBookmark(bool forward);
   void ClearBookmarks();
+  // Whether the file has a bookmark: Next, Previous and Clear All need one.
+  bool HasBookmarks() const { return m_editor->HasBookmarks(); }
 
 private:
   void InitDone();
@@ -276,6 +278,9 @@ private:
   void OnEditCommand(wxCommandEvent &event);
   // The tools of the bookmarks and of the editor options on the toolbar.
   void OnBookmarkTool(wxCommandEvent &event);
+  // Next Bookmark, Previous Bookmark and Clear All are enabled when the file
+  // has a bookmark.
+  void OnBookmarkUI(wxUpdateUIEvent &event);
   // The user toggled Show Line Numbers or Highlight Word on the toolbar.
   void OnEditorOptionToggled(wxCommandEvent &event);
   // An editor option changed (on any page, or in the Edit menu): the tools of
