@@ -16,7 +16,7 @@ LspSemanticTokens::FindType(const std::string &tokenType) const {
   }
   if (tokenType == "class" || tokenType == "struct" ||
       tokenType == "interface" || tokenType == "enum" || tokenType == "type" ||
-      tokenType == "typeParameter") {
+      tokenType == "typeParameter" || tokenType == "namespace") {
     return LspSemanticType::kClass;
   }
   if (tokenType == "function" || tokenType == "method") {

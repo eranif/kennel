@@ -114,7 +114,8 @@ void Editor::InitEditor(wxStyledTextCtrl *ctrl, EditorLang lang,
   ctrl->SetMarginMask(kLineNumberMargin, 0);
   ctrl->SetMarginMask(kSeparatorMargin, 0);
   ctrl->SetMarginType(kSeparatorMargin, wxSTC_MARGIN_COLOUR);
-  ctrl->SetMarginBackground(kSeparatorMargin, theme.brightBlack);
+  ctrl->SetMarginBackground(
+      kSeparatorMargin, theme.bg.ChangeLightness(theme.IsDark() ? 120 : 70));
   ctrl->SetMarginLeft(4);
   ctrl->SetMarginRight(4); // Breathing room between the line and the text.
   UpdateLineNumberMargin(ctrl);
@@ -738,7 +739,7 @@ void Editor::UpdateLineNumbers() {
     UpdateLineNumberMargin(m_ctrl);
   } else {
     m_ctrl->SetMarginWidth(kLineNumberMargin, 0);
-    m_ctrl->SetMarginWidth(kSeparatorMargin, 0);
+    m_ctrl->SetMarginWidth(kSeparatorMargin, 1);
   }
 }
 
