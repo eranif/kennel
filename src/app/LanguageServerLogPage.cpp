@@ -84,9 +84,10 @@ void LanguageServerLogPage::ApplyTheme() {
   m_stc->SetMarginWidth(1, 0);
   m_stc->SetMarginWidth(2, 0);
   m_stc->SetWrapMode(wxSTC_WRAP_NONE);
-  m_stc->StyleSetForeground(kStyleTime, theme.brightBlack);
-  m_stc->StyleSetForeground(kStyleError,
-                            theme.IsDark() ? theme.brightRed : theme.red);
+  m_stc->StyleSetForeground(
+      kStyleTime, theme.fg.ChangeLightness(theme.IsDark() ? 70 : 140));
+  m_stc->StyleSetForeground(kStyleError, theme.red);
+
   m_stc->SetReadOnly(true);
   m_stc->SetBackgroundColour(theme.bg);
 }
