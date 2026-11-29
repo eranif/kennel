@@ -421,13 +421,12 @@ void MainFrame::BuildMenuBar() {
   // wx cannot parse '§' in the label (only ASCII keys), so the label only
   // shows the shortcut and the key is set on the native menu item.
   wxMenuItem *sessionTerminalItem = fileMenu->Append(
-      XRCID("session-terminal"), _("Toggle Session Terminal\tRawCtrl+§"),
+      XRCID("session-terminal"), _("Toggle Session Terminal\tF6"),
       _("Open a terminal below the agent, on its machine and in "
         "its folder"));
   SetMacMenuKeyEquivalent(sessionTerminalItem, wxT('§'), true);
 #else
-  fileMenu->Append(XRCID("session-terminal"),
-                   _("Toggle Session Terminal\tCtrl+`"),
+  fileMenu->Append(XRCID("session-terminal"), _("Toggle Session Terminal\tF6"),
                    _("Open a terminal below the agent, on its machine and in "
                      "its folder"));
 #endif
@@ -603,10 +602,18 @@ void MainFrame::BuildViewMenu(wxMenuBar *menuBar) {
   viewMenu->AppendCheckItem(XRCID("show-sidebar"),
                             _("Toggle SideBar\tRawCtrl+M"),
                             _("Show or hide the side bar"));
-  // The pane at the bottom with the outputs (its close button hides it).
-  // AcceleratorInterceptor handles F1 (a terminal would get it otherwise).
-  viewMenu->AppendCheckItem(XRCID("show-output-view"), _("Output View\tF1"),
+
+#ifdef __WXMAC__
+  // wx cannot parse '§' in the label (only ASCII keys), so the label only
+  // shows the shortcut and the key is set on the native menu item.
+  wxMenuItem *toggleOutputView = viewMenu->AppendCheckItem(
+      XRCID("show-output-view"), _("Output View\tRawCtrl+§"),
+      _("Show or hide the Output View"));
+  SetMacMenuKeyEquivalent(toggleOutputView, wxT('§'), true);
+#else
+  viewMenu->AppendCheckItem(XRCID("show-output-view"), _("Output View\tCtrl-`"),
                             _("Show or hide the Output View"));
+#endif
   Bind(wxEVT_MENU, &MainFrame::OnToggleOutputView, this,
        XRCID("show-output-view"));
   Bind(wxEVT_UPDATE_UI, &MainFrame::OnToggleOutputViewUI, this,

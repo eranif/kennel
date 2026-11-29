@@ -35066,13 +35066,18 @@
                         {
                           "m_type": 4445,
                           "proportion": 1,
-                          "border": 0,
+                          "border": 5,
                           "gbSpan": "1,1",
                           "gbPosition": "0,0",
                           "m_styles": [
                             "wxBK_DEFAULT"
                           ],
                           "m_sizerFlags": [
+                            "wxALL",
+                            "wxLEFT",
+                            "wxRIGHT",
+                            "wxTOP",
+                            "wxBOTTOM",
                             "wxEXPAND"
                           ],
                           "m_properties": [
@@ -35418,7 +35423,7 @@
                 {
                   "type": "choice",
                   "m_label": "Wrap Text",
-                  "m_selection": 0,
+                  "m_selection": 1,
                   "m_options": [
                     "None",
                     "Word",
