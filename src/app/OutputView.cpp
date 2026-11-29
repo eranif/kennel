@@ -71,6 +71,8 @@ void OutputView::ApplyPrefs() {
   art->SetOutlineColour(
       SettingsDlg::GetTabOutlineColourOf(theme, prefs.tabOutlineColour));
   art->SetPaddingY(TabPaddingOf(prefs.tabHeight));
+  m_panelLSPLogBook->SetBackgroundColour(
+      wxSystemSettings::GetColour(wxSYS_COLOUR_3DFACE));
   m_auiOutputBook->SetArtProvider(art);
   m_auiOutputBook->Refresh();
 }
@@ -143,5 +145,5 @@ int OutputView::AddLanguageServerPage(const LspServerKey &key) {
 
 wxString OutputView::GetLanguageServerLabel(const LspServerKey &key,
                                             bool failed) const {
-  return (failed ? wxString("(!) ") : wxString()) + key.GetShortName();
+  return (failed ? wxString("(!) ") : wxString()) + key.GetLongName();
 }

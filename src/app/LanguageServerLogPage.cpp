@@ -78,6 +78,8 @@ void LanguageServerLogPage::ApplyTheme() {
       wxSystemSettings::GetAppearance().IsDark()
           ? wxTerminalTheme::MakeDarkTheme()
           : wxTerminalTheme::MakeLightTheme());
+  GetParent()->SetBackgroundColour(
+      wxSystemSettings::GetColour(wxSYS_COLOUR_3DFACE));
   Editor::InitEditor(m_stc, EditorLang::kText, theme);
   // The text is styled by hand, not by a lexer, and has no line numbers.
   m_stc->SetLexer(wxSTC_LEX_CONTAINER);

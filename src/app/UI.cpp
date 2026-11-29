@@ -2580,10 +2580,17 @@ OutputViewBase::OutputViewBase(wxWindow* parent, wxWindowID id, const wxPoint& p
     wxBoxSizer* boxSizerLanguageServersPage = new wxBoxSizer(wxVERTICAL);
     m_bookPageLanguageServers->SetSizer(boxSizerLanguageServersPage);
     
-    m_choicebookLanguageServers = new wxChoicebook(m_bookPageLanguageServers, wxID_ANY, wxDefaultPosition, wxDLG_UNIT(m_bookPageLanguageServers, wxSize(-1,-1)), wxBK_DEFAULT);
+    m_panelLSPLogBook = new wxPanel(m_bookPageLanguageServers, wxID_ANY, wxDefaultPosition, wxDLG_UNIT(m_bookPageLanguageServers, wxSize(-1,-1)), wxTAB_TRAVERSAL);
+    
+    boxSizerLanguageServersPage->Add(m_panelLSPLogBook, 1, wxEXPAND, WXC_FROM_DIP(5));
+    
+    wxBoxSizer* boxSizer = new wxBoxSizer(wxVERTICAL);
+    m_panelLSPLogBook->SetSizer(boxSizer);
+    
+    m_choicebookLanguageServers = new wxChoicebook(m_panelLSPLogBook, wxID_ANY, wxDefaultPosition, wxDLG_UNIT(m_panelLSPLogBook, wxSize(-1,-1)), wxBK_DEFAULT);
     m_choicebookLanguageServers->SetName(wxT("m_choicebookLanguageServers"));
     
-    boxSizerLanguageServersPage->Add(m_choicebookLanguageServers, 1, wxALL|wxEXPAND, WXC_FROM_DIP(5));
+    boxSizer->Add(m_choicebookLanguageServers, 1, wxALL|wxEXPAND, WXC_FROM_DIP(5));
     
     SetName(wxT("OutputViewBase"));
     SetSize(wxDLG_UNIT(this, wxSize(500,300)));

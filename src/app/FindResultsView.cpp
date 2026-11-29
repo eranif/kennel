@@ -414,7 +414,8 @@ void FindResultsView::ApplyTheme() {
 
   m_text->StyleSetForeground(kStyleFile, theme.linkColour);
   m_text->StyleSetBold(kStyleFile, true);
-  m_text->StyleSetForeground(kStyleLine, theme.brightBlack);
+  m_text->StyleSetForeground(
+      kStyleLine, theme.fg.ChangeLightness(theme.IsDark() ? 70 : 140));
   // The messages have colours of their own, for a dark theme and a light one.
   const bool dark = theme.bg.GetLuminance() < 0.5;
   m_text->StyleSetBold(kStyleTitle, true);

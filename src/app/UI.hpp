@@ -819,6 +819,7 @@ protected:
     wxPanel* m_bookPageFindInFiles;
     wxPanel* m_panelFindInFiles;
     wxPanel* m_bookPageLanguageServers;
+    wxPanel* m_panelLSPLogBook;
     wxChoicebook* m_choicebookLanguageServers;
 
 protected:
@@ -831,6 +832,7 @@ public:
     wxPanel* GetPanelFindInFiles() { return m_panelFindInFiles; }
     wxPanel* GetBookPageFindInFiles() { return m_bookPageFindInFiles; }
     wxChoicebook* GetChoicebookLanguageServers() { return m_choicebookLanguageServers; }
+    wxPanel* GetPanelLSPLogBook() { return m_panelLSPLogBook; }
     wxPanel* GetBookPageLanguageServers() { return m_bookPageLanguageServers; }
     wxAuiNotebook* GetAuiOutputBook() { return m_auiOutputBook; }
     OutputViewBase(wxWindow* parent, wxWindowID id = wxID_ANY, const wxPoint& pos = wxDefaultPosition, const wxSize& size = wxSize(500,300), long style = wxTAB_TRAVERSAL);

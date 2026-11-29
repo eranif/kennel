@@ -106,6 +106,10 @@ wxString LspServerKey::GetShortName() const {
          GetRootFolderName();
 }
 
+wxString LspServerKey::GetLongName() const {
+  return GetKindName() + "@" + GetMachine() + wxT(" • ") + m_account.m_rootDir;
+}
+
 wxString LspServerKey::GetShortMachineName() const {
   switch (m_account.m_type) {
   case HostType::kLocalHost:
