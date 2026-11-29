@@ -19,6 +19,7 @@ const ToolDescription &Tool() {
     tool.version = "2026-11-23";
     tool.binary = "rust-analyzer";
     tool.versionBanner = "rust-analyzer 0.3.3130-standalone";
+    tool.useAnyInstalled = true;
     tool.assets = {
         {"Linux", "x86_64",
          wxString(kRelease) + "rust-analyzer-x86_64-unknown-linux-gnu.gz",

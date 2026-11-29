@@ -50,11 +50,11 @@ static void wxCrafterFiTVkcInitBitmapResources() {
 
   XRC_ADD_FILE(
       wxT("XRC_resource/"
-          "UI.cpp$C__msys64_home_eran_devl_kennel_src_app_UI_app_bitmaps.xrc"),
+          "UI.cpp$_Users_eifrah_devl_kennel_src_app_UI_app_bitmaps.xrc"),
       xml_res_file_0, xml_res_size_0, wxT("text/xml"));
   wxXmlResource::Get()->Load(
       wxT("memory:XRC_resource/"
-          "UI.cpp$C__msys64_home_eran_devl_kennel_src_app_UI_app_bitmaps.xrc"));
+          "UI.cpp$_Users_eifrah_devl_kennel_src_app_UI_app_bitmaps.xrc"));
 }
 
 #ifdef WXC_MAYBE_UNUSED
@@ -3350,6 +3350,23 @@ OutputViewBase::OutputViewBase(wxWindow *parent, wxWindowID id,
   wxBoxSizer *boxSizerFindInFiles = new wxBoxSizer(wxVERTICAL);
   m_panelFindInFiles->SetSizer(boxSizerFindInFiles);
 
+  m_bookPageLanguageServers =
+      new wxPanel(m_auiOutputBook, wxID_ANY, wxDefaultPosition,
+                  wxDLG_UNIT(m_auiOutputBook, wxSize(-1, -1)), wxTAB_TRAVERSAL);
+  m_auiOutputBook->AddPage(m_bookPageLanguageServers, _("Language Servers"),
+                           false);
+
+  wxBoxSizer *boxSizerLanguageServersPage = new wxBoxSizer(wxVERTICAL);
+  m_bookPageLanguageServers->SetSizer(boxSizerLanguageServersPage);
+
+  m_choicebookLanguageServers = new wxChoicebook(
+      m_bookPageLanguageServers, wxID_ANY, wxDefaultPosition,
+      wxDLG_UNIT(m_bookPageLanguageServers, wxSize(-1, -1)), wxBK_DEFAULT);
+  m_choicebookLanguageServers->SetName(wxT("m_choicebookLanguageServers"));
+
+  boxSizerLanguageServersPage->Add(m_choicebookLanguageServers, 1, wxEXPAND,
+                                   WXC_FROM_DIP(0));
+
   SetName(wxT("OutputViewBase"));
   SetSize(wxDLG_UNIT(this, wxSize(500, 300)));
   if (GetSizer()) {
@@ -3358,6 +3375,70 @@ OutputViewBase::OutputViewBase(wxWindow *parent, wxWindowID id,
 }
 
 OutputViewBase::~OutputViewBase() {}
+
+LanguageServerLogPageBase::LanguageServerLogPageBase(wxWindow *parent,
+                                                     wxWindowID id,
+                                                     const wxPoint &pos,
+                                                     const wxSize &size,
+                                                     long style)
+    : wxPanel(parent, id, pos, size, style) {
+  if (!bBitmapLoaded) {
+    // We need to initialise the default bitmap handler
+    wxXmlResource::Get()->AddHandler(new wxBitmapXmlHandler);
+    wxCrafterFiTVkcInitBitmapResources();
+    bBitmapLoaded = true;
+  }
+
+  wxBoxSizer *boxSizerLanguageServerLog = new wxBoxSizer(wxVERTICAL);
+  this->SetSizer(boxSizerLanguageServerLog);
+
+  m_stc = new wxStyledTextCtrl(this, wxID_ANY, wxDefaultPosition,
+                               wxDLG_UNIT(this, wxSize(-1, -1)), 0);
+  // Configure the fold margin
+  m_stc->SetMarginType(4, wxSTC_MARGIN_SYMBOL);
+  m_stc->SetMarginMask(4, wxSTC_MASK_FOLDERS);
+  m_stc->SetMarginSensitive(4, true);
+  m_stc->SetMarginWidth(4, 0);
+
+  // Configure the tracker margin
+  m_stc->SetMarginWidth(1, 0);
+
+  // Configure the symbol margin
+  m_stc->SetMarginType(2, wxSTC_MARGIN_SYMBOL);
+  m_stc->SetMarginMask(2, ~(wxSTC_MASK_FOLDERS));
+  m_stc->SetMarginWidth(2, 0);
+  m_stc->SetMarginSensitive(2, true);
+
+  // Configure the line numbers margin
+  m_stc->SetMarginType(0, wxSTC_MARGIN_NUMBER);
+  m_stc->SetMarginWidth(0, 0);
+
+  // Configure the line symbol margin
+  m_stc->SetMarginType(3, wxSTC_MARGIN_FORE);
+  m_stc->SetMarginMask(3, 0);
+  m_stc->SetMarginWidth(3, 0);
+  // Select the lexer
+  m_stc->SetLexer(wxSTC_LEX_NULL);
+  // Set default font / styles
+  m_stc->StyleClearAll();
+  m_stc->SetWrapMode(0);
+  m_stc->SetIndentationGuides(0);
+  m_stc->SetKeyWords(0, wxT(""));
+  m_stc->SetKeyWords(1, wxT(""));
+  m_stc->SetKeyWords(2, wxT(""));
+  m_stc->SetKeyWords(3, wxT(""));
+  m_stc->SetKeyWords(4, wxT(""));
+
+  boxSizerLanguageServerLog->Add(m_stc, 1, wxEXPAND, WXC_FROM_DIP(0));
+
+  SetName(wxT("LanguageServerLogPageBase"));
+  SetSize(wxDLG_UNIT(this, wxSize(-1, -1)));
+  if (GetSizer()) {
+    GetSizer()->Fit(this);
+  }
+}
+
+LanguageServerLogPageBase::~LanguageServerLogPageBase() {}
 
 BroadcastDlgBase::BroadcastDlgBase(wxWindow *parent, wxWindowID id,
                                    const wxString &title, const wxPoint &pos,

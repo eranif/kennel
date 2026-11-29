@@ -22,6 +22,7 @@ constexpr int kWatchIntervalMs = 1000;
 wxDEFINE_EVENT(wxEVT_LSP_INSTALL_NEEDED, LspManagerEvent);
 wxDEFINE_EVENT(wxEVT_LSP_SERVER_READY, LspManagerEvent);
 wxDEFINE_EVENT(wxEVT_LSP_SERVER_FAILED, LspManagerEvent);
+wxDEFINE_EVENT(wxEVT_LSP_STATUS, LspManagerEvent);
 
 // One server: where it is on its way to being used, the installer that looks
 // for its program on the machine (and installs it when the user agrees), and
@@ -50,38 +51,16 @@ public:
   void Check() {
     // This machine: a server that is installed already is the one to use (it
     // knows where the headers of its compiler are). Nothing is asked or
-    // installed then, and the version is not looked at. The other machines have
-    // the install flow only.
-    const bool isLocal = m_key.m_account.IsLocalHost();
-    if (isLocal) {
-      if (const std::optional<wxString> found =
-              platform::Which(m_key.GetBinaryName())) {
-        KLOG_INFO() << "LSP | " << m_key.GetKey() << ": using the installed "
-                    << m_key.GetKindName() << " at " << *found;
-        m_installedPath = *found;
-        Launch();
-        return;
-      }
-    }
-    if (m_key.GetTool() == nullptr) {
-      // A server that Kennel does not install, and is not on this machine.
-      if (!isLocal) {
-        // Only this machine is looked at for now (a WSL distribution or a host
-        // would need a shell of its own to look in).
-        Fail(wxString::Format(
-            _("%s is only looked for on this machine, not on %s."),
-            m_key.GetKindName(), m_key.m_account.GetDisplayName()));
-        return;
-      }
-      KLOG_DEBUG() << "LSP | " << m_key.GetKey() << ": "
-                   << m_key.GetBinaryName() << " was not found";
-      AskTheUser();
+    // installed then, and the version is not looked at. The other machines are
+    // looked at by RemoteInstaller (the PATH too, see
+    // ToolDescription::useAnyInstalled).
+    if (m_key.m_account.IsLocalHost() && LaunchInstalledHere()) {
       return;
     }
-    KLOG_DEBUG() << "LSP | " << m_key.GetKey() << ": looking for "
-                 << m_key.GetTool()->name << " on "
-                 << m_key.m_account.GetDisplayName() << " in "
-                 << ripgrep::InstallDir();
+    if (m_key.GetTool() == nullptr) {
+      CheckNotInstallable();
+      return;
+    }
     const Status started = m_installer.Start(m_key.m_account, *m_key.GetTool(),
                                              ripgrep::InstallDir(),
                                              RemoteInstaller::Mode::kCheckOnly);
@@ -90,11 +69,40 @@ public:
     }
   }
 
+  // This machine: launches the program on the PATH and returns true, or
+  // returns false when it is not there.
+  bool LaunchInstalledHere() {
+    const std::optional<wxString> found =
+        platform::Which(m_key.GetBinaryName());
+    if (!found) {
+      return false;
+    }
+    Tell(wxString::Format(_("Using the installed %s at %s"),
+                          m_key.GetKindName(), *found));
+    m_installedPath = *found;
+    Launch();
+    return true;
+  }
+
+  // A server that Kennel does not install, and is not on this machine.
+  void CheckNotInstallable() {
+    if (!m_key.m_account.IsLocalHost()) {
+      // Only this machine is looked at for now (a WSL distribution or a host
+      // would need a shell of its own to look in).
+      Fail(wxString::Format(
+          _("%s is only looked for on this machine, not on %s."),
+          m_key.GetKindName(), m_key.m_account.GetDisplayName()));
+      return;
+    }
+    Tell(wxString::Format(_("%s was not found on the PATH"),
+                          m_key.GetBinaryName()));
+    AskTheUser();
+  }
+
   // Installs the program (the user agreed).
   void Install() {
-    KLOG_DEBUG() << "LSP | " << m_key.GetKey() << ": installing "
-                 << m_key.GetTool()->name << " " << m_key.GetTool()->version
-                 << " on " << m_key.m_account.GetDisplayName();
+    Tell(wxString::Format(_("Installing %s %s"), m_key.GetTool()->name,
+                          m_key.GetTool()->version));
     m_state = LspServerState::kInstalling;
     const Status started = m_installer.Start(m_key.m_account, *m_key.GetTool(),
                                              ripgrep::InstallDir(),
@@ -130,6 +138,21 @@ public:
     }
   }
 
+  // Any step that the user may want to follow: in the log, and in a
+  // wxEVT_LSP_STATUS for the Output View.
+  void Tell(const wxString &text, bool isError = false) {
+    if (isError) {
+      KLOG_WARN() << "LSP | " << m_key.GetKey() << ": " << text;
+    } else {
+      KLOG_INFO() << "LSP | " << m_key.GetKey() << ": " << text;
+    }
+    LspManagerEvent event(wxEVT_LSP_STATUS);
+    event.SetKey(m_key);
+    event.SetString(text);
+    event.SetInt(isError ? 1 : 0);
+    EventNotifier::Get()->AddPendingEvent(event);
+  }
+
   const LspServerKey &GetServerKey() const { return m_key; }
 
   LspServerState m_state{LspServerState::kChecking};
@@ -159,8 +182,6 @@ private:
   void OnProcessEnded(const Clock::time_point &now) {
     const auto uptime =
         std::chrono::duration_cast<std::chrono::seconds>(now - m_launchedAt);
-    KLOG_DEBUG() << "LSP | " << m_key.GetKey()
-                 << ": the process ended, it ran for " << uptime.count() << "s";
     // The editors that had files on it register again with the next server.
     m_client->NotifyTerminated();
     m_client.reset();
@@ -174,41 +195,51 @@ private:
                             m_failures));
       return;
     }
-    // 1 s, 2 s, 4 s ... at most kMaxDelay.
-    std::chrono::seconds delay = kFirstDelay;
-    for (int i = 1; i < m_failures && delay < kMaxDelay; ++i) {
-      delay *= 2;
-    }
-    delay = std::min(delay, kMaxDelay);
-    KLOG_DEBUG() << "LSP | " << m_key.GetKey() << ": failure " << m_failures
-                 << " of " << kMaxFailures << ", starting it again in "
-                 << delay.count() << "s";
+    ScheduleRestart(now, uptime);
+  }
+
+  // The process ended after `uptime`: it is started again after a delay (see
+  // Watch()).
+  void ScheduleRestart(const Clock::time_point &now,
+                       std::chrono::seconds uptime) {
+    const std::chrono::seconds delay = GetRestartDelay();
+    Tell(wxString::Format(_("The server ended after %llds (failure %d of %d); "
+                            "starting it again in %llds"),
+                          static_cast<long long>(uptime.count()), m_failures,
+                          kMaxFailures, static_cast<long long>(delay.count())),
+         /*isError=*/true);
     m_restartAt = now + delay;
     m_state = LspServerState::kRestarting;
   }
 
-  void OnInstallProgress(InstallEvent &event) {
-    KLOG_DEBUG() << "LSP | " << m_key.GetKey() << ": " << event.GetString();
+  // 1 s, 2 s, 4 s ... at most kMaxDelay, from the failures in a row.
+  std::chrono::seconds GetRestartDelay() const {
+    std::chrono::seconds delay = kFirstDelay;
+    for (int i = 1; i < m_failures && delay < kMaxDelay; ++i) {
+      delay *= 2;
+    }
+    return std::min(delay, kMaxDelay);
   }
+
+  void OnInstallProgress(InstallEvent &event) { Tell(event.GetString()); }
 
   void OnInstallDone(InstallEvent &event) {
     if (event.IsCancelled()) {
-      KLOG_DEBUG() << "LSP | " << m_key.GetKey()
-                   << ": the install was cancelled";
+      Tell(_("The install was cancelled"));
       return;
     }
     if (!event.GetResult().ok()) {
       Fail(event.GetResult().message());
       return;
     }
-    const ToolDescription &tool = *m_key.GetTool();
     if (event.NeedsInstall()) {
+      Tell(wxString::Format(_("%s is not on %s"), m_key.GetTool()->name,
+                            m_key.m_account.GetDisplayName()));
       AskTheUser();
       return;
     }
-    KLOG_INFO() << "LSP | " << tool.name << " " << tool.version << " is on "
-                << m_key.m_account.GetDisplayName() << " at "
-                << event.GetPath();
+    Tell(wxString::Format(_("Using %s at %s"), m_key.GetTool()->name,
+                          event.GetPath()));
     m_installedPath = event.GetPath();
     Launch();
   }
@@ -218,38 +249,45 @@ private:
   // is asked (wxEVT_LSP_INSTALL_NEEDED); the answer comes with
   // LspManager::Install() or Decline().
   void AskTheUser() {
-    const std::optional<bool> stored =
-        AppManager::Get().GetDialogAnswers().FindAnswer(
-            m_key.GetInstallAnswerKey());
-    const ToolDescription *tool = m_key.GetTool();
-    if (stored && *stored && tool != nullptr) {
-      KLOG_DEBUG() << "LSP | " << m_key.GetKey() << ": " << tool->name
-                   << " is not there, and the answer is stored: Yes";
-      Install();
+    if (UseStoredAnswer()) {
       return;
     }
-    if (stored) {
-      KLOG_DEBUG() << "LSP | " << m_key.GetKey() << ": "
-                   << m_key.GetBinaryName()
-                   << " is not there, and the answer is stored: No";
-      m_state = LspServerState::kDeclined;
-      m_declineStored = true;
-      return;
-    }
-    KLOG_DEBUG() << "LSP | " << m_key.GetKey() << ": " << m_key.GetBinaryName()
-                 << " is not there, asking the user";
+    Tell(_("Asking the user to install it"));
     m_state = LspServerState::kAwaitingConsent;
+    const ToolDescription *tool = m_key.GetTool();
     // What the user is told: the program and its version, or how to install it.
     Send(wxEVT_LSP_INSTALL_NEEDED, tool != nullptr
                                        ? tool->name + " " + tool->version
                                        : m_key.GetInstallHint());
   }
 
+  // Acts on the answer that the user asked to remember, and returns true;
+  // false when there is none.
+  bool UseStoredAnswer() {
+    const std::optional<bool> stored =
+        AppManager::Get().GetDialogAnswers().FindAnswer(
+            m_key.GetInstallAnswerKey());
+    if (!stored) {
+      return false;
+    }
+    if (*stored && m_key.GetTool() != nullptr) {
+      Tell(_("The stored answer to \"Install?\" is Yes"));
+      Install();
+      return true;
+    }
+    Tell(_("Not installed: the stored answer to \"Install?\" is No (see "
+           "Settings)"));
+    m_state = LspServerState::kDeclined;
+    m_declineStored = true;
+    return true;
+  }
+
   // Starts the server and the handshake. The answer comes with OnClientReady()
   // or OnClientFailed().
   void Launch() {
-    KLOG_DEBUG() << "LSP | " << m_key.GetKey() << ": launching "
-                 << m_key.GetProgram(m_installedPath);
+    Tell(wxString::Format(_("Starting %s in %s"),
+                          m_key.GetProgram(m_installedPath),
+                          m_key.m_account.m_rootDir));
     m_state = LspServerState::kInitializing;
     m_launchedAt = Clock::now();
     m_client =
@@ -266,7 +304,7 @@ private:
       event.Skip(); // The client of another entry
       return;
     }
-    KLOG_DEBUG() << "LSP | " << m_key.GetKey() << ": the handshake is done";
+    Tell(_("Ready"));
     m_state = LspServerState::kReady;
     Send(wxEVT_LSP_SERVER_READY, wxEmptyString);
   }
@@ -281,7 +319,7 @@ private:
   }
 
   void Fail(const wxString &message) {
-    KLOG_WARN() << "LSP | " << message;
+    Tell(message, /*isError=*/true);
     m_state = LspServerState::kFailed;
     m_message = message;
     Send(wxEVT_LSP_SERVER_FAILED, message);
@@ -652,8 +690,9 @@ void LspManager::Decline(const LspServerKey &key, bool remember) {
   auto it = m_entries.find(key.GetKey());
   if (it != m_entries.end() &&
       it->second->m_state == LspServerState::kAwaitingConsent) {
-    KLOG_DEBUG() << "LSP | " << key.GetKey() << ": the user declined"
-                 << (remember ? " (remembered)" : "");
+    it->second->Tell(remember ? _("The user declined the install "
+                                  "(remembered, see Settings)")
+                              : _("The user declined the install"));
     it->second->m_state = LspServerState::kDeclined;
     if (remember) {
       // Not asked again, on this machine, until the user takes the answer back.

@@ -49,6 +49,7 @@
 #include <wx/srchctrl.h>
 #include <wx/aui/auibook.h>
 #include <wx/simplebook.h>
+#include <wx/choicebk.h>
 #include <wx/checklst.h>
 #if wxVERSION_NUMBER >= 2900
 #include <wx/persist.h>
@@ -817,6 +818,8 @@ protected:
     wxStaticText* m_staticTextGitTerminalEmpty;
     wxPanel* m_bookPageFindInFiles;
     wxPanel* m_panelFindInFiles;
+    wxPanel* m_bookPageLanguageServers;
+    wxChoicebook* m_choicebookLanguageServers;
 
 protected:
 
@@ -827,9 +830,25 @@ public:
     wxPanel* GetPageGit() { return m_pageGit; }
     wxPanel* GetPanelFindInFiles() { return m_panelFindInFiles; }
     wxPanel* GetBookPageFindInFiles() { return m_bookPageFindInFiles; }
+    wxChoicebook* GetChoicebookLanguageServers() { return m_choicebookLanguageServers; }
+    wxPanel* GetBookPageLanguageServers() { return m_bookPageLanguageServers; }
     wxAuiNotebook* GetAuiOutputBook() { return m_auiOutputBook; }
     OutputViewBase(wxWindow* parent, wxWindowID id = wxID_ANY, const wxPoint& pos = wxDefaultPosition, const wxSize& size = wxSize(500,300), long style = wxTAB_TRAVERSAL);
     virtual ~OutputViewBase();
+};
+
+
+class LanguageServerLogPageBase : public wxPanel
+{
+protected:
+    wxStyledTextCtrl* m_stc;
+
+protected:
+
+public:
+    wxStyledTextCtrl* GetStc() { return m_stc; }
+    LanguageServerLogPageBase(wxWindow* parent, wxWindowID id = wxID_ANY, const wxPoint& pos = wxDefaultPosition, const wxSize& size = wxSize(-1,-1), long style = wxTAB_TRAVERSAL);
+    virtual ~LanguageServerLogPageBase();
 };
 
 

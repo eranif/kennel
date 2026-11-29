@@ -18,6 +18,7 @@ const ToolDescription &Tool() {
     tool.version = "1.1.0";
     tool.binary = "phpantom_lsp";
     tool.versionBanner = "phpantom_lsp 1.1.0";
+    tool.useAnyInstalled = true;
     tool.assets = {
         {"Linux", "x86_64",
          wxString(kRelease) + "phpantom_lsp-x86_64-unknown-linux-gnu.tar.gz",

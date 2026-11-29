@@ -100,3 +100,29 @@ wxString LspServerKey::GetProgram(const wxString &installedPath) const {
 #endif
   return path;
 }
+
+wxString LspServerKey::GetShortName() const {
+  return GetKindName() + "@" + GetShortMachineName() + " " +
+         GetRootFolderName();
+}
+
+wxString LspServerKey::GetShortMachineName() const {
+  switch (m_account.m_type) {
+  case HostType::kLocalHost:
+    return "LocalHost";
+  case HostType::kWSL:
+    return m_account.m_name;
+  case HostType::kRemote:
+    break;
+  }
+  const wxString first = m_account.m_name.BeforeFirst('.');
+  return first.IsNumber() ? m_account.m_name : first;
+}
+
+wxString LspServerKey::GetRootFolderName() const {
+  wxString dir = m_account.m_rootDir;
+  while (dir.length() > 1 && (dir.EndsWith("/") || dir.EndsWith("\\"))) {
+    dir.RemoveLast();
+  }
+  return dir.AfterLast('/').AfterLast('\\');
+}

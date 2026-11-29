@@ -3,6 +3,7 @@
 #include "UI.hpp"
 #include "app/GitTerminals.hpp"
 #include "core/FileEvent.hpp"
+#include "core/lsp/LspManager.h"
 
 #include <memory>
 
@@ -15,6 +16,10 @@ class FindResultsView;
 //   Git: the terminals of the git panels of the side bar (GitTerminals), the
 //        one of the git panel that shows.
 //   Find in Files: the results of the last search (FindResultsView).
+//   Language Servers: what the language servers do in the background, one
+//        line for each step (wxEVT_LSP_STATUS of LspManager): looking for the
+//        program, installing it, starting it, ready, a failure. One page of a
+//        wxChoicebook for each server (LanguageServerLogPage).
 //
 // It knows nothing of the git panels: it acts on the events they send on the
 // EventNotifier (wxEVT_GITVIEW_RUN_IN_TERMINAL, wxEVT_GITVIEW_SHOWN,
@@ -44,6 +49,17 @@ private:
   void OnGitViewRunInTerminal(FileEvent &event);
   void OnGitViewShown(FileEvent &event);
   void OnGitViewClosed(FileEvent &event);
+  // A step of a language server: a line in its page of the Language Servers
+  // tab (a page is added for a server that has none).
+  void OnLspStatus(LspManagerEvent &event);
+  // The index of the page of the server of `key`, or wxNOT_FOUND. A page is
+  // named by LspServerKey::GetKey().
+  int FindLanguageServerPage(const LspServerKey &key) const;
+  // Adds a page for the server of `key` and returns its index.
+  int AddLanguageServerPage(const LspServerKey &key);
+  // What the choice shows for the server of `key`: its short name, after
+  // "(!) " when its last line is a failure.
+  wxString GetLanguageServerLabel(const LspServerKey &key, bool failed) const;
 
   // The terminals of the git panels, in m_bookGitTerminals.
   std::unique_ptr<GitTerminals> m_gitTerminals;

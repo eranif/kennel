@@ -382,6 +382,7 @@ set(KENNEL_APP_SOURCES
     src/app/TmuxMachines.cpp
     src/app/GitCommitMessageDlg.cpp
     src/app/GitPanel.cpp
+    src/app/LanguageServerLogPage.cpp
     src/app/GitTerminals.cpp
     src/app/OutputView.cpp
     src/app/SessionHandoff.cpp

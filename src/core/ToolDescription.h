@@ -28,6 +28,16 @@ struct ToolDescription {
   // What `<binary> --version` prints at the start when the right version is
   // installed. A different start means another or an older version.
   wxString versionBanner;
+  // Any copy of the program that runs is used, whatever its version: the one
+  // on the PATH of the machine (in a login shell), then the one in the target
+  // folder. Its `--version` only has to exit with 0; versionBanner is not
+  // looked at. For the programs that users install themselves too (the
+  // language servers): a user may put a program of their own in the target
+  // folder (a link to another build), and it is used. So a copy that runs
+  // there is never replaced by a newer pinned version: the pinned version is
+  // only what Kennel installs when no copy runs. False: only the target
+  // folder, in the version of versionBanner.
+  bool useAnyInstalled{false};
   std::vector<ToolAsset> assets;
 
   // The asset for a machine, or null if there is none (macOS, BSD, a CPU the

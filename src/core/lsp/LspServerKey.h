@@ -40,6 +40,17 @@ struct LspServerKey {
   // The name of the kind of the server: "clangd", "gopls", "rust-analyzer".
   wxString GetKindName() const;
 
+  // A short name of the server, for a list of servers:
+  // "rust-analyzer@dev-dsk-1 AlamedaMetricsAgent" (the kind, the machine, the
+  // last folder of the working directory).
+  wxString GetShortName() const;
+  // The machine, short: "LocalHost", the WSL distribution, or the host name up
+  // to its first dot ("dev-dsk-1" for "dev-dsk-1.example.com"; an IP address
+  // stays whole).
+  wxString GetShortMachineName() const;
+  // The last folder of the working directory ("AlamedaMetricsAgent").
+  wxString GetRootFolderName() const;
+
   // The machine as text: "LocalHost", or Account::GetId() for the others.
   wxString GetMachine() const {
     return m_account.IsLocalHost() ? wxString("LocalHost") : m_account.GetId();

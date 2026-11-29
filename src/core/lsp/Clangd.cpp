@@ -15,6 +15,7 @@ ToolDescription MakeTool() {
   tool.version = "23.1.0";
   tool.binary = "clangd";
   tool.versionBanner = "clangd version 23.1.0";
+  tool.useAnyInstalled = true;
   tool.assets = {
       {"Linux", "x86_64", wxString(kRelease) + "clangd-linux-23.1.0.zip",
        "e53b1a96196095faedb7642cf64964f7fb9ad4a0c1f00dd2c172a3d9dcbafdfd",

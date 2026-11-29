@@ -57,6 +57,10 @@ wxDECLARE_EVENT(wxEVT_LSP_INSTALL_NEEDED, LspManagerEvent);
 wxDECLARE_EVENT(wxEVT_LSP_SERVER_READY, LspManagerEvent);
 // A server could not be made ready. GetString() says why.
 wxDECLARE_EVENT(wxEVT_LSP_SERVER_FAILED, LspManagerEvent);
+// A step of the life of a server, for the user to follow it (the Output View):
+// looking for its program, installing it, starting it, ready, a failure.
+// GetString() says what happens; GetInt() is 1 for a failure, 0 otherwise.
+wxDECLARE_EVENT(wxEVT_LSP_STATUS, LspManagerEvent);
 
 // The owner of the language servers, and the only thing a page talks to. One
 // server for each LspServerKey. GUI-free; only the UI thread may call it.

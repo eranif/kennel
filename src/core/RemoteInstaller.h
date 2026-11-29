@@ -22,7 +22,9 @@ public:
   // name of the program).
   const Status &GetResult() const { return m_result; }
   void SetResult(const Status &result) { m_result = result; }
-  // The right version was there already, so nothing was downloaded.
+  // The right version was there already (or, for a tool with
+  // ToolDescription::useAnyInstalled, a program that runs), so nothing was
+  // downloaded.
   bool WasAlreadyInstalled() const { return m_alreadyInstalled; }
   void SetAlreadyInstalled(bool installed) { m_alreadyInstalled = installed; }
   // Stopped by Cancel().
@@ -33,7 +35,9 @@ public:
   bool NeedsInstall() const { return m_needsInstall; }
   void SetNeedsInstall(bool needed) { m_needsInstall = needed; }
   // Where the program is: the target folder (without the slashes at its end)
-  // plus the name of the program ("$HOME/.kennel/bin/rg"). Empty on an error.
+  // plus the name of the program ("$HOME/.kennel/bin/rg"), or, for a tool with
+  // ToolDescription::useAnyInstalled, the one found on the PATH
+  // ("/home/me/.cargo/bin/rust-analyzer"). Empty on an error.
   const wxString &GetPath() const { return m_path; }
   void SetPath(const wxString &path) { m_path = path; }
 
@@ -62,17 +66,21 @@ wxDECLARE_EVENT(wxEVT_INSTALL_DONE, InstallEvent);
 // nothing about the tool, so it is for any tool and any folder.
 //
 // What it does:
-//  1. Asks the machine what it is (`uname -s`, `uname -m`) and picks the asset
+//  1. Runs `<folder>/<binary> --version`: when it starts with the banner of the
+//     tool, the right version is installed and it is done. A tool with
+//     ToolDescription::useAnyInstalled takes any program that runs (exit code
+//     0): the one on the PATH of a login shell first, then the one in the
+//     folder.
+//  2. Asks the machine what it is (`uname -s`, `uname -m`) and picks the asset
 //     of the tool for it. No asset is an error that says which machine.
-//  2. Runs `<folder>/<binary> --version`: when it starts with the banner of the
-//     tool, the right version is installed and it is done.
 //  3. Downloads the asset here, in this process, once (so the machine needs no
 //     internet), and checks its SHA-256 against the pinned one: a download that
 //     does not match is thrown away and nothing is written.
 //  4. Takes the program out of the archive when the asset is one.
 //  5. Writes it next to its final name and renames it, so that a failed upload
 //     never leaves a half file that looks installed, and makes it executable.
-//  6. Runs `--version` again and compares it with the banner.
+//  6. Runs `--version` again and compares it with the banner (only looks at
+//     the exit code for a tool with useAnyInstalled).
 //
 // The folder is a path on the machine as a POSIX shell writes it: absolute, or
 // starting with `~` or `$HOME` ("$HOME/.kennel/bin"). Missing folders are

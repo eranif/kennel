@@ -18,6 +18,7 @@
 #include <mutex>
 #include <thread>
 #include <vector>
+#include <wx/arrstr.h>
 #include <wx/file.h>
 #include <wx/filename.h>
 #include <wx/stream.h>
@@ -399,36 +400,178 @@ public:
   bool IsRunning() const { return m_running; }
 
 private:
-  // Worker: what is the machine, and is the program there already?
+  // Worker: is a program there already? If not, which asset fits the machine,
+  // and then install it, or say that an install is needed.
   void Detect() {
-    Progress(wxString::Format(_("Looking at %s"), m_account.GetDisplayName()));
-    auto machine = DetectMachine(m_account);
-    if (!machine.ok()) {
-      Report(machine.status());
+    Progress(wxString::Format(_("Looking for %s on %s"), m_tool.name,
+                              m_account.GetDisplayName()));
+    if (ReportIfInstalled()) {
       return;
     }
-    const ToolAsset *asset = m_tool.FindAsset(machine->os, machine->arch);
-    if (asset == nullptr) {
-      Report(Status::Error(wxString::Format(_("%s is not available for %s %s"),
-                                            m_tool.name, machine->os,
-                                            machine->arch)));
-      return;
-    }
-
-    auto installed = VersionMatches(m_account, m_path, m_tool.versionBanner);
-    if (!installed.ok()) {
-      Report(installed.status());
-      return;
-    }
-    if (*installed) {
-      Report(Status::Ok(), /*alreadyInstalled=*/true);
+    auto asset = FindMachineAsset();
+    if (!asset.ok()) {
+      Report(asset.status());
       return;
     }
     if (m_mode == Mode::kCheckOnly) {
-      Complete(Status::Ok(), /*alreadyInstalled=*/false, /*cancelled=*/false,
-               /*needsInstall=*/true);
+      Complete({.result = Status::Ok(), .needsInstall = true});
       return;
     }
+    StartDownload(*asset);
+  }
+
+  // Worker: when a program is there, reports it and returns true. An error is
+  // reported too (true).
+  bool ReportIfInstalled() {
+    auto found = FindInstalled();
+    if (!found.ok()) {
+      Report(found.status());
+      return true;
+    }
+    if (found->empty()) {
+      return false;
+    }
+    Progress(wxString::Format(_("Found %s at %s"), m_tool.name, *found));
+    ReportFound(*found);
+    return true;
+  }
+
+  // Worker: the path of the program that is installed already, or empty when
+  // there is none (see ToolDescription::useAnyInstalled).
+  StatusOr<wxString> FindInstalled() {
+    if (m_tool.useAnyInstalled) {
+      // The PATH is a bonus: a login shell that fails (a slow or broken
+      // profile) does not stop the look in the target folder.
+      auto onPath = FindOnPath();
+      if (!onPath.ok()) {
+        Progress(wxString::Format(_("Could not look at the PATH: %s"),
+                                  onPath.status().message()));
+      } else if (!onPath->empty()) {
+        return onPath;
+      }
+    }
+    auto installed = IsInstalled(m_path);
+    if (!installed.ok()) {
+      return installed.status();
+    }
+    return *installed ? m_path : wxString();
+  }
+
+  // Worker: whether `path` is the program: one that runs
+  // (ToolDescription::useAnyInstalled), or the version of the banner.
+  StatusOr<bool> IsInstalled(const wxString &path) {
+    if (!m_tool.useAnyInstalled) {
+      return VersionMatches(m_account, path, m_tool.versionBanner);
+    }
+    auto runs = Runs(path);
+    if (runs.ok() && !*runs) {
+      Progress(wxString::Format(_("%s does not run (or is not there)"), path));
+    }
+    return runs;
+  }
+
+  // Worker: the program on the PATH of a login shell of the machine, when it
+  // runs. Empty when there is none.
+  StatusOr<wxString> FindOnPath() {
+    auto path = RunCommandV();
+    if (!path.ok() || path->empty()) {
+      return path;
+    }
+    auto runs = IsInstalled(*path);
+    if (!runs.ok()) {
+      return runs.status();
+    }
+    return *runs ? *path : wxString();
+  }
+
+  // Worker: what `command -v <binary>` says in a login shell of the machine:
+  // the path of the program, or empty when it is not on the PATH. Not for this
+  // machine on Windows (no shell: the caller looks there itself).
+  StatusOr<wxString> RunCommandV() {
+    if (IsLocalWindows(m_account)) {
+      return wxString();
+    }
+    // No double quote: wsl.exe reads its own command line (see ShellPath()).
+    const std::string lookup =
+        "command -v " + ShellQuote(m_tool.binary.ToStdString(wxConvUTF8));
+    auto reply = RunShell(m_account,
+                          "${SHELL:-sh} -lc " + ShellQuote(lookup) +
+                              " </dev/null 2>/dev/null",
+                          kShortTimeout);
+    if (!reply.ok()) {
+      return reply.status();
+    }
+    const wxString path = GetLastAbsolutePath(wxString::FromUTF8(reply->out));
+    if (path.empty()) {
+      Progress(wxString::Format(_("%s is not on the PATH"), m_tool.binary));
+    }
+    return path;
+  }
+
+  // The last line of `out` that is an absolute path: what `command -v` says
+  // (a login shell may print other lines before it). Empty when none is.
+  wxString GetLastAbsolutePath(const wxString &out) const {
+    wxString last;
+    for (wxString line : wxSplit(out, '\n', '\0')) {
+      line.Trim().Trim(false);
+      if (line.StartsWith("/")) {
+        last = line;
+      }
+    }
+    return last;
+  }
+
+  // Worker: whether `path` is a program that runs here: its `--version` exits
+  // with 0, whatever it prints. A missing file is "no".
+  StatusOr<bool> Runs(const wxString &path) const {
+    if (IsLocalWindows(m_account)) {
+      return RunsOnWindows(path);
+    }
+    auto reply = RunShell(m_account,
+                          ShellPath(m_account, path) +
+                              " --version </dev/null >/dev/null 2>&1",
+                          kShortTimeout);
+    if (!reply.ok()) {
+      return reply.status();
+    }
+    return reply->exitCode == 0;
+  }
+
+  // Worker: Runs() on this machine on Windows (no shell there).
+  StatusOr<bool> RunsOnWindows(const wxString &path) const {
+    const wxString native = WindowsPath(m_account, path);
+    if (native.empty()) {
+      return Status::Error(
+          wxString::Format(_("Could not find the home folder on %s"),
+                           m_account.GetDisplayName()));
+    }
+    if (!wxFileExists(native)) {
+      return false;
+    }
+    return Process::RunProcessAndWait(
+               {Process::QuoteArgument(native.ToStdString(wxConvUTF8)),
+                "--version"})
+        .ok;
+  }
+
+  // Worker: the asset of the tool for the machine, or an error that names the
+  // machine.
+  StatusOr<ToolAsset> FindMachineAsset() {
+    auto machine = DetectMachine(m_account);
+    if (!machine.ok()) {
+      return machine.status();
+    }
+    const ToolAsset *asset = m_tool.FindAsset(machine->os, machine->arch);
+    if (asset == nullptr) {
+      return Status::Error(wxString::Format(_("%s is not available for %s %s"),
+                                            m_tool.name, machine->os,
+                                            machine->arch));
+    }
+    return *asset;
+  }
+
+  // Worker: starts the download of `asset`.
+  void StartDownload(const ToolAsset &asset) {
     if (m_cancel) {
       ReportCancelled();
       return;
@@ -440,9 +583,8 @@ private:
     // the job, so the job is alive until the UI thread has run it, and is let
     // go there, never on this thread while the UI thread is using it. A job
     // that was detached meanwhile ends in BeginDownload() (it is cancelled).
-    CallOnUiThread([job = shared_from_this(), asset = *asset] {
-      job->BeginDownload(asset);
-    });
+    CallOnUiThread(
+        [job = shared_from_this(), asset] { job->BeginDownload(asset); });
   }
 
   // UI thread.
@@ -586,54 +728,66 @@ private:
           m_tool.name)));
       return;
     }
-
-    std::string program = std::move(download);
-    if (m_asset.url.EndsWith(".gz") && !m_asset.url.EndsWith(".tar.gz")) {
-      // The program itself, compressed.
-      auto content = ReadGzFile(program);
-      if (!content.ok()) {
-        Report(content.status());
-        return;
-      }
-      program = std::move(*content);
-    } else if (!m_asset.member.empty()) {
-      auto member = m_asset.url.EndsWith(".zip")
-                        ? ReadZipMember(program, m_asset.member)
-                        : ReadTarGzMember(program, m_asset.member);
-      if (!member.ok()) {
-        Report(member.status());
-        return;
-      }
-      program = std::move(*member);
+    auto program = Unpack(std::move(download));
+    if (!program.ok()) {
+      Report(program.status());
+      return;
     }
     if (m_cancel) {
       ReportCancelled();
       return;
     }
+    UploadAndCheck(*program);
+  }
 
-    Progress(wxString::Format(_("Installing %s on %s"), m_tool.name,
-                              m_account.GetDisplayName()));
+  // Worker: the program out of the download (see ToolAsset::url and member).
+  StatusOr<std::string> Unpack(std::string download) const {
+    if (m_asset.url.EndsWith(".gz") && !m_asset.url.EndsWith(".tar.gz")) {
+      // The program itself, compressed.
+      return ReadGzFile(download);
+    }
+    if (m_asset.member.empty()) {
+      return download;
+    }
+    return m_asset.url.EndsWith(".zip")
+               ? ReadZipMember(download, m_asset.member)
+               : ReadTarGzMember(download, m_asset.member);
+  }
+
+  // Worker: puts the program on the machine and looks at it.
+  void UploadAndCheck(const std::string &program) {
+    Progress(wxString::Format(_("Installing %s on %s at %s"), m_tool.name,
+                              m_account.GetDisplayName(), m_path));
     Status uploaded = Upload(m_account, m_dir, m_path, program);
     if (!uploaded.ok()) {
       Report(uploaded);
       return;
     }
-
     Progress(_("Checking the installed program"));
-    auto installed = VersionMatches(m_account, m_path, m_tool.versionBanner);
+    auto installed = IsInstalled(m_path);
     if (!installed.ok()) {
       Report(installed.status());
       return;
     }
     if (!*installed) {
-      Report(Status::Error(wxString::Format(
-          _("%s was installed, but it does not run here or is not version %s"),
-          m_tool.name, m_tool.version)));
+      Report(Status::Error(GetNotRunningMessage()));
       return;
     }
     KLOG_INFO() << "Installed " << m_tool.name << " " << m_tool.version
                 << " on " << m_account.GetDisplayName();
     Report(Status::Ok());
+  }
+
+  // What the user is told when the installed program fails its check.
+  wxString GetNotRunningMessage() const {
+    if (m_tool.useAnyInstalled) {
+      return wxString::Format(
+          _("%s %s was installed at %s, but it does not run on %s"),
+          m_tool.name, m_tool.version, m_path, m_account.GetDisplayName());
+    }
+    return wxString::Format(
+        _("%s was installed, but it does not run here or is not version %s"),
+        m_tool.name, m_tool.version);
   }
 
   // Any thread. Sends the event to the handler, or drops it when the
@@ -660,47 +814,55 @@ private:
         wxString::Format(_("The download of %s is too big"), m_tool.name)));
   }
 
+  // How the job ended, for Finish() (see InstallEvent).
+  struct Outcome {
+    Status result;
+    bool alreadyInstalled{false};
+    bool cancelled{false};
+    bool needsInstall{false};
+    // Where the program is; empty when it is not there.
+    wxString path;
+  };
+
   // Any thread. The end of the install. The event of the end is sent from the
   // UI thread (see Finish()), not from here.
-  void Report(const Status &result, bool alreadyInstalled = false) {
+  void Report(const Status &result) {
     if (!result.ok()) {
       KLOG_WARN() << "Install " << m_tool.name << " on "
                   << m_account.GetDisplayName() << ": " << result.message();
     }
-    Complete(result, alreadyInstalled, /*cancelled=*/false);
+    Complete({.result = result, .path = result.ok() ? m_path : wxString()});
+  }
+
+  // Any thread: the program is there already, at `path`: nothing is installed.
+  void ReportFound(const wxString &path) {
+    Complete({.result = Status::Ok(), .alreadyInstalled = true, .path = path});
   }
 
   // Any thread.
   void ReportCancelled() {
-    Complete(Status::Error(_("Cancelled")), /*alreadyInstalled=*/false,
-             /*cancelled=*/true);
+    Complete({.result = Status::Error(_("Cancelled")), .cancelled = true});
   }
 
   // Any thread: runs Finish() on the UI thread, through the EventNotifier (see
   // Detect()). The call owns the job, so it is alive until Finish() has run.
-  void Complete(const Status &result, bool alreadyInstalled, bool cancelled,
-                bool needsInstall = false) {
-    CallOnUiThread([job = shared_from_this(), result, alreadyInstalled,
-                    cancelled, needsInstall] {
-      job->Finish(result, alreadyInstalled, cancelled, needsInstall);
-    });
+  void Complete(const Outcome &outcome) {
+    CallOnUiThread(
+        [job = shared_from_this(), outcome] { job->Finish(outcome); });
   }
 
   // UI thread. The install is over: IsRunning() turns false, and the event of
   // the end is queued for the handler. Between the two the UI thread may run
   // another event, so the handler does not know that IsRunning() is false when
   // it gets the event; the header says what a caller may rely on.
-  void Finish(const Status &result, bool alreadyInstalled, bool cancelled,
-              bool needsInstall) {
+  void Finish(const Outcome &outcome) {
     m_running = false;
     auto *event = new InstallEvent(wxEVT_INSTALL_DONE);
-    event->SetResult(result);
-    event->SetAlreadyInstalled(alreadyInstalled);
-    event->SetCancelled(cancelled);
-    event->SetNeedsInstall(needsInstall);
-    if (result.ok() && !needsInstall) {
-      event->SetPath(m_path);
-    }
+    event->SetResult(outcome.result);
+    event->SetAlreadyInstalled(outcome.alreadyInstalled);
+    event->SetCancelled(outcome.cancelled);
+    event->SetNeedsInstall(outcome.needsInstall);
+    event->SetPath(outcome.path);
     Post(event);
   }
 

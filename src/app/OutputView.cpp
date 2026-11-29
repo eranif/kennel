@@ -4,6 +4,7 @@
 #include "ThemeManager.h"
 #include "app/FindResultsView.hpp"
 #include "app/GitPanel.hpp"
+#include "app/LanguageServerLogPage.hpp"
 #include "app/SettingsDlg.hpp"
 #include "app/TabIcon.h"
 #include "app/TabPadding.h"
@@ -11,6 +12,7 @@
 #include "core/EventNotifier.hpp"
 
 #include <wx/aui/auibook.h>
+#include <wx/choicebk.h>
 #include <wx/settings.h>
 #include <wx/sizer.h>
 
@@ -27,6 +29,7 @@ OutputView::OutputView(wxWindow *parent)
   ApplyPrefs();
 
   auto *notifier = EventNotifier::Get();
+  notifier->Bind(wxEVT_LSP_STATUS, &OutputView::OnLspStatus, this);
   notifier->Bind(wxEVT_APP_TAB_HEIGHT, &OutputView::OnTabHeight, this);
   notifier->Bind(wxEVT_THEME_APPLIED, &OutputView::OnThemeApplied, this);
   notifier->Bind(wxEVT_GITVIEW_RUN_IN_TERMINAL,
@@ -37,6 +40,7 @@ OutputView::OutputView(wxWindow *parent)
 
 OutputView::~OutputView() {
   auto *notifier = EventNotifier::Get();
+  notifier->Unbind(wxEVT_LSP_STATUS, &OutputView::OnLspStatus, this);
   notifier->Unbind(wxEVT_APP_TAB_HEIGHT, &OutputView::OnTabHeight, this);
   notifier->Unbind(wxEVT_THEME_APPLIED, &OutputView::OnThemeApplied, this);
   notifier->Unbind(wxEVT_GITVIEW_RUN_IN_TERMINAL,
@@ -100,4 +104,44 @@ void OutputView::OnGitViewShown(FileEvent &event) {
 void OutputView::OnGitViewClosed(FileEvent &event) {
   event.Skip();
   m_gitTerminals->Remove(event.GetInt());
+}
+
+void OutputView::OnLspStatus(LspManagerEvent &event) {
+  event.Skip();
+  const LspServerKey &key = event.GetKey();
+  int index = FindLanguageServerPage(key);
+  if (index == wxNOT_FOUND) {
+    index = AddLanguageServerPage(key);
+  }
+  auto *page = static_cast<LanguageServerLogPage *>(
+      m_choicebookLanguageServers->GetPage(index));
+  page->AddLine(event.GetString(), event.GetInt() != 0);
+  m_choicebookLanguageServers->SetPageText(
+      index, GetLanguageServerLabel(key, page->IsLastLineError()));
+}
+
+int OutputView::FindLanguageServerPage(const LspServerKey &key) const {
+  const wxString name = key.GetKey();
+  for (size_t i = 0; i < m_choicebookLanguageServers->GetPageCount(); ++i) {
+    if (m_choicebookLanguageServers->GetPage(i)->GetName() == name) {
+      return static_cast<int>(i);
+    }
+  }
+  return wxNOT_FOUND;
+}
+
+int OutputView::AddLanguageServerPage(const LspServerKey &key) {
+  auto *page = new LanguageServerLogPage(m_choicebookLanguageServers);
+  page->SetName(key.GetKey());
+  // The first page shows; a later one does not move the user away from the
+  // page that they read.
+  const bool select = m_choicebookLanguageServers->GetPageCount() == 0;
+  m_choicebookLanguageServers->AddPage(
+      page, GetLanguageServerLabel(key, /*failed=*/false), select);
+  return static_cast<int>(m_choicebookLanguageServers->GetPageCount()) - 1;
+}
+
+wxString OutputView::GetLanguageServerLabel(const LspServerKey &key,
+                                            bool failed) const {
+  return (failed ? wxString("(!) ") : wxString()) + key.GetShortName();
 }
