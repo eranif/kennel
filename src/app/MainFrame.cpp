@@ -417,19 +417,9 @@ void MainFrame::BuildMenuBar() {
   // The physical Ctrl key, also on macOS (Cmd+` switches the windows of the
   // system). AcceleratorInterceptor handles the key in a terminal (it would
   // get it otherwise).
-#ifdef __WXMAC__
-  // wx cannot parse '§' in the label (only ASCII keys), so the label only
-  // shows the shortcut and the key is set on the native menu item.
-  wxMenuItem *sessionTerminalItem = fileMenu->Append(
-      XRCID("session-terminal"), _("Toggle Session Terminal\tF6"),
-      _("Open a terminal below the agent, on its machine and in "
-        "its folder"));
-  SetMacMenuKeyEquivalent(sessionTerminalItem, wxT('§'), true);
-#else
   fileMenu->Append(XRCID("session-terminal"), _("Toggle Session Terminal\tF6"),
                    _("Open a terminal below the agent, on its machine and in "
                      "its folder"));
-#endif
 
   Bind(wxEVT_MENU, &MainFrame::OnSessionTerminal, this,
        XRCID("session-terminal"));
