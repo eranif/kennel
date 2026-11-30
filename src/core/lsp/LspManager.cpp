@@ -565,6 +565,11 @@ std::optional<RequestID> LspManager::GetDefinitionFor(IEditor *editor, int line,
                 : std::nullopt;
 }
 
+std::optional<RequestID> LspManager::GetDocumentSymbolsFor(IEditor *editor) {
+  const auto client = GetReadyClientFor(editor);
+  return client ? client->GetDocumentSymbolsFor(editor) : std::nullopt;
+}
+
 void LspManager::NotifyClosed(IEditor *editor) {
   if (editor == nullptr) {
     return;

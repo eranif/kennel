@@ -4,6 +4,7 @@
 
 #include "app/EditFileDlg.hpp"
 #include "app/MainFrame.h"
+#include "app/OutlineDlg.hpp"
 #include "app/SearchBar.hpp"
 #include "core/AppManager.h"
 #include "core/EventNotifier.hpp"
@@ -229,6 +230,8 @@ FilePage::~FilePage() {
                                &FilePage::OnLspServerReady, this);
   EventNotifier::Get()->Unbind(wxEVT_LSP_DEFINITION, &FilePage::OnDefinition,
                                this);
+  EventNotifier::Get()->Unbind(wxEVT_LSP_DOCUMENT_SYMBOLS,
+                               &FilePage::OnDocumentSymbols, this);
   if (m_saveThread.joinable()) {
     m_saveThread.join();
   }
@@ -364,6 +367,7 @@ void FilePage::NotifyLspTerminated() {
   m_lspState = EditorLspState::kPendingReady;
   m_lspRequestIds.clear();
   m_definitionRequestId = 0;
+  m_outlineRequestId = 0;
 }
 
 void FilePage::OnSemanticTokens(LspSemanticTokensEvent &event) {
@@ -381,6 +385,9 @@ void FilePage::BindEditorMenu() {
                             this);
   EventNotifier::Get()->Bind(wxEVT_LSP_DEFINITION, &FilePage::OnDefinition,
                              this);
+  EventNotifier::Get()->Bind(wxEVT_LSP_DOCUMENT_SYMBOLS,
+                             &FilePage::OnDocumentSymbols, this);
+  Bind(wxEVT_OUTLINE_DONE, &FilePage::OnOutlineDone, this);
   BindDefinitionLink();
 }
 
@@ -454,6 +461,46 @@ void FilePage::FindDefinition() {
   }
   m_definitionRequestId = *requestId;
   m_definitionFrom = GetNavigationPlace();
+}
+
+void FilePage::ShowOutline() {
+  const auto requestId = LspManager::Get().GetDocumentSymbolsFor(this);
+  if (!requestId) {
+    GetMainFrame()->SetActivityText(
+        _("No language server can tell the outline of this file"));
+    return;
+  }
+  m_outlineRequestId = *requestId;
+}
+
+void FilePage::OnDocumentSymbols(LspDocumentSymbolEvent &event) {
+  event.Skip();
+  // The answer to the last request of this page, and of nobody else.
+  if (event.GetRequestId() != m_outlineRequestId) {
+    return;
+  }
+  m_outlineRequestId = 0;
+  if (!event.GetString().empty()) {
+    GetMainFrame()->SetActivityText(
+        wxString::Format(_("Document Outline failed: %s"), event.GetString()));
+  } else if (event.GetSymbols().empty()) {
+    GetMainFrame()->SetActivityText(_("No symbols found"));
+  } else if (IsShownOnScreen()) {
+    // It shows itself and ends itself: the answer comes as an event.
+    new OutlineDlg(m_editor->GetCtrl(), this, event.GetSymbols());
+  }
+}
+
+void FilePage::OnOutlineDone(wxCommandEvent &event) {
+  const int line = event.GetInt();
+  if (line <= 0) {
+    return; // Cancelled
+  }
+  // A jump: the notebook remembers where the user is, to come back to it.
+  GetMainView()->GetSessionsBook()->JumpTo(
+      GetNavigationPlace(), GetAccount(),
+      {GetAccountPath(), line, static_cast<int>(event.GetExtraLong()), 0,
+       true});
 }
 
 void FilePage::OnDefinition(LspDefinitionEvent &event) {

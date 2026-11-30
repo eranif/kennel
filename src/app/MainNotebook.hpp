@@ -188,11 +188,15 @@ public:
   // item: true while a file is showing.
   void FindDefinition();
   bool CanFindDefinition() const;
+  // Document Outline: lists the symbols of the file that is showing, and goes
+  // to the one that the user chooses. CanShowOutline() is for the menu.
+  void ShowOutline();
+  bool CanShowOutline() const;
 
-  // A jump of the user (a Find Definition): remembers `from`, where the user
-  // was when the jump was asked for (nothing when that was not a file with a
-  // name), then shows `where` in the file of `account`, opening it when it is
-  // not open (see FindOrOpenFile()). Only the jumps of Find Definition are
+  // A jump of the user (a Find Definition, a Document Outline): remembers
+  // `from`, where the user was when the jump was asked for (nothing when that
+  // was not a file with a name), then shows `where` in the file of `account`,
+  // opening it when it is not open (see FindOrOpenFile()). Only these jumps are
   // remembered, not a click in the file explorer, a search result or Go to
   // Line.
   void JumpTo(const std::optional<NavigationPlace> &from,

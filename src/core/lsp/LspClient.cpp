@@ -6,11 +6,14 @@
 #include "core/Logger.h"
 #include "core/json.hpp"
 #include "core/lsp/LspDefinition.h"
+#include "core/lsp/LspDocumentSymbol.h"
 #include "core/lsp/LspSemanticTokens.h"
 #include "core/lsp/LspUri.h"
 
 #include <atomic>
+#include <iterator>
 #include <utility>
+#include <vector>
 #include <wx/utils.h>
 
 using json = nlohmann::json;
@@ -25,35 +28,49 @@ LspClient::LspClient(const LspServerKey &key, const wxString &program)
 
 LspClient::~LspClient() = default;
 
+namespace {
+// The kinds of tokens that the client understands (semantic tokens).
+const char *const kSemanticTokenTypes[] = {
+    "namespace",  "type",          "class",     "enum",     "interface",
+    "struct",     "typeParameter", "parameter", "variable", "property",
+    "enumMember", "event",         "function",  "method",   "macro",
+    "keyword",    "modifier",      "comment",   "string",   "number",
+    "regexp",     "operator",      "decorator"};
+} // namespace
+
 Status LspClient::Start() {
   Status started = m_server.Start();
   if (!started.ok()) {
     return started;
   }
+  return SendInitialize();
+}
 
+std::string LspClient::GetClientCapabilities() const {
   // What this client can do. More is added with the features that use it.
+  const json semanticTokens = {
+      {"requests", {{"full", true}}},
+      {"tokenTypes", std::vector<std::string>(std::begin(kSemanticTokenTypes),
+                                              std::end(kSemanticTokenTypes))},
+      {"tokenModifiers", json::array()},
+      {"formats", json::array({"relative"})}};
   const json capabilities = {
       {"general", {{"positionEncodings", json::array({"utf-8", "utf-16"})}}},
       {"textDocument",
        {{"synchronization", {{"didSave", true}}},
-        {"semanticTokens",
-         {{"requests", {{"full", true}}},
-          {"tokenTypes",
-           json::array({"namespace", "type",     "class",         "enum",
-                        "interface", "struct",   "typeParameter", "parameter",
-                        "variable",  "property", "enumMember",    "event",
-                        "function",  "method",   "macro",         "keyword",
-                        "modifier",  "comment",  "string",        "number",
-                        "regexp",    "operator", "decorator"})},
-          {"tokenModifiers", json::array()},
-          {"formats", json::array({"relative"})}}}}},
-  };
+        {"semanticTokens", semanticTokens},
+        {"documentSymbol",
+         json::parse(LspDocumentSymbols().GetClientCapability())}}}};
+  return capabilities.dump();
+}
+
+Status LspClient::SendInitialize() {
   const json params = {
       {"processId", static_cast<int>(wxGetProcessId())},
       {"clientInfo", {{"name", "Kennel"}}},
       {"rootUri",
        LspUri(m_key.m_account.m_rootDir).GetUri().ToStdString(wxConvUTF8)},
-      {"capabilities", capabilities},
+      {"capabilities", json::parse(GetClientCapabilities())},
   };
   m_initializeId = 1;
   KLOG_DEBUG() << "LSP | sending initialize, root: "
@@ -248,6 +265,27 @@ std::optional<RequestID> LspClient::GetDefinitionFor(IEditor *editor, int line,
   return AddRequest(*sent, editor, RequestKind::kDefinition);
 }
 
+std::optional<RequestID> LspClient::GetDocumentSymbolsFor(IEditor *editor) {
+  if (!SendPendingChanges(editor)) {
+    return std::nullopt;
+  }
+  const StatusOr<int> sent = RequestDocumentSymbols(editor->GetFilePath());
+  if (!sent.ok()) {
+    KLOG_WARN() << "LSP | document symbols " << editor->GetFilePath() << ": "
+                << sent.status().message();
+    return std::nullopt;
+  }
+  return AddRequest(*sent, editor, RequestKind::kDocumentSymbols);
+}
+
+StatusOr<int> LspClient::RequestDocumentSymbols(const wxString &path) {
+  const json params = {
+      {"textDocument",
+       {{"uri", LspUri(path).GetUri().ToStdString(wxConvUTF8)}}}};
+  KLOG_DEBUG() << "LSP | document symbols " << path;
+  return SendRequest("textDocument/documentSymbol", params.dump());
+}
+
 StatusOr<int> LspClient::RequestDefinition(const wxString &path, int line,
                                            int character) {
   const json params = {
@@ -289,6 +327,8 @@ void LspClient::OnResponse(int id, const std::string &result,
     return OnSemanticTokensResponse(request, result);
   case RequestKind::kDefinition:
     return OnDefinitionResponse(request, result);
+  case RequestKind::kDocumentSymbols:
+    return OnDocumentSymbolsResponse(request, result);
   }
 }
 
@@ -335,12 +375,45 @@ void LspClient::OnDefinitionResponse(const Request &request,
   SendDefinitionEvent(request, *locations, wxEmptyString);
 }
 
+void LspClient::OnDocumentSymbolsResponse(const Request &request,
+                                          const std::string &result) {
+  const IEditor *editor = FindRequestingEditor(request);
+  if (editor == nullptr) {
+    return;
+  }
+  // The lines are those of the text that the server had: the user typed since.
+  if (editor->GetChangeCounter() != request.changeCounter) {
+    OnRequestFailed(request, "The file changed, try again");
+    return;
+  }
+  const auto symbols = LspDocumentSymbols().GetSymbols(result);
+  if (!symbols.ok()) {
+    OnRequestFailed(request, symbols.status().message());
+    return;
+  }
+  SendDocumentSymbolsEvent(request, *symbols, wxEmptyString);
+}
+
+void LspClient::SendDocumentSymbolsEvent(const Request &request,
+                                         const std::vector<LspSymbol> &symbols,
+                                         const wxString &error) {
+  LspDocumentSymbolEvent event(wxEVT_LSP_DOCUMENT_SYMBOLS);
+  SetRequestOnEvent(request, &event);
+  event.SetSymbols(symbols);
+  event.SetString(error);
+  EventNotifier::Get()->ProcessEvent(event);
+}
+
 void LspClient::OnRequestFailed(const Request &request, const wxString &error) {
   KLOG_WARN() << "LSP | " << request.path << ": " << error;
   // The user asked for it: it says why nothing happened.
-  if (request.kind == RequestKind::kDefinition &&
-      FindRequestingEditor(request) != nullptr) {
+  if (FindRequestingEditor(request) == nullptr) {
+    return;
+  }
+  if (request.kind == RequestKind::kDefinition) {
     SendDefinitionEvent(request, {}, error);
+  } else if (request.kind == RequestKind::kDocumentSymbols) {
+    SendDocumentSymbolsEvent(request, {}, error);
   }
 }
 

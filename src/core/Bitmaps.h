@@ -22,6 +22,9 @@ public:
   // assets/mime/light/mime-<name>.svg (the dark set is for a dark UI). Call it
   // once at startup.
   void LoadMimeIcons();
+  // Loads the icons of the symbols of an outline: assets/symbol-<name>.svg, by
+  // the name "symbol-<name>" (see Get()). Call it once at startup.
+  void LoadSymbolIcons();
   // The icon of the file at `path` (a local or a remote path), by its extension
   // or its name, from the dark or the light set. A file type without an icon
   // gets the one for plain text, and then the generic file icon. When the name

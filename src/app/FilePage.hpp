@@ -11,6 +11,7 @@
 #include "core/IEditor.h"
 #include "core/NavigationHistory.h"
 #include "core/lsp/LspDefinition.h"
+#include "core/lsp/LspDocumentSymbol.h"
 #include "core/lsp/LspManager.h"
 #include "terminal_theme.h"
 
@@ -160,6 +161,11 @@ public:
   // OnDefinition()). Says so in the status bar when the file has no language
   // server that can answer.
   void FindDefinition();
+  // Asks the language server for the outline of the file; when it answers, a
+  // dialog lists the symbols and the one chosen is shown (see
+  // OnDocumentSymbols()). Says so in the status bar when the file has no
+  // language server that can answer.
+  void ShowOutline();
   // Saved before a move of the caret that may be taken back (GotoLine() as the
   // user types), and put back with SetViewState(). That also cancels the
   // centring that GotoLine() has still to do.
@@ -244,6 +250,14 @@ private:
   // Lists `locations` in a popup menu at the caret; the one chosen is shown.
   void ShowDefinitionMenu(const std::vector<LspLocation> &locations,
                           const std::optional<NavigationPlace> &from);
+  // The language server named the symbols of the file: they are listed in the
+  // outline dialog, and the status bar says when there are none or the request
+  // failed. Only for the last request of this page (m_outlineRequestId).
+  void OnDocumentSymbols(LspDocumentSymbolEvent &event);
+  // The user chose a symbol in the outline popup (or none: GetInt() is 0): it
+  // is shown, and the place the user was at is kept to come back to (see
+  // NavigationHistory).
+  void OnOutlineDone(wxCommandEvent &event);
   // The context menu of the editor: Find Definition, and the edit commands.
   void BindEditorMenu();
   // The tools Navigate Back and Navigate Forward, after the bookmarks.
@@ -350,6 +364,8 @@ private:
   // The request of the last Find Definition that waits for its answer (0:
   // none).
   RequestID m_definitionRequestId{0};
+  // The request of the last outline that waits for its answer (0: none).
+  RequestID m_outlineRequestId{0};
   // Where the caret was when that Find Definition was asked for: the place that
   // Navigate Back returns to, whatever the user did while the server worked.
   std::optional<NavigationPlace> m_definitionFrom;

@@ -223,6 +223,20 @@ void Bitmaps::LoadMimeIcons() {
   }
 }
 
+void Bitmaps::LoadSymbolIcons() {
+  const wxString assets = ShippedAssetsDir().GetPath();
+  if (assets.empty()) {
+    KLOG_WARN() << "Cannot load the symbol icons: no assets folder";
+    return;
+  }
+  wxArrayString files;
+  wxDir::GetAllFiles(assets, &files, "symbol-*.svg", wxDIR_FILES);
+  for (const wxString &file : files) {
+    Load(wxFileName{file}.GetFullName());
+  }
+  KLOG_DEBUG() << "Loaded " << files.size() << " symbol icons from " << assets;
+}
+
 const wxBitmapBundle &Bitmaps::GetFileIcon(const wxString &path, bool dark,
                                            const wxString &firstLine) const {
   const BitmapsTable &table = dark ? m_mimeDark : m_mimeLight;

@@ -218,8 +218,21 @@ stored in `DialogAnswers` and the user takes it back in Settings.
   a file that does not open on Back or Forward has already moved from one stack to the other.
 
 ### Phase 5 - Document outline
-- [ ] `textDocument/documentSymbol` in a dialog (through `UI.wxcp`): filter box, kinds, Enter goes to
-      the line. The shortcut is to be decided (Ctrl+Shift+O is Open File).
+- [x] `textDocument/documentSymbol` through `LspManager::GetDocumentSymbolsFor()` (the manager gives
+      the call to `LspClient::GetDocumentSymbolsFor()`, which sends the changes first) and the
+      answer `wxEVT_LSP_DOCUMENT_SYMBOLS` (`LspDocumentSymbolEvent`: the symbols, or the reason in
+      `GetString()`; read by `LspDocumentSymbols`, which flattens a tree of `DocumentSymbol` with a
+      depth, and also reads a flat `SymbolInformation` list). The client asks for the tree
+      (`hierarchicalDocumentSymbolSupport`) and all the 26 kinds. Built, not tried by running.
+- [x] The dialog `OutlineDlg` (`OutlineDlgBase` in `UI.wxcp`, a copy of Goto Anything): a search box
+      (every word in the name or the kind) above a list with the name, indented by its depth, and
+      its kind. Up / Down / Page Up / Page Down move, Enter chooses, Esc closes.
+- [x] The key: **Search -> Document Outline...** (`Ctrl+Shift+O`, enabled while a file is showing,
+      so a terminal keeps the key). **Open File has no shortcut now** (the user's decision).
+      The choice jumps through `MainNotebook::JumpTo()` (Navigate Back returns), selecting the
+      word of the symbol.
+- [ ] Not done: the symbol that holds the caret is not preselected; the `detail` of a symbol is
+      read but not shown; no tool in the file toolbar.
 
 ### Phase 6 - Workspace symbols
 - [ ] `workspace/symbol` in the same dialog (or as a mode of Go to Anything).

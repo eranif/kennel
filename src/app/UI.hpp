@@ -51,6 +51,7 @@
 #include <wx/simplebook.h>
 #include <wx/choicebk.h>
 #include <wx/checklst.h>
+#include <wx/popupwin.h>
 #if wxVERSION_NUMBER >= 2900
 #include <wx/persist.h>
 #include <wx/persist/toplevel.h>
@@ -883,6 +884,27 @@ public:
     wxPanel* GetPanelBroadcast() { return m_panelBroadcast; }
     BroadcastDlgBase(wxWindow* parent, wxWindowID id = wxID_ANY, const wxString& title = _("Broadcast"), const wxPoint& pos = wxDefaultPosition, const wxSize& size = wxSize(-1,-1), long style = wxDEFAULT_DIALOG_STYLE);
     virtual ~BroadcastDlgBase();
+};
+
+
+class OutlineDlgBase : public wxPopupTransientWindow
+{
+protected:
+    wxSearchCtrl* m_searchCtrl;
+    wxDataViewListCtrl* m_dvListCtrl;
+
+protected:
+
+public:
+    wxSearchCtrl* GetSearchCtrl() { return m_searchCtrl; }
+    wxDataViewListCtrl* GetDvListCtrl() { return m_dvListCtrl; }
+
+    virtual void Popup(wxWindow* focus = nullptr) override;
+    virtual void OnDismiss() override;
+    virtual bool ProcessLeftDown(wxMouseEvent& event) override;
+    virtual bool Show(bool show = true) override;
+    OutlineDlgBase(wxWindow* parent, long style = wxPU_CONTAINS_CONTROLS);
+    virtual ~OutlineDlgBase();
 };
 
 #endif

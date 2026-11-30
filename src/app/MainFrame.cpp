@@ -403,7 +403,7 @@ void MainFrame::BuildMenuBar() {
       XRCID("new-file"), _("New &File\tCtrl+N"),
       _("Open an empty editor: it asks for the file when you save"));
   Bind(wxEVT_MENU, &MainFrame::OnNewFile, this, XRCID("new-file"));
-  fileMenu->Append(XRCID("open-file"), _("&Open File...\tCtrl+Shift+O"),
+  fileMenu->Append(XRCID("open-file"), _("&Open File..."),
                    _("Open a file in an editor"));
   Bind(wxEVT_MENU, &MainFrame::OnOpenFile, this, XRCID("open-file"));
   fileMenu->AppendSeparator();
@@ -581,6 +581,15 @@ void MainFrame::BuildSearchMenu(wxMenuBar *menuBar) {
        XRCID("find-definition"));
   Bind(wxEVT_UPDATE_UI, &MainFrame::OnFindDefinitionUI, this,
        XRCID("find-definition"));
+  // AcceleratorInterceptor handles the key (a terminal keeps Ctrl+Shift+O while
+  // no file is showing); the text after the tab shows it.
+  searchMenu->Append(XRCID("document-outline"),
+                     _("Document Outline...\tCtrl+Shift+O"),
+                     _("List the symbols of the file and go to one"));
+  Bind(wxEVT_MENU, &MainFrame::OnDocumentOutline, this,
+       XRCID("document-outline"));
+  Bind(wxEVT_UPDATE_UI, &MainFrame::OnDocumentOutlineUI, this,
+       XRCID("document-outline"));
   BuildNavigateItems(searchMenu);
   menuBar->Append(searchMenu, _("Search"));
 }
@@ -1466,6 +1475,14 @@ void MainFrame::OnFindDefinition(wxCommandEvent &) {
 
 void MainFrame::OnFindDefinitionUI(wxUpdateUIEvent &e) {
   e.Enable(m_mainView->GetSessionsBook()->CanFindDefinition());
+}
+
+void MainFrame::OnDocumentOutline(wxCommandEvent &) {
+  m_mainView->GetSessionsBook()->ShowOutline();
+}
+
+void MainFrame::OnDocumentOutlineUI(wxUpdateUIEvent &e) {
+  e.Enable(m_mainView->GetSessionsBook()->CanShowOutline());
 }
 
 void MainFrame::OnGotoLineUI(wxUpdateUIEvent &e) {

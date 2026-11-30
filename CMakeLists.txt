@@ -307,6 +307,7 @@ add_library(
   src/core/lsp/JsonRpcFramer.cpp
   src/core/lsp/LspClient.cpp
   src/core/lsp/LspDefinition.cpp
+  src/core/lsp/LspDocumentSymbol.cpp
   src/core/lsp/LspManager.cpp
   src/core/lsp/LspSemanticTokens.cpp
   src/core/lsp/LspServer.cpp
@@ -376,6 +377,7 @@ set(KENNEL_APP_SOURCES
     src/app/ArchiveDlg.cpp
     src/app/AgentScan.cpp
     src/app/GotoAnythingDlg.cpp
+    src/app/OutlineDlg.cpp
     src/app/FindInFilesDlg.cpp
     src/app/FindResultsView.cpp
     src/app/TmuxPreparer.cpp

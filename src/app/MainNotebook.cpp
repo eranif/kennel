@@ -2117,6 +2117,16 @@ bool MainNotebook::CanFindDefinition() const {
   return dynamic_cast<FilePage *>(GetCurrentPage()) != nullptr;
 }
 
+void MainNotebook::ShowOutline() {
+  if (auto *file = dynamic_cast<FilePage *>(GetCurrentPage())) {
+    file->ShowOutline();
+  }
+}
+
+bool MainNotebook::CanShowOutline() const {
+  return dynamic_cast<FilePage *>(GetCurrentPage()) != nullptr;
+}
+
 std::optional<NavigationPlace> MainNotebook::GetCurrentPlace() const {
   const auto *file = dynamic_cast<FilePage *>(GetCurrentPage());
   return file ? file->GetNavigationPlace() : std::nullopt;

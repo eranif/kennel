@@ -414,6 +414,7 @@ void MainView::LoadBitmaps() {
   bmps.AddAlias("code-reviewer.svg", "code-reviewer");
 
   bmps.LoadMimeIcons();
+  bmps.LoadSymbolIcons();
 
   // Load file*.svg
   wxArrayString files;

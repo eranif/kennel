@@ -4,6 +4,7 @@
 #include "core/Status.h"
 #include "core/lsp/JsonRpcFramer.h"
 #include "core/lsp/LspDefinition.h"
+#include "core/lsp/LspDocumentSymbol.h"
 #include "core/lsp/LspEvent.h"
 #include "core/lsp/LspLanguage.h"
 #include "core/lsp/LspSemanticTokens.h"
@@ -74,6 +75,13 @@ public:
   std::optional<RequestID> GetDefinitionFor(IEditor *editor, int line,
                                             int character);
 
+  // The editor wants the outline of its file (its classes, functions...). The
+  // changes of the text are sent first, as for GetSemanticHighlightsFor().
+  // Returns the ID of the request: wxEVT_LSP_DOCUMENT_SYMBOLS comes later with
+  // it. Nothing when the file is not open on the server or the request could
+  // not be sent.
+  std::optional<RequestID> GetDocumentSymbolsFor(IEditor *editor);
+
   // The file of the editor is closed, or is going to have another name: the
   // server forgets it. Nothing when it was not open here.
   void CloseDocument(IEditor *editor);
@@ -108,6 +116,7 @@ private:
   enum class RequestKind {
     kSemanticTokens,
     kDefinition,
+    kDocumentSymbols,
   };
   // A request that waits for its answer.
   struct Request {
@@ -122,6 +131,10 @@ private:
     uint64_t changeCounter{0};
   };
 
+  // `initialize`, with what this client can do (GetClientCapabilities()).
+  Status SendInitialize();
+  // What this client can do, as JSON text.
+  std::string GetClientCapabilities() const;
   // Writes `body` (JSON) with its `Content-Length` header to the server.
   Status Send(const std::string &body);
   // `textDocument/didOpen`: the document at `path` (a path on the machine of
@@ -143,6 +156,9 @@ private:
   // and `character` (from 0): the id of the request of the protocol.
   StatusOr<int> RequestDefinition(const wxString &path, int line,
                                   int character);
+  // `textDocument/documentSymbol` for the document at `path`: the id of the
+  // request of the protocol.
+  StatusOr<int> RequestDocumentSymbols(const wxString &path);
   // Sends the changes of the text of `editor` that the server lacks
   // (didChange). False when the file is not open on the server, or the message
   // failed.
@@ -156,14 +172,21 @@ private:
   IEditor *FindRequestingEditor(const Request &request) const;
   // Puts what `request` knows (its ID and its file) on the answer.
   void SetRequestOnEvent(const Request &request, LspEvent *event) const;
-  // The server answered `request` with an error: a request for a definition
-  // tells its editor with an event that has no location.
+  // The server answered `request` with an error: a request for a definition or
+  // an outline tells its editor with an event that has none.
   void OnRequestFailed(const Request &request, const wxString &error);
   // Sends wxEVT_LSP_DEFINITION for `request`: with `error` (empty when it
   // worked) and the `locations` that the server named.
   void SendDefinitionEvent(const Request &request,
                            const std::vector<LspLocation> &locations,
                            const wxString &error);
+  // Sends wxEVT_LSP_DOCUMENT_SYMBOLS for `request`: with `error` (empty when it
+  // worked) and the `symbols` of the outline.
+  void SendDocumentSymbolsEvent(const Request &request,
+                                const std::vector<LspSymbol> &symbols,
+                                const wxString &error);
+  void OnDocumentSymbolsResponse(const Request &request,
+                                 const std::string &result);
   // The answer to the request `id` of the protocol.
   void OnResponse(int id, const std::string &result, const wxString &error);
   void OnSemanticTokensResponse(const Request &request,
