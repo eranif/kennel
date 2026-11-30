@@ -1,15 +1,15 @@
 # Plan: LSP support in Kennel
 
 Progress: `[x]` done, `[ ]` open. Tick a box when its commit is pushed.
-Status as of 2026-11-29 (everything below marked done is pushed, up to `3040166`).
+Status as of 2026-11-30 (everything below marked done is pushed, up to `bc9ffa3`).
 clangd works on this machine from start to end: the install question, launch, handshake,
 `didOpen` / `didChange` / `didSave` / `didClose`, semantic highlights for C and C++, the watcher
 with its backoff, the dead-server flow, and ending the servers that no page needs. The user saw
 the highlights work. Verified by running (2026-11-28): local, WSL and ssh files (install,
 handshake, highlights); a killed server is restarted and the pages register again; quitting
 with C++ files open. Not verified by running: Save As and reload.
-Built since, not tried by running yet: the servers for Go, Rust, Python and PHP (Phase 9), and Find
-Definition (Phase 4).
+Built since, not tried by running yet: the servers for Go, Rust, Python and PHP (Phase 9), Find
+Definition (Phase 4) and the Document Outline (Phase 5).
 
 ## Context
 Kennel opens files in `FilePage` (an `Editor`, a `wxStyledTextCtrl`) for this machine, a WSL
@@ -224,15 +224,30 @@ stored in `DialogAnswers` and the user takes it back in Settings.
       `GetString()`; read by `LspDocumentSymbols`, which flattens a tree of `DocumentSymbol` with a
       depth, and also reads a flat `SymbolInformation` list). The client asks for the tree
       (`hierarchicalDocumentSymbolSupport`) and all the 26 kinds. Built, not tried by running.
-- [x] The dialog `OutlineDlg` (`OutlineDlgBase` in `UI.wxcp`, a copy of Goto Anything): a search box
-      (every word in the name or the kind) above a list with the name, indented by its depth, and
-      its kind. Up / Down / Page Up / Page Down move, Enter chooses, Esc closes.
+- [x] A stale answer is refused: when the text changed since the request (`changeCounter`) the status
+      bar says "Document Outline failed: The file changed, try again". A symbol that cannot be read
+      does not hide its children.
+- [x] The popup `OutlineDlg` (`OutlineDlgBase` in `UI.wxcp`, a `wxPopupTransientWindow` like the
+      page switcher: made with `new`, it shows and destroys itself, a `wxEventFilter` takes the
+      keys, `wxEVT_OUTLINE_DONE` carries the line and the column to the `FilePage`, which jumps).
+      It is over the editor: at its top, centred horizontally, half of its width and height. A
+      search box (every word in the name or the kind) above a list with an icon and the name, and
+      the kind. Up / Down / Page Up / Page Down move, Enter chooses, Esc or a click outside closes.
+      The depth is empty space in front of the icon (made once for each icon and depth, with the
+      scale factor of the screen); a typed filter shows no indent.
+- [x] 18 icons `assets/symbol-<name>.svg` for the 26 kinds (`LspSymbol::GetIconName()`), loaded by
+      `Bitmaps::LoadSymbolIcons()`. A variable is a solid dot; the "f" of a function and the lines
+      of a method are cut out of their shape (even-odd fill: nanosvg has no masks), so they are
+      transparent.
 - [x] The key: **Search -> Document Outline...** (`Ctrl+Shift+O`, enabled while a file is showing,
       so a terminal keeps the key). **Open File has no shortcut now** (the user's decision).
       The choice jumps through `MainNotebook::JumpTo()` (Navigate Back returns), selecting the
       word of the symbol.
+- Built, not tried by running: whether typing reaches the search box of the popup on every
+  platform (`Popup(m_searchCtrl)`), and how the icons look at 16 px.
 - [ ] Not done: the symbol that holds the caret is not preselected; the `detail` of a symbol is
-      read but not shown; no tool in the file toolbar.
+      read but not shown; no tool in the file toolbar; the column of a symbol is a byte offset
+      (wrong after non-ASCII text for a server that counts in UTF-16: Decision 4).
 
 ### Phase 6 - Workspace symbols
 - [ ] `workspace/symbol` in the same dialog (or as a mode of Go to Anything).
