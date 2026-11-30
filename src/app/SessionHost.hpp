@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/Account.h"
 #include "core/UiPrefs.h"
 
 #include <vector>
@@ -9,6 +10,11 @@ class FilePage;
 class SessionPage;
 class wxAuiNotebook;
 class wxAuiNotebookEvent;
+
+// Sent by a host when the user chooses a tab of its inner notebook. The event
+// object is the page of the tab (a SessionPage or a FilePage). It is processed
+// at once, and goes up through the parents to the main notebook.
+wxDECLARE_EVENT(wxEVT_SESSIONHOST_PAGE_SHOWN, wxCommandEvent);
 
 // What one tab of the top bar of the main notebook shows: a session, and the
 // files that belong to it. It holds an inner notebook (wxAuiNotebook with
@@ -32,8 +38,27 @@ public:
   void AddSessionPage(SessionPage *page);
   // The session of this host, or null when it has none (yet).
   SessionPage *GetSessionPage() const;
+  // Whether the session of this host holds the file of `account` at `path` (in
+  // the notation of the account): the same machine, and the file is inside the
+  // working directory of the session.
+  bool OwnsFile(const Account &account, const wxString &path) const;
   // The files of this host, in the order of the tabs.
   std::vector<FilePage *> GetFiles() const;
+  // Every page of the inner notebook (the session and the files), in the order
+  // of the tabs.
+  std::vector<wxWindow *> GetPages() const;
+  // The page that shows in the inner notebook, or null.
+  wxWindow *GetCurrentPage() const;
+  // Makes `page` the one that shows in the inner notebook. Reports no change.
+  void SelectPage(const wxWindow *page);
+  // Adds `file` (made with GetPageParent()) as a tab that is not selected, and
+  // shows the tab bar.
+  void AddFile(FilePage *file);
+  // Gives the tab of `file` its text, its icon and its tooltip again.
+  void UpdateFileTab(const FilePage *file);
+  // Removes the tab of `file` and destroys the page. The session shows in its
+  // place when the file was showing; no change is reported.
+  void RemoveFile(FilePage *file);
   // Shows the inner tab bar while the host has a file, and hides it otherwise.
   void UpdateTabBar();
   // The focus goes to the page that shows (the terminal of the session, the
@@ -48,9 +73,15 @@ private:
   void ApplyPrefs(TabHeight height);
   void OnThemeApplied(wxCommandEvent &event);
   void OnTabHeight(wxCommandEvent &event);
-  // A tab is going to be closed (the X of the bar, a middle click): the session
-  // tab is never closed from here, its session closes from the top bar.
+  // A tab is going to be closed (the X of the bar, a middle click): a file is
+  // closed by the main notebook; the session tab is never closed from here, its
+  // session closes from the top bar.
   void OnPageClose(wxAuiNotebookEvent &event);
+  // The focus went into a page: nothing is done (see the constructor).
+  void OnChildFocus(wxChildFocusEvent &event);
+  // The user chose a tab: the main notebook is told
+  // (wxEVT_SESSIONHOST_PAGE_SHOWN).
+  void OnPageChanged(wxAuiNotebookEvent &event);
 
   wxAuiNotebook *m_book{nullptr};
 };

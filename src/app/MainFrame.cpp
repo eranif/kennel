@@ -406,6 +406,10 @@ void MainFrame::BuildMenuBar() {
   fileMenu->Append(XRCID("open-file"), _("&Open File..."),
                    _("Open a file in an editor"));
   Bind(wxEVT_MENU, &MainFrame::OnOpenFile, this, XRCID("open-file"));
+  // A file is a page of a session: no session, no file.
+  for (const char *name : {"new-file", "open-file"}) {
+    Bind(wxEVT_UPDATE_UI, &MainFrame::OnOpenFileUI, this, XRCID(name));
+  }
   fileMenu->AppendSeparator();
   fileMenu->Append(XRCID("start-agent"), _("&Start Agent...\tCtrl+T"),
                    _("Start a new agent session"));
@@ -1233,6 +1237,10 @@ void MainFrame::OnNewTerminal(wxCommandEvent &evt) {
 
 void MainFrame::OnNewFile(wxCommandEvent &) {
   m_mainView->GetSessionsBook()->NewFile();
+}
+
+void MainFrame::OnOpenFileUI(wxUpdateUIEvent &e) {
+  e.Enable(m_mainView->GetSessionsBook()->CanOpenFile());
 }
 
 void MainFrame::OnOpenFile(wxCommandEvent &) {

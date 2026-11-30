@@ -4,6 +4,8 @@
 #include "ThemeManager.h"
 #include "app/FilePage.hpp"
 #include "app/MainFrame.h"
+#include "app/MainNotebook.hpp"
+#include "app/MainView.hpp"
 #include "app/SessionPage.hpp"
 #include "app/SettingsDlg.hpp"
 #include "app/TabPadding.h"
@@ -13,6 +15,8 @@
 #include <wx/aui/auibook.h>
 #include <wx/settings.h>
 #include <wx/sizer.h>
+
+wxDEFINE_EVENT(wxEVT_SESSIONHOST_PAGE_SHOWN, wxCommandEvent);
 
 SessionHost::SessionHost(wxWindow *parent) : wxPanel(parent) {
   SetSizer(new wxBoxSizer(wxVERTICAL));
@@ -28,6 +32,12 @@ SessionHost::SessionHost(wxWindow *parent) : wxPanel(parent) {
   UpdateTabBar();
 
   m_book->Bind(wxEVT_AUINOTEBOOK_PAGE_CLOSE, &SessionHost::OnPageClose, this);
+  m_book->Bind(wxEVT_AUINOTEBOOK_PAGE_CHANGED, &SessionHost::OnPageChanged,
+               this);
+  // Runs before the notebook's own handler (OnChildFocusNotebook()), which
+  // selects the page that the focus went into; not skipped, so a focus never
+  // changes the selected page.
+  m_book->Bind(wxEVT_CHILD_FOCUS, &SessionHost::OnChildFocus, this);
   EventNotifier::Get()->Bind(wxEVT_THEME_APPLIED, &SessionHost::OnThemeApplied,
                              this);
   EventNotifier::Get()->Bind(wxEVT_APP_TAB_HEIGHT, &SessionHost::OnTabHeight,
@@ -52,7 +62,7 @@ wxString SessionHost::GetSessionTabLabel(const SessionPage &page) const {
 wxWindow *SessionHost::GetPageParent() const { return m_book; }
 
 void SessionHost::AddSessionPage(SessionPage *page) {
-  m_book->AddPage(page, GetSessionTabLabel(*page), /*select=*/true);
+  m_book->AddPage(page, GetSessionTabLabel(*page), /*select=*/false);
   UpdateTabBar();
 }
 
@@ -65,6 +75,15 @@ SessionPage *SessionHost::GetSessionPage() const {
   return nullptr;
 }
 
+bool SessionHost::OwnsFile(const Account &account, const wxString &path) const {
+  const SessionPage *session = GetSessionPage();
+  if (session == nullptr) {
+    return false;
+  }
+  const Account owner = session->GetAccount();
+  return owner.GetId() == account.GetId() && owner.IsInRootDir(path);
+}
+
 std::vector<FilePage *> SessionHost::GetFiles() const {
   std::vector<FilePage *> files;
   for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
@@ -73,6 +92,72 @@ std::vector<FilePage *> SessionHost::GetFiles() const {
     }
   }
   return files;
+}
+
+std::vector<wxWindow *> SessionHost::GetPages() const {
+  std::vector<wxWindow *> pages;
+  for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
+    pages.push_back(m_book->GetPage(i));
+  }
+  return pages;
+}
+
+wxWindow *SessionHost::GetCurrentPage() const {
+  return m_book->GetCurrentPage();
+}
+
+void SessionHost::SelectPage(const wxWindow *page) {
+  const int index = m_book->FindPage(page);
+  if (index != wxNOT_FOUND && index != m_book->GetSelection()) {
+    m_book->ChangeSelection(index); // sends no event
+  }
+}
+
+void SessionHost::AddFile(FilePage *file) {
+  m_book->AddPage(file, file->GetTabLabel(), /*select=*/false);
+  UpdateFileTab(file);
+  UpdateTabBar();
+}
+
+void SessionHost::UpdateFileTab(const FilePage *file) {
+  const int index = m_book->FindPage(file);
+  if (index == wxNOT_FOUND) {
+    return;
+  }
+  m_book->SetPageText(index, file->GetTabLabel());
+  m_book->SetPageBitmap(index, file->GetTabIcon());
+  // A fixed width tab can cut the title; the tooltip shows all of it.
+  m_book->SetPageToolTip(index, file->GetPath());
+}
+
+void SessionHost::RemoveFile(FilePage *file) {
+  const int index = m_book->FindPage(file);
+  if (index == wxNOT_FOUND) {
+    return;
+  }
+  // A tab that goes while it shows would make the book show another one, and
+  // report it.
+  if (index == m_book->GetSelection()) {
+    SelectPage(GetSessionPage());
+  }
+  m_book->DeletePage(m_book->FindPage(file)); // destroys the page
+  UpdateTabBar();
+}
+
+void SessionHost::OnChildFocus(wxChildFocusEvent &event) {
+  wxUnusedVar(event); // See the constructor
+}
+
+void SessionHost::OnPageChanged(wxAuiNotebookEvent &event) {
+  event.Skip();
+  const int index = event.GetSelection();
+  if (index == wxNOT_FOUND ||
+      static_cast<size_t>(index) >= m_book->GetPageCount()) {
+    return;
+  }
+  wxCommandEvent shown(wxEVT_SESSIONHOST_PAGE_SHOWN, GetId());
+  shown.SetEventObject(m_book->GetPage(static_cast<size_t>(index)));
+  GetEventHandler()->ProcessEvent(shown);
 }
 
 void SessionHost::SetFocus() {
@@ -116,13 +201,20 @@ void SessionHost::OnTabHeight(wxCommandEvent &event) {
 }
 
 void SessionHost::OnPageClose(wxAuiNotebookEvent &event) {
+  // The notebook never closes a page by itself: a file is closed by the main
+  // notebook (it asks Save / Discard / Cancel), a session is not closed here.
+  event.Veto();
   const int index = event.GetSelection();
-  if (index == wxNOT_FOUND ||
-      dynamic_cast<SessionPage *>(m_book->GetPage(index)) == nullptr) {
-    event.Skip();
+  if (index == wxNOT_FOUND) {
     return;
   }
-  event.Veto();
-  GetMainFrame()->SetActivityText(
-      _("Close the session from its tab in the top bar"));
+  wxWindow *page = m_book->GetPage(static_cast<size_t>(index));
+  if (const auto *file = dynamic_cast<FilePage *>(page)) {
+    // Deferred: leave the handler of the tab first (a dialog may be shown).
+    GetMainView()->GetSessionsBook()->CallAfter(&MainNotebook::CloseFileByKey,
+                                                file->GetKey());
+  } else {
+    GetMainFrame()->SetActivityText(
+        _("Close the session from its tab in the top bar"));
+  }
 }

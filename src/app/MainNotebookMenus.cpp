@@ -159,10 +159,8 @@ void MainNotebook::ShowSessionMenu(SessionPage *page, wxWindow *on) {
           // Deferred: see RemovePage. No question about archiving: the tmux
           // session is ended, so there is nothing to keep.
           CallAfter([this, sessionName, currentGroupName] {
-            if (auto *current = FindSession(currentGroupName, sessionName)) {
-              StopTmux(current->GetSession());
-              CloseSession(currentGroupName, sessionName);
-            }
+            // The files first: the user may say Cancel, and tmux stays.
+            StopAndCloseSession(currentGroupName, sessionName);
           });
         },
         XRCID("tmux-kill"));

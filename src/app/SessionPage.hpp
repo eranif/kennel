@@ -104,6 +104,9 @@ public:
   bool CanStartHandoff() const;
   // The dot on the tab of the session: it runs in tmux, or it is Detached.
   TabBadge GetTabBadge() const;
+  // Whether the session can be archived: an agent session, not a terminal or a
+  // job (they are not saved).
+  bool CanArchive() const;
   // The host of this page: the tab of the top bar that holds it and its files.
   // Null for a page of a bottom pane (Clone()), which has no host.
   SessionHost *GetHost() const;

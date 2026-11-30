@@ -28,6 +28,7 @@
 #include "core/AppManager.h"
 #include "core/ClientAdapter.h"
 #include "core/EventNotifier.hpp"
+#include "core/FileOrigin.h"
 #include "core/JobLog.h"
 #include "core/Logger.h"
 #include "core/PromptFileRemover.h"
@@ -60,9 +61,6 @@ wxString GetTabTitleFrom(wxWindow *page) {
   if (auto *session = dynamic_cast<SessionPage *>(page)) {
     return session->GetSession().name;
   }
-  if (auto *file = dynamic_cast<FilePage *>(page)) {
-    return file->GetTabLabel();
-  }
   return wxString{};
 }
 
@@ -70,13 +68,6 @@ wxBitmapBundle IconOf(wxWindow *page) {
   if (auto *session = dynamic_cast<SessionPage *>(page)) {
     return TabIcon(SessionIconFor(session->GetSession()), false,
                    session->GetTabBadge());
-  }
-  if (auto *file = dynamic_cast<FilePage *>(page)) {
-    return TabIcon(AppManager::Get().GetBitmaps().GetFileIcon(
-                       file->GetPath(),
-                       wxSystemSettings::GetAppearance().IsDark(),
-                       file->GetFirstLine()),
-                   file->IsModified());
   }
   return wxBitmapBundle{};
 }
@@ -154,6 +145,7 @@ MainNotebook::MainNotebook(wxWindow *parent, wxWindowID winid,
   }
 
   m_book->Bind(wxEVT_BOOKCTRL_PAGE_CHANGED, &MainNotebook::OnPageChanged, this);
+  Bind(wxEVT_SESSIONHOST_PAGE_SHOWN, &MainNotebook::OnHostPageShown, this);
   m_book->Bind(wxEVT_GLYPHBOOK_PAGE_CLOSE, &MainNotebook::OnPageClose, this);
   m_book->Bind(wxEVT_GLYPHBOOK_TAB_CONTEXT_MENU,
                &MainNotebook::OnTabContextMenu, this);
@@ -257,13 +249,31 @@ void MainNotebook::OnPageChanged(wxBookCtrlEvent &event) {
   if (index == wxNOT_FOUND) {
     return;
   }
-  if (wxWindow *page = GetCurrentPage()) {
-    page->CallAfter(&wxWindow::SetFocus);
-  }
 
   // A click on a tab, or the focus that went into a page: the book shows it
   // already, so it is only told.
-  PageShown(GetPageAtTab(static_cast<size_t>(index)), /*updateRecent=*/true);
+  PageShown(GetCurrentPage(), /*updateRecent=*/true);
+  FocusPage(GetCurrentPage());
+}
+
+void MainNotebook::OnHostPageShown(wxCommandEvent &event) {
+  // The user chose a tab of the inner notebook of a host.
+  // The first page of a host is reported when it is added, before the host is a
+  // tab of the book: that one is not a page of the notebook yet.
+  auto *page = dynamic_cast<wxWindow *>(event.GetEventObject());
+  if (page == nullptr || !IsPage(page)) {
+    return;
+  }
+  PageShown(page, /*updateRecent=*/true);
+  FocusPage(page);
+}
+
+void MainNotebook::FocusPage(wxWindow *page) {
+  if (auto *session = dynamic_cast<SessionPage *>(page)) {
+    session->CallAfter(&SessionPage::SetFocus);
+  } else if (auto *file = dynamic_cast<FilePage *>(page)) {
+    file->CallAfter(&FilePage::FocusEditor);
+  }
 }
 
 void MainNotebook::OnChildFocus(wxChildFocusEvent &event) {
@@ -355,47 +365,71 @@ void MainNotebook::CloseOrArchiveSession(const wxString &groupName,
                                          const wxString &sessionName) {
   auto *page = FindSession(groupName, sessionName);
   CHECK_NOT_NULL_RETURN(page);
-  // Only an agent session can be archived.
-  if (page->IsPlainTerminal() || !page->GetSession().IsPersistent()) {
-    StopTmux(page->GetSession()); // Close = stop
-    CloseSession(groupName, sessionName);
+  // The question comes first: a Cancel keeps the session and its files. The
+  // files are asked about by what follows (they are asked once, Cancel stops).
+  CloseAction action = CloseAction::Close;
+  if (page->CanArchive() && !ChooseCloseAction(sessionName, &action)) {
     return;
   }
-
-  auto &prefs = AppManager::Get().GetPrefs();
-  CloseAction action = prefs.sessionCloseAction;
-  if (action == CloseAction::Ask) {
-    wxRichMessageDialog dlg(
-        this,
-        wxString::Format(_("Archive '%s' instead of closing it?"), sessionName),
-        "Kennel", wxYES_NO | wxCANCEL | wxYES_DEFAULT | wxICON_QUESTION);
-    dlg.SetExtendedMessage(
-        _("An archived session can be restored later (File -> Archived "
-          "Sessions...)."));
-    dlg.SetYesNoCancelLabels(_("Archive"), _("Close"), _("Cancel"));
-    dlg.ShowCheckBox(_("Do not ask again"));
-    const int answer = dlg.ShowModal();
-    if (answer == wxID_CANCEL) {
-      return;
-    }
-    action = answer == wxID_YES ? CloseAction::Archive : CloseAction::Close;
-    if (dlg.IsCheckBoxChecked()) {
-      prefs.sessionCloseAction = action;
-      if (Status st = AppManager::Get().SavePrefs(); !st.ok()) {
-        KLOG_WARN() << "Could not save the close action: " << st.message();
-      }
-    }
-    // The dialog ran events: the page may be gone.
-    CHECK_NOT_NULL_RETURN(FindSession(groupName, sessionName));
-  }
-
   if (action == CloseAction::Archive) {
     ArchiveSession(groupName, sessionName);
   } else {
-    if (auto *current = FindSession(groupName, sessionName)) {
-      StopTmux(current->GetSession()); // Close = stop, Archive keeps it
-    }
-    CloseSession(groupName, sessionName);
+    StopAndCloseSession(groupName, sessionName);
+  }
+}
+
+void MainNotebook::StopAndCloseSession(const wxString &groupName,
+                                       const wxString &sessionName) {
+  auto *page = FindSession(groupName, sessionName);
+  if (page == nullptr || !CloseFilesOf(page->GetHost())) {
+    return; // Before anything is stopped: the user may say Cancel
+  }
+  if (auto *current = FindSession(groupName, sessionName)) {
+    StopTmux(current->GetSession()); // Close = stop, Archive keeps it
+  }
+  CloseSession(groupName, sessionName);
+}
+
+bool MainNotebook::ChooseCloseAction(const wxString &sessionName,
+                                     CloseAction *action) {
+  *action = AppManager::Get().GetPrefs().sessionCloseAction;
+  return *action != CloseAction::Ask || AskCloseAction(sessionName, action);
+}
+
+bool MainNotebook::AskCloseAction(const wxString &sessionName,
+                                  CloseAction *action) {
+  bool remember = false;
+  const int answer = ShowArchiveQuestion(sessionName, &remember);
+  if (answer == wxID_CANCEL) {
+    return false;
+  }
+  *action = answer == wxID_YES ? CloseAction::Archive : CloseAction::Close;
+  if (remember) {
+    SaveCloseAction(*action);
+  }
+  return true;
+}
+
+int MainNotebook::ShowArchiveQuestion(const wxString &sessionName,
+                                      bool *remember) {
+  wxRichMessageDialog dlg(
+      this,
+      wxString::Format(_("Archive '%s' instead of closing it?"), sessionName),
+      "Kennel", wxYES_NO | wxCANCEL | wxYES_DEFAULT | wxICON_QUESTION);
+  dlg.SetExtendedMessage(
+      _("An archived session can be restored later (File -> Archived "
+        "Sessions...)."));
+  dlg.SetYesNoCancelLabels(_("Archive"), _("Close"), _("Cancel"));
+  dlg.ShowCheckBox(_("Do not ask again"));
+  const int answer = dlg.ShowModal();
+  *remember = dlg.IsCheckBoxChecked();
+  return answer;
+}
+
+void MainNotebook::SaveCloseAction(CloseAction action) {
+  AppManager::Get().GetPrefs().sessionCloseAction = action;
+  if (Status st = AppManager::Get().SavePrefs(); !st.ok()) {
+    KLOG_WARN() << "Could not save the close action: " << st.message();
   }
 }
 
@@ -513,11 +547,45 @@ void MainNotebook::OnShowGitText(FileEvent &event) {
 
 void MainNotebook::ShowReadOnlyText(const FileEvent &event,
                                     const wxString &suffix) {
-  const Account &account = event.GetAccount();
+  if (!EnsureCanOpenFile()) {
+    return;
+  }
   RemoteHostDetails remote;
+  const wxString path = GetReadOnlyPath(event, suffix, &remote);
+  wxWindowUpdateLocker locker{this};
+  FilePage *page = FindFile(FileEvent::MakeKey(path, remote));
+  if (page != nullptr) {
+    page->LoadText(event.GetString());
+  } else {
+    page = MakeReadOnlyPage(path, remote, event.GetString());
+  }
+  if (page != nullptr) {
+    ShowPage(page);
+  }
+}
+
+FilePage *MainNotebook::MakeReadOnlyPage(const wxString &path,
+                                         const RemoteHostDetails &remote,
+                                         const wxString &text) {
+  // A diff or a text of git belongs to the session that the user is in.
+  SessionHost *host = GetActiveHost();
+  if (host == nullptr) {
+    return nullptr;
+  }
+  auto *page =
+      new FilePage(host->GetPageParent(), path, GetFileTheme(), remote);
+  page->LoadText(text);
+  AddFilePage(host, page);
+  return page;
+}
+
+wxString MainNotebook::GetReadOnlyPath(const FileEvent &event,
+                                       const wxString &suffix,
+                                       RemoteHostDetails *remote) const {
+  const Account &account = event.GetAccount();
   wxString path = event.GetPath();
   if (account.IsRemote()) {
-    remote = {account.m_name, account.m_user};
+    *remote = {account.m_name, account.m_user};
   } else {
     if (account.IsWSL()) {
       path = wsl::ToWindowsPath(account.m_name, path);
@@ -525,21 +593,7 @@ void MainNotebook::ShowReadOnlyText(const FileEvent &event,
     path = wxFileName(path).GetFullPath();
   }
   // The extension is what makes the editor use the diff language.
-  path += suffix;
-  const wxString key = FileEvent::MakeKey(path, remote);
-
-  wxWindowUpdateLocker locker{this};
-  if (auto *existing = FindFile(key)) {
-    existing->LoadText(event.GetString());
-    ShowPage(existing);
-    return;
-  }
-  auto *page = new FilePage(
-      GetPageParent(), path,
-      ThemeManager::Get().ActiveTheme().value_or(wxTerminalTheme{}), remote);
-  page->LoadText(event.GetString());
-  AddFilePage(page);
-  ShowPage(page);
+  return path + suffix;
 }
 
 // ---------------------------------------------------------------------------
@@ -552,11 +606,7 @@ void MainNotebook::AddTab(wxWindow *page) {
   if (const int index = FindTabIndex(page); index != wxNOT_FOUND) {
     m_book->SetPageBitmap(index, IconOf(page));
     // A fixed width tab can cut the title; the tooltip shows all of it.
-    if (auto *filepage = dynamic_cast<FilePage *>(page)) {
-      m_book->SetPageToolTip(index, filepage->GetPath());
-    } else {
-      m_book->SetPageToolTip(index, title);
-    }
+    m_book->SetPageToolTip(index, title);
   }
   GroupPage(page);
 }
@@ -616,6 +666,12 @@ void MainNotebook::ApplyTabGrouping() {
 }
 
 void MainNotebook::DeleteTab(wxWindow *page) {
+  if (auto *file = dynamic_cast<FilePage *>(page)) {
+    if (SessionHost *host = file->GetHost()) {
+      host->RemoveFile(file);
+    }
+    return;
+  }
   if (const int index = FindTabIndex(page); index != wxNOT_FOUND) {
     m_book->DeletePage(index); // destroys the window of the tab, and the page
   }
@@ -623,18 +679,35 @@ void MainNotebook::DeleteTab(wxWindow *page) {
 
 void MainNotebook::DeleteAllTabs() { m_book->DeleteAllPages(); }
 
-size_t MainNotebook::GetPageCount() const { return m_book->GetPageCount(); }
+// The sessions and the files: a file is a page of its host, not a tab of the
+// book.
+size_t MainNotebook::GetPageCount() const {
+  return GetSessions().size() + GetFiles().size();
+}
 
 wxWindow *MainNotebook::GetCurrentPage() const {
-  return GetPageFromTabWindow(m_book->GetCurrentPage());
+  // The page that shows in the host that shows: the session or one of its
+  // files.
+  if (auto *host = dynamic_cast<SessionHost *>(m_book->GetCurrentPage())) {
+    return host->GetCurrentPage();
+  }
+  return m_book->GetCurrentPage();
+}
+
+SessionHost *MainNotebook::GetHostFrom(const wxWindow *page) const {
+  if (const auto *session = dynamic_cast<const SessionPage *>(page)) {
+    return session->GetHost();
+  }
+  if (const auto *file = dynamic_cast<const FilePage *>(page)) {
+    return file->GetHost();
+  }
+  return nullptr;
 }
 
 wxWindow *MainNotebook::GetTabWindowFrom(wxWindow *page) const {
-  // A session is in a host, which is the page of the book.
-  if (const auto *session = dynamic_cast<SessionPage *>(page)) {
-    return session->GetHost();
-  }
-  return page;
+  // A session and its files are in a host, which is the page of the book.
+  SessionHost *host = GetHostFrom(page);
+  return host != nullptr ? host : page;
 }
 
 wxWindow *MainNotebook::GetPageFromTabWindow(wxWindow *window) const {
@@ -645,10 +718,39 @@ wxWindow *MainNotebook::GetPageFromTabWindow(wxWindow *window) const {
 }
 
 int MainNotebook::FindTabIndex(const wxWindow *page) const {
-  if (const auto *session = dynamic_cast<const SessionPage *>(page)) {
-    return m_book->FindPage(session->GetHost());
+  const SessionHost *host = GetHostFrom(page);
+  return m_book->FindPage(host != nullptr ? host : page);
+}
+
+SessionHost *MainNotebook::GetActiveHost() const {
+  if (auto *host = dynamic_cast<SessionHost *>(m_book->GetCurrentPage())) {
+    return host;
   }
-  return m_book->FindPage(page);
+  const std::vector<SessionHost *> hosts = GetSessionHosts();
+  return hosts.empty() ? nullptr : hosts.front();
+}
+
+SessionHost *MainNotebook::FindOwnerHost(const Account &account,
+                                         const wxString &path) const {
+  SessionHost *best = nullptr;
+  size_t bestLength = 0;
+  for (SessionHost *host : GetSessionHosts()) {
+    if (!host->OwnsFile(account, path)) {
+      continue;
+    }
+    const size_t length = host->GetSessionPage()->GetAccount().m_rootDir.size();
+    if (best == nullptr || length > bestLength) {
+      best = host;
+      bestLength = length;
+    }
+  }
+  return best;
+}
+
+SessionHost *MainNotebook::GetOwnerOrActiveHost(const Account &account,
+                                                const wxString &path) const {
+  SessionHost *owner = FindOwnerHost(account, path);
+  return owner != nullptr ? owner : GetActiveHost();
 }
 
 wxWindow *MainNotebook::GetPageAtTab(size_t index) const {
@@ -680,6 +782,9 @@ void MainNotebook::SelectTab(wxWindow *page) {
   if (const int index = FindTabIndex(page); index != wxNOT_FOUND) {
     m_book->ChangeSelection(index); // sends no event
   }
+  if (SessionHost *host = GetHostFrom(page)) {
+    host->SelectPage(page); // The tab of the page, in its host
+  }
 }
 
 void MainNotebook::SetTabTitle(wxWindow *page, const wxString &title) {
@@ -702,40 +807,14 @@ void MainNotebook::SetStatusIcon(SessionPage *page,
 // Queries
 // ---------------------------------------------------------------------------
 
-std::vector<wxWindow *> MainNotebook::GetPages() const {
-  std::vector<wxWindow *> pages;
-  for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
-    if (wxWindow *page = GetPageAtTab(i)) { // A host has no session at times
-      pages.push_back(page);
-    }
-  }
-  return pages;
-}
-
 std::vector<SessionPage *> MainNotebook::GetSessions() const {
   std::vector<SessionPage *> sessions;
-  for (wxWindow *page : GetPages()) {
-    if (auto *session = dynamic_cast<SessionPage *>(page)) {
+  for (SessionHost *host : GetSessionHosts()) {
+    if (SessionPage *session = host->GetSessionPage()) { // A host may have none
       sessions.push_back(session);
     }
   }
   return sessions;
-}
-
-std::optional<Account>
-MainNotebook::FindSessionAccountFor(const FilePage *filepage) const {
-  std::optional<Account> best;
-  for (SessionPage *session : GetSessions()) {
-    const Account candidate = session->GetAccount();
-    if (candidate.GetId() != filepage->GetAccount().GetId() ||
-        !candidate.IsInRootDir(filepage->GetAccountPath())) {
-      continue;
-    }
-    if (!best || candidate.m_rootDir.size() > best->m_rootDir.size()) {
-      best = candidate;
-    }
-  }
-  return best;
 }
 
 std::vector<SessionPage *>
@@ -751,9 +830,10 @@ MainNotebook::GetSessions(const wxString &group) const {
 
 std::vector<FilePage *> MainNotebook::GetFiles() const {
   std::vector<FilePage *> files;
-  for (wxWindow *page : GetPages()) {
-    if (auto *file = dynamic_cast<FilePage *>(page)) {
-      files.push_back(file);
+  for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
+    if (auto *host = dynamic_cast<SessionHost *>(m_book->GetPage(i))) {
+      const std::vector<FilePage *> hosted = host->GetFiles();
+      files.insert(files.end(), hosted.begin(), hosted.end());
     }
   }
   return files;
@@ -830,14 +910,16 @@ MainNotebook::GetFallbackPage(std::span<wxWindow *const> closing) const {
 
 PageSwitcherItem MainNotebook::DescribePage(wxWindow *page) const {
   PageSwitcherItem item;
-  if (const int index = FindTabIndex(page); index != wxNOT_FOUND) {
-    item.label = m_book->GetPageText(index);
-    item.icon = m_book->GetPageBitmap(index);
-  }
   if (auto *session = dynamic_cast<SessionPage *>(page)) {
+    if (const int index = FindTabIndex(page); index != wxNOT_FOUND) {
+      item.label = m_book->GetPageText(index);
+      item.icon = m_book->GetPageBitmap(index);
+    }
     item.dir = session->GetCurrentDir();
     item.group = session->GetSession().groupName;
   } else if (auto *file = dynamic_cast<FilePage *>(page)) {
+    item.label = file->GetTabLabel();
+    item.icon = file->GetTabIcon();
     item.dir = file->GetFolder();
     item.group = kFilesGroupName;
   }
@@ -846,12 +928,7 @@ PageSwitcherItem MainNotebook::DescribePage(wxWindow *page) const {
 
 std::vector<SessionRef>
 MainNotebook::GetPagesByRecency(const std::optional<SessionRef> &first) const {
-  std::vector<SessionRef> remaining;
-  for (wxWindow *page : GetPages()) {
-    if (auto ref = RefOf(page)) {
-      remaining.push_back(*ref);
-    }
-  }
+  std::vector<SessionRef> remaining = GetTabOrder();
   std::vector<SessionRef> ordered;
   auto take = [&](const SessionRef &ref) {
     auto it = std::find(remaining.begin(), remaining.end(), ref);
@@ -974,10 +1051,13 @@ void MainNotebook::SortFilesByLastRun(std::vector<SessionFile> *files) const {
 }
 
 std::vector<SessionRef> MainNotebook::GetTabOrder() const {
+  // A session, then its files, as they are in its host.
   std::vector<SessionRef> order;
-  for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
-    if (const auto ref = RefOf(GetPageAtTab(i))) {
-      order.push_back(*ref);
+  for (SessionHost *host : GetSessionHosts()) {
+    for (wxWindow *page : host->GetPages()) {
+      if (const auto ref = RefOf(page)) {
+        order.push_back(*ref);
+      }
     }
   }
   return order;
@@ -1040,11 +1120,7 @@ void MainNotebook::ShowPage(wxWindow *page, bool updateRecent) {
   }
   SelectTab(page); // sends no event
   PageShown(page, updateRecent);
-  if (auto *session = dynamic_cast<SessionPage *>(page)) {
-    session->CallAfter(&SessionPage::SetFocus);
-  } else if (auto *file = dynamic_cast<FilePage *>(page)) {
-    file->CallAfter(&FilePage::FocusEditor);
-  }
+  FocusPage(page);
 }
 
 bool MainNotebook::IsPage(wxWindow *page) const {
@@ -1184,8 +1260,8 @@ SessionPage *MainNotebook::AddSessionPage(const Session &session, bool resume) {
   return page;
 }
 
-void MainNotebook::AddFilePage(FilePage *page) {
-  AddTab(page);
+void MainNotebook::AddFilePage(SessionHost *host, FilePage *page) {
+  host->AddFile(page);
   SendFilePageEvent(wxEVT_PAGE_ADDED, page);
   SyncWorkspaceSoon();
 }
@@ -1229,10 +1305,10 @@ void MainNotebook::OnFileSaveStarted(FileEvent &e) {
 void MainNotebook::OnFileModifiedChanged(FileEvent &e) {
   e.Skip();
   // The event is pending: the page may be gone. Compare the pointer only.
-  for (auto *page : GetPages()) {
-    if (page == e.GetEventObject() && dynamic_cast<FilePage *>(page)) {
-      if (const int index = FindTabIndex(page); index != wxNOT_FOUND) {
-        m_book->SetPageBitmap(index, IconOf(page));
+  for (auto *file : GetFiles()) {
+    if (file == e.GetEventObject()) {
+      if (SessionHost *host = file->GetHost()) {
+        host->UpdateFileTab(file);
       }
       return;
     }
@@ -1256,43 +1332,59 @@ void MainNotebook::OpenRemoteFile(const RemoteHostDetails &remoteHost,
                                   const std::vector<wxString> &searchDirs,
                                   int line, int column, int length,
                                   bool selectWord) {
-  KLOG_DEBUG() << "Opening remote file: " << clickedPath;
-  const wxString key = FileEvent::MakeKey(clickedPath, remoteHost);
-  if (line > 0) {
-    m_gotoAfterFetch[key] =
-        FileLocation{clickedPath, line, column, length, selectWord};
-  }
-  if (!m_fetchingRemote.insert(key).second) {
-    // A previous click, or the restore of the file, is still
-    // connecting/downloading. The file is shown and selected when it arrives,
-    // as the user asked for it now.
-    // The file stays in m_restoringFiles until the result is in.
-    if (IsRestoringFile(key)) {
-      m_selectWhenRestored.insert(key);
-    }
-    m_ignoreRemote.erase(key);
+  const FileLocation where{clickedPath, line, column, length, selectWord};
+  if (!EnsureCanOpenFile() || // No session: no fetch, a file is in a session
+      !BeginRemoteFetch(remoteHost, clickedPath, where)) {
     return;
   }
-
+  KLOG_DEBUG() << "Opening remote file: " << clickedPath;
   // The worker gets copies of the data it needs and never touches the UI. It
   // hands its result back by value through CallAfter(), which runs
   // OnRemoteFileRead() on the UI thread.
   std::thread([this, remoteHost, clickedPath, searchDirs]() {
-    auto read = SftpClient::ReadFile(remoteHost.host, remoteHost.user,
-                                     clickedPath, searchDirs);
-
-    RemoteReadResult result;
-    result.remoteHost = remoteHost;
-    result.clickedPath = clickedPath;
-    result.ok = read.ok();
-    if (read.ok()) {
-      result.path = read.value().path;
-      result.content = std::move(read.value().content);
-    } else {
-      result.error = read.status().message();
-    }
-    CallAfter(&MainNotebook::OnRemoteFileRead, result);
+    CallAfter(&MainNotebook::OnRemoteFileRead,
+              ReadRemoteFile(remoteHost, clickedPath, searchDirs));
   }).detach();
+}
+
+bool MainNotebook::BeginRemoteFetch(const RemoteHostDetails &remoteHost,
+                                    const wxString &clickedPath,
+                                    const FileLocation &where) {
+  const wxString key = FileEvent::MakeKey(clickedPath, remoteHost);
+  if (where.line > 0) {
+    m_gotoAfterFetch[key] = where;
+  }
+  if (m_fetchingRemote.insert(key).second) {
+    return true;
+  }
+  // A previous click, or the restore of the file, is still downloading: the
+  // file is shown when it arrives, as the user asked for it now. It stays in
+  // m_restoringFiles until the result is in.
+  if (IsRestoringFile(key)) {
+    m_selectWhenRestored.insert(key);
+  }
+  m_ignoreRemote.erase(key);
+  return false;
+}
+
+RemoteReadResult
+MainNotebook::ReadRemoteFile(const RemoteHostDetails &remoteHost,
+                             const wxString &clickedPath,
+                             const std::vector<wxString> &searchDirs) const {
+  // On the worker thread: nothing of the UI is used.
+  auto read = SftpClient::ReadFile(remoteHost.host, remoteHost.user,
+                                   clickedPath, searchDirs);
+  RemoteReadResult result;
+  result.remoteHost = remoteHost;
+  result.clickedPath = clickedPath;
+  result.ok = read.ok();
+  if (read.ok()) {
+    result.path = read.value().path;
+    result.content = std::move(read.value().content);
+  } else {
+    result.error = read.status().message();
+  }
+  return result;
 }
 
 bool MainNotebook::ReloadRemoteFile(const RemoteHostDetails &remoteHost,
@@ -1397,25 +1489,61 @@ void MainNotebook::OpenLocalFile(const wxString &path, bool restoring) {
     }
     return;
   }
-
-  wxWindowUpdateLocker locker{this};
-  auto *page = new FilePage(
-      GetPageParent(), key,
-      ThemeManager::Get().ActiveTheme().value_or(wxTerminalTheme{}));
-  if (!page->LoadLocal()) {
-    page->Destroy();
-    if (restoring) {
-      KLOG_WARN() << "Could not restore " << key;
-    } else {
-      wxMessageBox(wxString::Format(_("Could not open %s"), key), "Kennel",
-                   wxOK | wxICON_ERROR, this);
-    }
+  SessionHost *host =
+      restoring || EnsureCanOpenFile() ? GetHostToOpen(key, {}) : nullptr;
+  FilePage *page = host ? MakeLocalFilePage(*host, key, restoring) : nullptr;
+  if (page == nullptr) {
     return;
   }
-  AddFilePage(page);
+  AddFilePage(host, page);
   if (!restoring) {
     ShowPage(page);
   }
+}
+
+FilePage *MainNotebook::MakeLocalFilePage(SessionHost &host,
+                                          const wxString &key, bool restoring) {
+  wxWindowUpdateLocker locker{this};
+  auto *page = new FilePage(host.GetPageParent(), key, GetFileTheme());
+  if (page->LoadLocal()) {
+    return page;
+  }
+  page->Destroy();
+  if (restoring) {
+    KLOG_WARN() << "Could not restore " << key;
+  } else {
+    wxMessageBox(wxString::Format(_("Could not open %s"), key), "Kennel",
+                 wxOK | wxICON_ERROR, this);
+  }
+  return nullptr;
+}
+
+SessionHost *
+MainNotebook::GetHostToOpen(const wxString &path,
+                            const RemoteHostDetails &remote) const {
+  // The session that fits the file best, or else the one that the user is in.
+  const FileOrigin origin(path, remote);
+  SessionHost *host =
+      GetOwnerOrActiveHost(origin.GetAccount(), origin.GetAccountPath());
+  if (host == nullptr) {
+    KLOG_WARN() << "No session to open " << path << " in";
+  }
+  return host;
+}
+
+wxTerminalTheme MainNotebook::GetFileTheme() const {
+  return ThemeManager::Get().ActiveTheme().value_or(wxTerminalTheme{});
+}
+
+bool MainNotebook::CanOpenFile() const { return !GetSessionHosts().empty(); }
+
+bool MainNotebook::EnsureCanOpenFile() const {
+  if (CanOpenFile()) {
+    return true;
+  }
+  GetMainFrame()->SetActivityText(
+      _("Start a session first: a file is a page of a session"));
+  return false;
 }
 
 void MainNotebook::NewFile() {
@@ -1424,12 +1552,16 @@ void MainNotebook::NewFile() {
   for (int number = 2; FindFile(name) != nullptr; ++number) {
     name = wxString::Format(_("Untitled %d"), number);
   }
+  // An empty file belongs to the session that the user is in.
+  SessionHost *host = GetActiveHost();
+  if (host == nullptr) {
+    EnsureCanOpenFile();
+    return;
+  }
   wxWindowUpdateLocker locker{this};
-  auto *page = new FilePage(
-      GetPageParent(), name,
-      ThemeManager::Get().ActiveTheme().value_or(wxTerminalTheme{}));
+  auto *page = new FilePage(host->GetPageParent(), name, GetFileTheme());
   page->LoadUntitled();
-  AddFilePage(page);
+  AddFilePage(host, page);
   ShowPage(page);
 }
 
@@ -1438,10 +1570,8 @@ void MainNotebook::OnFilePathChanged(FileEvent &e) {
   // The event is pending: the page may be gone. Compare the pointer only.
   for (auto *file : GetFiles()) {
     if (file == e.GetEventObject()) {
-      if (const int index = FindTabIndex(file); index != wxNOT_FOUND) {
-        m_book->SetPageText(index, file->GetTabLabel());
-        m_book->SetPageToolTip(index, file->GetPath());
-        m_book->SetPageBitmap(index, IconOf(file));
+      if (SessionHost *host = file->GetHost()) {
+        host->UpdateFileTab(file);
       }
       // The others that keep the pages (the language servers) learn the new
       // path, and the old one.
@@ -1460,16 +1590,20 @@ void MainNotebook::ApplyTabOrder() {
   }
   size_t place = 0;
   for (const SessionRef &ref : AppManager::Get().InitialWorkspace().tabOrder) {
-    const wxWindow *page = FindPage(ref);
-    const int index = page ? FindTabIndex(page) : wxNOT_FOUND;
-    if (index == wxNOT_FOUND) {
-      continue;
+    if (const int index = FindSessionTabIndex(ref); index != wxNOT_FOUND) {
+      m_book->GetTabBar()->Move(static_cast<size_t>(index), place++);
     }
-    m_book->GetTabBar()->Move(static_cast<size_t>(index), place++);
   }
   for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
     GroupPage(GetPageAtTab(i));
   }
+}
+
+int MainNotebook::FindSessionTabIndex(const SessionRef &ref) const {
+  // The files are in their hosts: the order of the top bar is the sessions'.
+  const wxWindow *page = FindPage(ref);
+  return dynamic_cast<const SessionPage *>(page) != nullptr ? FindTabIndex(page)
+                                                            : wxNOT_FOUND;
 }
 
 void MainNotebook::OpenFileAt(const FileLocation &where) {
@@ -1486,29 +1620,43 @@ void MainNotebook::ShowRemoteFile(const RemoteHostDetails &remoteHost,
                                   const wxString &path, const wxString &text,
                                   bool editable, bool reload, bool restoring) {
   wxWindowUpdateLocker locker{this};
-  const wxString key = FileEvent::MakeKey(path, remoteHost);
-  if (auto *existing = FindFile(key)) {
-    // The remote copy may have changed, but only a reload (the user agreed)
-    // replaces unsaved edits.
-    if (reload || !existing->IsModified()) {
-      existing->LoadRemote(text, editable);
-    }
-    if (!reload && !restoring) {
-      ShowPage(existing);
-    }
+  if (auto *open = FindFile(FileEvent::MakeKey(path, remoteHost))) {
+    RefreshRemotePage(open, text, editable, reload, restoring);
     return;
   }
-
-  auto *page = new FilePage(
-      GetPageParent(), path,
-      ThemeManager::Get().ActiveTheme().value_or(wxTerminalTheme{}),
-      remoteHost);
-  page->LoadRemote(text, editable);
-  AddFilePage(page);
+  SessionHost *host = GetHostToOpen(path, remoteHost);
+  if (host == nullptr) { // The sessions went while the file was fetched
+    return;
+  }
+  FilePage *page = MakeRemoteFilePage(*host, path, remoteHost, text, editable);
   if (restoring) {
     ApplyTabOrder(); // It comes back after the others
+  } else {
+    ShowPage(page);
   }
-  if (!restoring) {
+}
+
+FilePage *MainNotebook::MakeRemoteFilePage(SessionHost &host,
+                                           const wxString &path,
+                                           const RemoteHostDetails &remoteHost,
+                                           const wxString &text,
+                                           bool editable) {
+  auto *page =
+      new FilePage(host.GetPageParent(), path, GetFileTheme(), remoteHost);
+  page->LoadRemote(text, editable);
+  AddFilePage(&host, page);
+  return page;
+}
+
+void MainNotebook::RefreshRemotePage(FilePage *page, const wxString &text,
+                                     bool editable, bool reload,
+                                     bool restoring) {
+  // The remote copy may have changed, but only a reload (the user agreed)
+  // replaces unsaved edits.
+  if (reload || !page->IsModified()) {
+    page->LoadRemote(text, editable);
+  }
+  if (!reload && !restoring) {
     ShowPage(page);
   }
 }
@@ -1931,14 +2079,25 @@ void MainNotebook::RestoreSessions() {
   if (initial.sessions.empty() && initial.files.empty()) {
     return;
   }
+  PrepareTmuxMachines(initial.sessions);
+  RestorePages(initial.sessions);
+  RestoreFiles(initial.files);
+  ApplyTabOrder();
+  ShowLastUsedPage(initial.recentSessions);
+  // Anything that failed to restore into the UI (e.g. its agent no longer
+  // exists) must not be written back: the UI is the only source of truth (but
+  // for the remote files that are still coming back, see m_restoringFiles).
+  SyncWorkspaceToDisk();
+}
 
+void MainNotebook::PrepareTmuxMachines(const std::vector<Session> &sessions) {
   // The machines that hold sessions in tmux, once each: they are prepared now,
   // on worker threads, all at the same time, before the first page is made (a
   // page asks for its machine too, and TmuxMachines asks each machine once, so
   // this only starts the probes earlier). A page starts its program
   // (StartProgram()) when its machine is ready; the others start at once.
   std::set<wxString> machines;
-  for (const Session &s : initial.sessions) {
+  for (const Session &s : sessions) {
     if (const auto target =
             s.GetTmuxTarget(AppManager::Get().Adapters(),
                             AppManager::Get().GetPrefs().terminalLoginShell);
@@ -1946,19 +2105,29 @@ void MainNotebook::RestoreSessions() {
       m_tmuxMachines->Prepare(target->account);
     }
   }
+}
 
+void MainNotebook::RestorePages(const std::vector<Session> &sessions) {
   int restored = 0;
-  for (const Session &s : initial.sessions) {
-    auto *page = AddSessionPage(s, true);
-    if (page) {
+  for (const Session &s : sessions) {
+    if (auto *page = AddSessionPage(s, true)) {
       page->GetTerminal()->EnsureStarted();
       ++restored;
     }
   }
   KLOG_INFO() << "Restored " << restored << " session(s)";
+}
 
-  // The files, in the background: the page used last is shown below.
-  for (const SessionFile &file : initial.files) {
+void MainNotebook::RestoreFiles(const std::vector<SessionFile> &files) {
+  // A file is a page of a session. With no session (none came back: its agent
+  // is gone, say) the files stay in the workspace for the next run, as the
+  // remote files that are coming back do (m_restoringFiles), and are not lost.
+  if (!CanOpenFile()) {
+    m_restoringFiles.insert(m_restoringFiles.end(), files.begin(), files.end());
+    return;
+  }
+  // In the background: the page used last is shown after.
+  for (const SessionFile &file : files) {
     if (file.remoteHost.empty()) {
       OpenLocalFile(file.path, /*restoring=*/true);
     } else {
@@ -1966,18 +2135,16 @@ void MainNotebook::RestoreSessions() {
       OpenRemoteFile({file.remoteHost, file.remoteUser}, file.path, {});
     }
   }
+}
 
-  ApplyTabOrder();
-
-  // Bring back the recent order and show the page used last.
+void MainNotebook::ShowLastUsedPage(const std::vector<SessionRef> &recent) {
+  // Brings back the recent order and shows the page used last.
   m_recent.clear();
   wxWindow *lastUsed = nullptr;
-  for (const SessionRef &r : initial.recentSessions) {
+  for (const SessionRef &r : recent) {
     if (auto *page = FindPage(r)) {
       m_recent.push_back(r);
-      if (lastUsed == nullptr) {
-        lastUsed = page;
-      }
+      lastUsed = lastUsed != nullptr ? lastUsed : page;
     }
   }
   if (lastUsed != nullptr) {
@@ -1985,11 +2152,6 @@ void MainNotebook::RestoreSessions() {
   } else {
     SelectFallbackPage();
   }
-
-  // Anything that failed to restore into the UI (e.g. its agent no longer
-  // exists) must not be written back: the UI is the only source of truth (but
-  // for the remote files that are still coming back, see m_restoringFiles).
-  SyncWorkspaceToDisk();
 }
 
 // ---------------------------------------------------------------------------
@@ -2049,8 +2211,8 @@ void MainNotebook::ApplyPrefs() {
 
 void MainNotebook::ApplyFileTabLabels() {
   for (auto *file : GetFiles()) {
-    if (const int index = FindTabIndex(file); index != wxNOT_FOUND) {
-      m_book->SetPageText(index, file->GetTabLabel());
+    if (SessionHost *host = file->GetHost()) {
+      host->UpdateFileTab(file);
     }
   }
 }
@@ -2393,43 +2555,69 @@ void MainNotebook::CloseAllSessions() {
 }
 
 void MainNotebook::DeleteAll() {
+  if (!CloseFilesOfSessions(GetSessions())) {
+    return; // The user said Cancel on a file
+  }
+  ForgetPendingFiles();
+  for (const SessionPage *page : GetSessions()) {
+    StopTmux(page->GetSession()); // Closing all sessions stops them
+  }
+  DeleteAllTabs();
+
+  wxCommandEvent cleared(wxEVT_SESSION_PAGES_CLEARED, GetId());
+  cleared.SetEventObject(this);
+  EventNotifier::Get()->ProcessEvent(cleared); // All pages are gone
+
+  ClearAfterClosingAll();
+  SyncWorkspaceToDisk();
+}
+
+void MainNotebook::ClearAfterClosingAll() {
+  m_recent.clear();
+  GetMainFrame()->ClearSessionStatus();
+  // A page destroyed mid-save never delivers wxEVT_FILE_SAVE_DONE.
+  GetMainFrame()->StopActivityIndicator();
+  GetMainFrame()->ClearActivityText();
+}
+
+void MainNotebook::ForgetPendingFiles() {
   m_closeAfterSave.clear();
   for (const SessionFile &file : m_restoringFiles) {
     m_ignoreRemote.insert(KeyOfFile(file));
   }
   m_restoringFiles.clear();
   m_selectWhenRestored.clear();
-  for (const SessionPage *page : GetSessions()) {
-    StopTmux(page->GetSession()); // Closing all sessions stops them
-  }
-  DeleteAllTabs();
-
-  // Notify about all pages cleared
-  wxCommandEvent cleared(wxEVT_SESSION_PAGES_CLEARED, GetId());
-  cleared.SetEventObject(this);
-  EventNotifier::Get()->ProcessEvent(cleared);
-
-  m_recent.clear();
-  GetMainFrame()->ClearSessionStatus();
-  // A page destroyed mid-save never delivers wxEVT_FILE_SAVE_DONE.
-  GetMainFrame()->StopActivityIndicator();
-  GetMainFrame()->ClearActivityText();
-  SyncWorkspaceToDisk();
 }
 
 void MainNotebook::DeleteGroupByName(const wxString &name) {
-  auto sessions = GetSessions(name);
-  if (!sessions.empty()) {
-    wxString msg;
-    msg << _("This will close ") << sessions.size()
-        << _(" session(s).\nContinue?");
-    if (wxMessageBox(msg, "Kennel",
-                     wxICON_WARNING | wxYES_NO | wxCANCEL | wxCANCEL_DEFAULT) !=
-        wxYES) {
-      return;
-    }
+  const auto sessions = GetSessions(name);
+  if (!sessions.empty() && !ConfirmCloseSessions(sessions.size())) {
+    return;
   }
+  if (!CloseFilesOfSessions(sessions)) {
+    return; // The user said Cancel on a file
+  }
+  ShowPageBeforeClosing(sessions);
+  for (auto *page : sessions) {
+    StopTmux(page->GetSession()); // Closing a group stops its sessions
+    DeleteSessionTab(page);
+  }
+  SyncWorkspaceToDisk();
+  if (GetPageCount() == 0) {
+    wxTheApp->GetTopWindow()->SetLabel(_("Kennel"));
+  }
+}
 
+bool MainNotebook::ConfirmCloseSessions(size_t count) {
+  wxString msg;
+  msg << _("This will close ") << count << _(" session(s).\nContinue?");
+  return wxMessageBox(msg, "Kennel",
+                      wxICON_WARNING | wxYES_NO | wxCANCEL |
+                          wxCANCEL_DEFAULT) == wxYES;
+}
+
+void MainNotebook::ShowPageBeforeClosing(
+    const std::vector<SessionPage *> &sessions) {
   // When the page that is showing goes away, the page used before it is shown
   // first (see RemovePage()).
   const std::vector<wxWindow *> closing(sessions.begin(), sessions.end());
@@ -2441,22 +2629,15 @@ void MainNotebook::DeleteGroupByName(const wxString &name) {
   } else if (activeDeleted) {
     GetMainFrame()->ClearSessionStatus();
   }
-  for (auto *page : sessions) {
-    StopTmux(page->GetSession()); // Closing a group stops its sessions
-    const Account account = page->GetAccount();
-    SendPageEvent(
-        wxEVT_PAGE_REMOVED,
-        SessionRef{page->GetSession().groupName, page->GetSession().name},
-        account, {}, PageActivity::None, account.m_rootDir,
-        page->GetPageType());
-    DeleteTab(page);
-  }
+}
 
-  SyncWorkspaceToDisk();
-
-  if (GetPageCount() == 0) {
-    wxTheApp->GetTopWindow()->SetLabel(_("Kennel"));
-  }
+void MainNotebook::DeleteSessionTab(SessionPage *page) {
+  const Account account = page->GetAccount();
+  SendPageEvent(
+      wxEVT_PAGE_REMOVED,
+      SessionRef{page->GetSession().groupName, page->GetSession().name},
+      account, {}, PageActivity::None, account.m_rootDir, page->GetPageType());
+  DeleteTab(page);
 }
 
 void MainNotebook::RenameGroup(const wxString &oldName) {
@@ -2633,33 +2814,79 @@ void MainNotebook::CloseSession(const wxString &groupName,
                                 const wxString &sessionName) {
   auto *page = FindSession(groupName, sessionName);
   CHECK_NOT_NULL_RETURN(page);
+  if (!CloseFilesOf(page->GetHost())) {
+    return; // The user said Cancel, or a file is still being saved
+  }
+  page = FindSession(groupName, sessionName); // The dialogs ran events
+  CHECK_NOT_NULL_RETURN(page);
   RemovePage(page);
   SyncWorkspaceToDisk();
+}
+
+bool MainNotebook::CloseFilesOf(SessionHost *host) {
+  if (host == nullptr) {
+    return true;
+  }
+  std::vector<wxString> keys;
+  for (const FilePage *file : host->GetFiles()) {
+    keys.push_back(file->GetKey());
+  }
+  return std::all_of(keys.begin(), keys.end(), [this](const wxString &key) {
+    return CloseFileAsking(key);
+  });
+}
+
+bool MainNotebook::CloseFileAsking(const wxString &key) {
+  if (FilePage *file = FindFile(key)) { // A dialog ran events: it may be gone
+    if (file->IsModified()) {
+      ShowPage(file); // The question is about a file that the user can see
+    }
+    CloseFile(file); // Save / Discard / Cancel
+  }
+  return FindFile(key) == nullptr; // Not: Cancel, or an upload that goes on
+}
+
+bool MainNotebook::CloseFilesOfSessions(
+    const std::vector<SessionPage *> &sessions) {
+  return std::all_of(sessions.begin(), sessions.end(),
+                     [this](SessionPage *session) {
+                       return CloseFilesOf(session->GetHost());
+                     });
 }
 
 void MainNotebook::ArchiveSession(const wxString &groupName,
                                   const wxString &sessionName) {
   auto *page = FindSession(groupName, sessionName);
   CHECK_NOT_NULL_RETURN(page);
-  if (page->IsPlainTerminal() || !page->GetSession().IsPersistent()) {
+  if (!page->CanArchive() || !IsReadyToArchive(groupName, sessionName)) {
     return; // Only agent sessions are archived
   }
-  if (page->GetProgramActivity() == SessionPage::ProgramActivity::Working) {
-    const int answer = wxMessageBox(
-        wxString::Format(_("'%s' is working. Archive it anyway?"), sessionName),
-        "Kennel", wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION, this);
-    if (answer != wxYES) {
-      return;
-    }
-    // The dialog ran events: the page may be gone.
-    page = FindSession(groupName, sessionName);
-    CHECK_NOT_NULL_RETURN(page);
-  }
-
+  page = FindSession(groupName, sessionName); // The dialogs ran events
+  CHECK_NOT_NULL_RETURN(page);
   m_archived.push_back(ArchivedSession{
       page->GetSession(), wxDateTime::Now().Format("%Y-%m-%d %H:%M:%S")});
   RemovePage(page);
   SyncWorkspaceToDisk();
+}
+
+bool MainNotebook::IsReadyToArchive(const wxString &groupName,
+                                    const wxString &sessionName) {
+  const SessionPage *page = FindSession(groupName, sessionName);
+  if (page != nullptr &&
+      page->GetProgramActivity() == SessionPage::ProgramActivity::Working &&
+      !ConfirmArchiveWhileWorking(sessionName)) {
+    return false;
+  }
+  page = FindSession(groupName, sessionName); // The dialog ran events
+  // Archive keeps the session, not its files.
+  return page != nullptr && CloseFilesOf(page->GetHost());
+}
+
+bool MainNotebook::ConfirmArchiveWhileWorking(const wxString &sessionName) {
+  const int answer = wxMessageBox(
+      wxString::Format(_("'%s' is working. Archive it anyway?"), sessionName),
+      "Kennel", wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION, this);
+  return answer == wxYES;
 }
 
 bool MainNotebook::RestoreArchived(size_t index) {
@@ -2970,11 +3197,15 @@ void MainNotebook::OnSessionExited(wxCommandEvent &e) {
 
 void MainNotebook::OnSessionCloseRequested(wxCommandEvent &e) {
   // Only the user's "Close session" gets here, not an exit: a tmux session is
-  // ended only when the user says so.
-  if (auto *page = FindSessionByName(e.GetString())) {
-    StopTmux(page->GetSession());
+  // ended only when the user says so. Deferred: the page sent the event, and
+  // the files of its session are asked about first.
+  CallAfter(&MainNotebook::CloseRequestedSession, e.GetString());
+}
+
+void MainNotebook::CloseRequestedSession(const wxString &sessionName) {
+  if (auto *page = FindSessionByName(sessionName)) {
+    StopAndCloseSession(page->GetSession().groupName, sessionName);
   }
-  CallAfter(&MainNotebook::CloseSessionByName, e.GetString());
 }
 
 void MainNotebook::OnIdleEvent(wxIdleEvent &e) {

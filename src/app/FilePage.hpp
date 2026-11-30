@@ -38,6 +38,8 @@ enum class EditorLspState {
 // A file shown in the main view, opened from a path clicked in a terminal.
 // Both kinds are edited here and saved with Save / Ctrl+S: a local file is
 // written to disk, a remote file is written back over SFTP.
+class SessionHost;
+
 class FilePage : public wxPanel, public SearchablePage, public IEditor {
 public:
   // `remoteHost` is empty for a local file. The page's key (GetKey()) is
@@ -78,6 +80,12 @@ public:
   // the name (GetDisplayName()) when the preferences say so
   // (UiPrefs::fileTabShowsFolder).
   wxString GetTabLabel() const;
+  // The icon of the tab of the page: the type of the file, marked when it has
+  // unsaved changes.
+  wxBitmapBundle GetTabIcon() const;
+  // The host (the tab of the top bar of the main notebook) that holds this
+  // file: the session that owns it. Null while the page is in none.
+  SessionHost *GetHost() const;
   // The folder of the file: a path for a local file, "host:path" for a remote
   // one.
   wxString GetFolder() const;

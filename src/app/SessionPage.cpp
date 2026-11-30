@@ -1528,6 +1528,10 @@ void SessionPage::Notify(wxCommandEvent &event) {
   }
 }
 
+bool SessionPage::CanArchive() const {
+  return !IsPlainTerminal() && m_session.IsPersistent();
+}
+
 SessionHost *SessionPage::GetHost() const {
   // The page is in the notebook of the host, and that notebook is in the host.
   const wxWindow *book = GetParent();

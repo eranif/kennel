@@ -168,6 +168,17 @@ the page in the inner notebook, and all the paths below by running.
       the sessions; jobs, tmux, Duplicate, Restore archived.
 
 ### Phase 2 - Files in the hosts
+Built on 2026-12-01 (not committed, **not run**). Done: `FileOrigin` (core), `SessionHost::OwnsFile()`,
+`AddFile()`, `UpdateFileTab()`, `RemoveFile()`, `SelectPage()`; `FindOwnerHost()`, `GetActiveHost()`; the
+four creation sites make the page under its host; `GetPages()` is gone; a click on an inner tab and the
+close of an inner tab (middle click, the bar's X) go through the main notebook
+(`wxEVT_SESSIONHOST_PAGE_SHOWN`, `CloseFileByKey()`); the openers are disabled, and say why, with no
+session. From the review: **closing, archiving, closing a group and closing all sessions now close the
+files of the session first** (Save / Discard / Cancel; Cancel keeps the session) - this is the
+minimum of Phase 4; and the restore keeps the files of the last run in the workspace when no session
+came back. `FindSessionAccountFor()` is gone: the owner of a page is its host. `kFilesGroupName` is
+still the group of a file in a `SessionRef` (recents, the saved order, the switcher) until Phases 3
+and 5; the tab group of the files is gone.
 - [ ] `FindOwnerHost(account, path)`; `FindOrOpenFile()`, `OpenLocalFile()`, `OpenFileAt()`,
       `OpenRemoteFile()`/`ShowRemoteFile()`, `NewFile()`, the diff and git texts: all create the
       page under the owner (the rules above).

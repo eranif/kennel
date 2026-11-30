@@ -222,6 +222,9 @@ public:
   // open). `restoring` (the file was open in the last run) keeps it in the
   // background and only logs a failure.
   void OpenLocalFile(const wxString &path, bool restoring = false);
+  // Whether a file can be opened: it is a page of a session, so there has to be
+  // one.
+  bool CanOpenFile() const;
   // Opens the local file `where.path` (like OpenLocalFile()) and puts the caret
   // at `where.line` and `where.column`, both counted from 1. No line (0 or
   // less): the file is only opened.
@@ -279,19 +282,18 @@ public:
   // The page that is showing, or null: a session or a file (a session is the
   // page of its host).
   wxWindow *GetCurrentPage() const;
-  // Every session and every file, in the order of the tabs. The files are
-  // still tabs of the top bar (they move into the hosts later), so this is not
-  // yet GetSessionHosts().
-  std::vector<wxWindow *> GetPages() const;
-  // The tabs of the top bar that are a session with its files, in the order of
+  // The tabs of the top bar: each is a session with its files, in the order of
   // the tabs.
   std::vector<SessionHost *> GetSessionHosts() const;
   std::vector<SessionPage *> GetSessions() const;
-  // The open session that fits a file best: the same machine as `account`, and
-  // a working directory that holds `path` (in the notation of the account); the
-  // deepest one when several do. Its account, with the working directory as
-  // m_rootDir, or nothing when no session fits.
-  std::optional<Account> FindSessionAccountFor(const FilePage *filepage) const;
+  // The session that owns a file of `account` at `path` (in the notation of the
+  // account): the same machine, a working directory that holds the path, the
+  // deepest one when several do. Null when no session fits.
+  SessionHost *FindOwnerHost(const Account &account,
+                             const wxString &path) const;
+  // The session that the user is in (the host of the tab that shows), or the
+  // first one; null when there is none.
+  SessionHost *GetActiveHost() const;
   std::vector<SessionPage *> GetSessions(const wxString &group) const;
   std::vector<FilePage *> GetFiles() const;
   SessionPage *FindSession(const wxString &group, const wxString &name) const;
@@ -355,6 +357,45 @@ private:
   int FindTabIndex(const wxWindow *page) const;
   // The page of the tab `index` of the book.
   wxWindow *GetPageAtTab(size_t index) const;
+  // The host that holds `page` (a session, or a file that it owns); null for
+  // anything else.
+  SessionHost *GetHostFrom(const wxWindow *page) const;
+  // FindOwnerHost(), or GetActiveHost() when no session owns the file.
+  SessionHost *GetOwnerOrActiveHost(const Account &account,
+                                    const wxString &path) const;
+  // The host to open the file `path` of `remote` in (see the above), logged
+  // when there is none.
+  SessionHost *GetHostToOpen(const wxString &path,
+                             const RemoteHostDetails &remote) const;
+  // Makes and loads the page of the local file `key` in `host`; null (and said
+  // to the user, unless `restoring`) when the file can not be read.
+  FilePage *MakeLocalFilePage(SessionHost &host, const wxString &key,
+                              bool restoring);
+  wxTerminalTheme GetFileTheme() const;
+  // The path of the page of a diff or a text of git (`suffix` makes the editor
+  // use its language); `remote` is set for a file of a remote host.
+  wxString GetReadOnlyPath(const FileEvent &event, const wxString &suffix,
+                           RemoteHostDetails *remote) const;
+  // Makes the page of a diff or a text of git in the session that the user is
+  // in, with `text`; null when there is none.
+  FilePage *MakeReadOnlyPage(const wxString &path,
+                             const RemoteHostDetails &remote,
+                             const wxString &text);
+  // Makes the page of a remote file in `host`, with the text that was fetched.
+  FilePage *MakeRemoteFilePage(SessionHost &host, const wxString &path,
+                               const RemoteHostDetails &remoteHost,
+                               const wxString &text, bool editable);
+  // The index of the tab of the session `ref` names (a file is no tab of the
+  // book), or wxNOT_FOUND.
+  int FindSessionTabIndex(const SessionRef &ref) const;
+  // The page of a remote file that is open gets the text that was fetched.
+  void RefreshRemotePage(FilePage *page, const wxString &text, bool editable,
+                         bool reload, bool restoring);
+  // The focus goes where the user types in `page`: the terminal of a session,
+  // the editor of a file.
+  void FocusPage(wxWindow *page);
+  // The user chose a tab of the inner notebook of a host.
+  void OnHostPageShown(wxCommandEvent &event);
   // Adds a tab for `page` (not selected). The label and the icon of the tab
   // are the page's.
   void AddTab(wxWindow *page);
@@ -504,8 +545,61 @@ private:
   // when the agent is not defined.
   StatusOr<std::optional<AgentDef>>
   GetAgentDefFrom(const Session &session) const;
-  // Adds `page` to the book.
-  void AddFilePage(FilePage *page);
+  // Closes the files of `host` (Save / Discard / Cancel for each). False when
+  // one is still open: the user said Cancel, or it is being uploaded. The
+  // session of a host is closed only after this.
+  bool CloseFilesOf(SessionHost *host);
+  bool CloseFilesOfSessions(const std::vector<SessionPage *> &sessions);
+  // Closes the file `key` names, showing it first when it has changes (the
+  // question is about it). Whether it is closed.
+  bool CloseFileAsking(const wxString &key);
+  // What the user is asked when a session is closed (or archived).
+  bool ConfirmArchiveWhileWorking(const wxString &sessionName);
+  // Ends the tmux session of the session and closes it.
+  void StopAndCloseSession(const wxString &groupName,
+                           const wxString &sessionName);
+  // Sets `action` from the preferences, or from the user when they say Ask.
+  // False when the user cancels.
+  bool ChooseCloseAction(const wxString &sessionName, CloseAction *action);
+  bool AskCloseAction(const wxString &sessionName, CloseAction *action);
+  // The question "Archive instead of closing?": the answer of the dialog;
+  // `remember` says whether the user wants it not to be asked again.
+  int ShowArchiveQuestion(const wxString &sessionName, bool *remember);
+  // Whether the session can be archived now: its working question (if any) and
+  // its files (Save / Discard / Cancel) are answered.
+  bool IsReadyToArchive(const wxString &groupName, const wxString &sessionName);
+  // What is left to clear when every page is gone.
+  void ClearAfterClosingAll();
+  // Registers the fetch of a remote file: false when one is going on already
+  // (the file is shown when it comes). `where` is where the caret goes.
+  bool BeginRemoteFetch(const RemoteHostDetails &remoteHost,
+                        const wxString &clickedPath, const FileLocation &where);
+  // Reads the file on the worker thread (nothing of the UI is used).
+  RemoteReadResult
+  ReadRemoteFile(const RemoteHostDetails &remoteHost,
+                 const wxString &clickedPath,
+                 const std::vector<wxString> &searchDirs) const;
+  void SaveCloseAction(CloseAction action);
+  bool ConfirmCloseSessions(size_t count);
+  // The page used before is shown when the one that shows is going to close.
+  void ShowPageBeforeClosing(const std::vector<SessionPage *> &sessions);
+  // Tells the others that the session goes, and removes its tab.
+  void DeleteSessionTab(SessionPage *page);
+  // The user closed a session that could not start
+  // (wxEVT_SESSION_CLOSE_REQUESTED): its files are closed first, then its tmux
+  // session ends and the tab closes.
+  void CloseRequestedSession(const wxString &sessionName);
+  // What DeleteAll() forgets: the files that were to be saved, or to come back.
+  void ForgetPendingFiles();
+  // The parts of RestoreSessions().
+  void PrepareTmuxMachines(const std::vector<Session> &sessions);
+  void RestorePages(const std::vector<Session> &sessions);
+  void RestoreFiles(const std::vector<SessionFile> &files);
+  void ShowLastUsedPage(const std::vector<SessionRef> &recent);
+  // Whether a file can be opened; says so in the status bar when it can not.
+  bool EnsureCanOpenFile() const;
+  // Adds `page` (made with host->GetPageParent()) as a tab of `host`.
+  void AddFilePage(SessionHost *host, FilePage *page);
   // Removes `page` and destroys it. If it was the active page, another one is
   // shown afterwards.
   void RemovePage(wxWindow *page);
@@ -621,7 +715,9 @@ private:
   // those.
   std::vector<SessionRef> m_recent;
   bool m_syncPending{false};
-  // The remote files of the last run that are being fetched again: they stay in
+  // The files of the last run that are not pages yet: the remote ones that are
+  // being fetched again, and all of them when no session came back (they wait
+  // for the next run, and are forgotten by DeleteAll()). They stay in
   // workspace.json until the fetch is over, so a quit in between loses none.
   std::vector<SessionFile> m_restoringFiles;
   // The archive (see ArchiveSession()); loaded from workspace.json.

@@ -6,8 +6,12 @@
 #include "app/MainFrame.h"
 #include "app/OutlineDlg.hpp"
 #include "app/SearchBar.hpp"
+#include "app/SessionHost.hpp"
+#include "app/SessionPage.hpp"
+#include "app/TabIcon.h"
 #include "core/AppManager.h"
 #include "core/EventNotifier.hpp"
+#include "core/FileOrigin.h"
 #include "core/Logger.h"
 #include "core/SftpClient.h"
 #include "core/WslPath.h"
@@ -310,8 +314,13 @@ void FilePage::ResolveSessionAccount() {
   if (m_sessionAccount || m_transient || m_untitled) {
     return; // Once: the machine and the root directory do not change
   }
-  m_sessionAccount =
-      GetMainView()->GetSessionsBook()->FindSessionAccountFor(this);
+  // The page is in the host of the session that owns it, but the owner holds
+  // the file only when the file is inside its working directory: a file that is
+  // not gets no language server.
+  const SessionHost *host = GetHost();
+  if (host != nullptr && host->OwnsFile(GetAccount(), GetAccountPath())) {
+    m_sessionAccount = host->GetSessionPage()->GetAccount();
+  }
 }
 
 void FilePage::RequestSemanticHighlights() {
@@ -773,24 +782,26 @@ wxString FilePage::GetTabLabel() const {
 }
 
 Account FilePage::GetAccount() const {
-  if (IsRemote()) {
-    return Account::Remote(m_remoteHost.host, m_remoteHost.user);
-  }
-  wxString distro;
-  wxString linuxPath;
-  if (wsl::ParseSharePath(m_path, &distro, &linuxPath)) {
-    return Account::WSL(distro);
-  }
-  return Account::LocalHost();
+  return FileOrigin(m_path, m_remoteHost).GetAccount();
 }
 
 wxString FilePage::GetAccountPath() const {
-  wxString distro;
-  wxString linuxPath;
-  if (!IsRemote() && wsl::ParseSharePath(m_path, &distro, &linuxPath)) {
-    return linuxPath;
-  }
-  return m_path;
+  return FileOrigin(m_path, m_remoteHost).GetAccountPath();
+}
+
+wxBitmapBundle FilePage::GetTabIcon() const {
+  return TabIcon(AppManager::Get().GetBitmaps().GetFileIcon(
+                     GetPath(), wxSystemSettings::GetAppearance().IsDark(),
+                     GetFirstLine()),
+                 IsModified());
+}
+
+SessionHost *FilePage::GetHost() const {
+  // The parent of the page is the notebook of the host, not the host: that
+  // notebook is in the host.
+  const wxWindow *book = GetParent();
+  return book != nullptr ? dynamic_cast<SessionHost *>(book->GetParent())
+                         : nullptr;
 }
 
 wxString FilePage::GetDirectory() const {

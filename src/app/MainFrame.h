@@ -229,6 +229,7 @@ private:
   void OnBroadcastPromptUI(wxUpdateUIEvent &evt);
   void OnNewFile(wxCommandEvent &evt);
   void OnOpenFile(wxCommandEvent &evt);
+  void OnOpenFileUI(wxUpdateUIEvent &e);
   void OnNewAgent(wxCommandEvent &evt);
   void OnNewTerminal(wxCommandEvent &evt);
   void OnCloseAllSessions(wxCommandEvent &evt);
