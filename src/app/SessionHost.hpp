@@ -59,6 +59,10 @@ public:
   // Removes the tab of `file` and destroys the page. The session shows in its
   // place when the file was showing; no change is reported.
   void RemoveFile(FilePage *file);
+  // The session of this host was closed and its tab is about to be deleted:
+  // the main notebook does not count the host any more.
+  void MarkClosing();
+  bool IsClosing() const;
   // Shows the inner tab bar while the host has a file, and hides it otherwise.
   void UpdateTabBar();
   // The focus goes to the page that shows (the terminal of the session, the
@@ -84,4 +88,5 @@ private:
   void OnPageChanged(wxAuiNotebookEvent &event);
 
   wxAuiNotebook *m_book{nullptr};
+  bool m_closing{false}; // A request in flight: nothing else holds it
 };

@@ -689,7 +689,7 @@ wxWindow *MainNotebook::GetCurrentPage() const {
   // The page that shows in the host that shows: the session or one of its
   // files.
   if (auto *host = dynamic_cast<SessionHost *>(m_book->GetCurrentPage())) {
-    return host->GetCurrentPage();
+    return host->IsClosing() ? nullptr : host->GetCurrentPage();
   }
   return m_book->GetCurrentPage();
 }
@@ -723,10 +723,12 @@ int MainNotebook::FindTabIndex(const wxWindow *page) const {
 }
 
 SessionHost *MainNotebook::GetActiveHost() const {
-  if (auto *host = dynamic_cast<SessionHost *>(m_book->GetCurrentPage())) {
-    return host;
-  }
   const std::vector<SessionHost *> hosts = GetSessionHosts();
+  const auto current =
+      std::find(hosts.begin(), hosts.end(), m_book->GetCurrentPage());
+  if (current != hosts.end()) {
+    return *current;
+  }
   return hosts.empty() ? nullptr : hosts.front();
 }
 
@@ -760,7 +762,8 @@ wxWindow *MainNotebook::GetPageAtTab(size_t index) const {
 std::vector<SessionHost *> MainNotebook::GetSessionHosts() const {
   std::vector<SessionHost *> hosts;
   for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
-    if (auto *host = dynamic_cast<SessionHost *>(m_book->GetPage(i))) {
+    auto *host = dynamic_cast<SessionHost *>(m_book->GetPage(i));
+    if (host != nullptr && !host->IsClosing()) { // A closing one is gone
       hosts.push_back(host);
     }
   }
@@ -830,11 +833,9 @@ MainNotebook::GetSessions(const wxString &group) const {
 
 std::vector<FilePage *> MainNotebook::GetFiles() const {
   std::vector<FilePage *> files;
-  for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
-    if (auto *host = dynamic_cast<SessionHost *>(m_book->GetPage(i))) {
-      const std::vector<FilePage *> hosted = host->GetFiles();
-      files.insert(files.end(), hosted.begin(), hosted.end());
-    }
+  for (SessionHost *host : GetSessionHosts()) {
+    const std::vector<FilePage *> hosted = host->GetFiles();
+    files.insert(files.end(), hosted.begin(), hosted.end());
   }
   return files;
 }
@@ -899,9 +900,29 @@ wxArrayString MainNotebook::GetGroupNames() const {
 
 wxWindow *
 MainNotebook::GetFallbackPage(std::span<wxWindow *const> closing) const {
+  // One file that closes gives way to the page used before in its own session;
+  // anything else (sessions, or no other page in that session) to the page
+  // used before at all.
+  const SessionHost *host =
+      closing.size() == 1 && dynamic_cast<const FilePage *>(closing.front())
+          ? GetHostFrom(closing.front())
+          : nullptr;
+  if (wxWindow *sibling = FindRecentPage(closing, host)) {
+    return sibling;
+  }
+  return FindRecentPage(closing, nullptr);
+}
+
+wxWindow *MainNotebook::FindRecentPage(std::span<wxWindow *const> closing,
+                                       const SessionHost *host) const {
   for (const SessionRef &ref : GetPagesByRecency(std::nullopt)) {
     wxWindow *page = FindPage(ref);
-    if (std::find(closing.begin(), closing.end(), page) == closing.end()) {
+    if (page == nullptr) {
+      continue; // A stale entry
+    }
+    const bool inHost = host == nullptr || GetHostFrom(page) == host;
+    if (inHost &&
+        std::find(closing.begin(), closing.end(), page) == closing.end()) {
       return page;
     }
   }
@@ -1270,15 +1291,23 @@ void MainNotebook::RemovePage(wxWindow *page) {
   const bool wasActive = (GetCurrentPage() == page);
 
   if (auto *session = dynamic_cast<SessionPage *>(page)) {
-    const wxString &groupName = session->GetSession().groupName;
-    const Account account = session->GetAccount();
-    SendPageEvent(wxEVT_PAGE_REMOVED,
-                  SessionRef{groupName, session->GetSession().name}, account,
-                  {}, PageActivity::None, account.m_rootDir,
-                  session->GetPageType());
+    SendSessionRemoved(session);
   } else if (auto *file = dynamic_cast<FilePage *>(page)) {
     SendFilePageEvent(wxEVT_PAGE_REMOVED, file);
   }
+  ShowFallbackBeforeRemoving(page, wasActive);
+  const auto *session = dynamic_cast<SessionPage *>(page);
+  if (SessionHost *host = session ? session->GetHost() : nullptr) {
+    // The other page is showing already: the tab goes away later, without a
+    // flicker. The host is out of every query from now on.
+    host->MarkClosing();
+    CallAfter(&MainNotebook::DeleteClosingHosts);
+    return;
+  }
+  DeleteTab(page); // destroys the page window
+}
+
+void MainNotebook::ShowFallbackBeforeRemoving(wxWindow *page, bool wasActive) {
   // The page used before this one is shown first. Left to the book, it would
   // select the next tab, and that tab would count as the one used last.
   wxWindow *fallback = wasActive ? GetFallbackPage({&page, 1}) : nullptr;
@@ -1288,7 +1317,25 @@ void MainNotebook::RemovePage(wxWindow *page) {
     // The status bar showed this page and no other page takes over.
     GetMainFrame()->ClearSessionStatus();
   }
-  DeleteTab(page); // destroys the page window
+}
+
+void MainNotebook::DeleteClosingHosts() {
+  // Found in the book, not carried by the job: Close All may have destroyed
+  // them meanwhile, and then there is nothing to do.
+  for (size_t i = m_book->GetPageCount(); i > 0; --i) {
+    const auto *host = dynamic_cast<SessionHost *>(m_book->GetPage(i - 1));
+    if (host != nullptr && host->IsClosing()) {
+      m_book->DeletePage(i - 1); // destroys the host, and its session page
+    }
+  }
+}
+
+void MainNotebook::SendSessionRemoved(SessionPage *page) {
+  const Account account = page->GetAccount();
+  SendPageEvent(
+      wxEVT_PAGE_REMOVED,
+      SessionRef{page->GetSession().groupName, page->GetSession().name},
+      account, {}, PageActivity::None, account.m_rootDir, page->GetPageType());
 }
 
 // ---------------------------------------------------------------------------
@@ -2632,11 +2679,7 @@ void MainNotebook::ShowPageBeforeClosing(
 }
 
 void MainNotebook::DeleteSessionTab(SessionPage *page) {
-  const Account account = page->GetAccount();
-  SendPageEvent(
-      wxEVT_PAGE_REMOVED,
-      SessionRef{page->GetSession().groupName, page->GetSession().name},
-      account, {}, PageActivity::None, account.m_rootDir, page->GetPageType());
+  SendSessionRemoved(page);
   DeleteTab(page);
 }
 
@@ -2819,7 +2862,7 @@ void MainNotebook::CloseSession(const wxString &groupName,
   }
   page = FindSession(groupName, sessionName); // The dialogs ran events
   CHECK_NOT_NULL_RETURN(page);
-  RemovePage(page);
+  RemovePage(page); // The session is out of the workspace at once
   SyncWorkspaceToDisk();
 }
 
@@ -2865,7 +2908,7 @@ void MainNotebook::ArchiveSession(const wxString &groupName,
   CHECK_NOT_NULL_RETURN(page);
   m_archived.push_back(ArchivedSession{
       page->GetSession(), wxDateTime::Now().Format("%Y-%m-%d %H:%M:%S")});
-  RemovePage(page);
+  RemovePage(page); // The session is out of the workspace at once
   SyncWorkspaceToDisk();
 }
 

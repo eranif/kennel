@@ -411,7 +411,14 @@ private:
   void SetStatusIcon(SessionPage *page, const wxBitmapBundle &status);
   // The page that is showing after the one that was showing is gone: the one
   // used most recently, but not one of `closing` (null without such a page).
+  // When a file closes (`closing` is that one file) it is the one used before
+  // in its own session, so the user stays there. For sessions (one, or several
+  // of any hosts) it is the one used before at all.
   wxWindow *GetFallbackPage(std::span<wxWindow *const> closing = {}) const;
+  // The page used most recently that is not one of `closing`, and is a page of
+  // `host` when there is one.
+  wxWindow *FindRecentPage(std::span<wxWindow *const> closing,
+                           const SessionHost *host) const;
   // What the page switcher shows for `page`: the label, the icon, the folder.
   PageSwitcherItem DescribePage(wxWindow *page) const;
 
@@ -601,8 +608,18 @@ private:
   // Adds `page` (made with host->GetPageParent()) as a tab of `host`.
   void AddFilePage(SessionHost *host, FilePage *page);
   // Removes `page` and destroys it. If it was the active page, another one is
-  // shown afterwards.
+  // shown first. A session tab is deleted later (CallAfter), once the other
+  // page shows; until then its host is marked as closing, and no query
+  // (GetSessions(), FindSession(), GetCurrentPage()...) returns it.
   void RemovePage(wxWindow *page);
+  // Shows the page that takes over from `page`, when `page` was the one that
+  // showed.
+  void ShowFallbackBeforeRemoving(wxWindow *page, bool wasActive);
+  // The deferred end of RemovePage() for a session: destroys the hosts that
+  // are closing. Does nothing when there are none.
+  void DeleteClosingHosts();
+  // Tells the others that the session goes (wxEVT_PAGE_REMOVED).
+  void SendSessionRemoved(SessionPage *page);
 
   void DeleteGroupByName(const wxString &name);
   void DeleteAll();

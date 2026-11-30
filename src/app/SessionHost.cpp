@@ -61,6 +61,10 @@ wxString SessionHost::GetSessionTabLabel(const SessionPage &page) const {
 
 wxWindow *SessionHost::GetPageParent() const { return m_book; }
 
+void SessionHost::MarkClosing() { m_closing = true; }
+
+bool SessionHost::IsClosing() const { return m_closing; }
+
 void SessionHost::AddSessionPage(SessionPage *page) {
   m_book->AddPage(page, GetSessionTabLabel(*page), /*select=*/false);
   UpdateTabBar();
