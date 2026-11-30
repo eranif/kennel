@@ -378,6 +378,7 @@ set(KENNEL_APP_SOURCES
     src/app/AgentScan.cpp
     src/app/GotoAnythingDlg.cpp
     src/app/OutlineDlg.cpp
+    src/app/SessionHost.cpp
     src/app/FindInFilesDlg.cpp
     src/app/FindResultsView.cpp
     src/app/TmuxPreparer.cpp

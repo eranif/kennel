@@ -35,6 +35,7 @@ class AdapterRegistry;
 class ArchiveDlg;
 class FilePage;
 class GotoAnythingBar;
+class SessionHost;
 class SessionPage;
 class TmuxMachines;
 class WorkspaceStore;
@@ -275,9 +276,16 @@ public:
 
   // ---- Pages -------------------------------------------------------------
   size_t GetPageCount() const;
-  // The page that is showing, or null.
+  // The page that is showing, or null: a session or a file (a session is the
+  // page of its host).
   wxWindow *GetCurrentPage() const;
+  // Every session and every file, in the order of the tabs. The files are
+  // still tabs of the top bar (they move into the hosts later), so this is not
+  // yet GetSessionHosts().
   std::vector<wxWindow *> GetPages() const;
+  // The tabs of the top bar that are a session with its files, in the order of
+  // the tabs.
+  std::vector<SessionHost *> GetSessionHosts() const;
   std::vector<SessionPage *> GetSessions() const;
   // The open session that fits a file best: the same machine as `account`, and
   // a working directory that holds `path` (in the notation of the account); the
@@ -333,8 +341,20 @@ private:
   // (ArchiveDlg::SetTmuxState()).
   void CheckArchivedTmux(ArchiveDlg &dlg) const;
   // ---- The tabs ------------------------------------------------------------
-  // The window to create a page with: pages are children of the book.
+  // The window to create a file page with: it is a child of the book. A session
+  // is made in a SessionHost (see AddSessionPage()).
   wxBookCtrlBase *GetPageParent() const { return m_book; }
+  // The window that is the tab of `page` in the book: the host of a session,
+  // the page itself for a file.
+  wxWindow *GetTabWindowFrom(wxWindow *page) const;
+  // The page that the window of a tab shows (see GetTabWindowFrom()). Null for
+  // a host that has no session page (it has one, but for a moment when the
+  // session page is swapped).
+  wxWindow *GetPageFromTabWindow(wxWindow *window) const;
+  // The index of the tab of `page` in the book, or wxNOT_FOUND.
+  int FindTabIndex(const wxWindow *page) const;
+  // The page of the tab `index` of the book.
+  wxWindow *GetPageAtTab(size_t index) const;
   // Adds a tab for `page` (not selected). The label and the icon of the tab
   // are the page's.
   void AddTab(wxWindow *page);
@@ -435,6 +455,24 @@ private:
   // recent list) and writes it as the complete contents of workspace.json. No
   // caller ever incrementally patches the file — every mutation ends here.
   void SyncWorkspaceToDisk();
+  // The parts of the workspace that SyncWorkspaceToDisk() writes.
+  void FillWorkspaceSessions(Workspace &ws) const;
+  // `session` (a copy of the one of `page`) keeps the folder that the page is
+  // in now, where that is worth saving.
+  void KeepCurrentDir(const SessionPage &page, Session *session) const;
+  void FillWorkspaceFiles(Workspace &ws) const;
+  // `files` in the order of the last run; the new ones last.
+  void SortFilesByLastRun(std::vector<SessionFile> *files) const;
+  void FillWorkspaceTabOrder(Workspace &ws) const;
+  // The saved order of the tabs, with the remote files that are still coming
+  // back, and `current` (the tabs now).
+  std::vector<SessionRef>
+  MergeTabOrder(const std::vector<SessionRef> &current) const;
+  // The pages in the order of the tabs.
+  std::vector<SessionRef> GetTabOrder() const;
+  // Whether `ref` is a remote file that is still coming back from the last run.
+  bool IsRestoringRef(const SessionRef &ref) const;
+  void FillWorkspaceRecent(Workspace &ws) const;
 
   // ---- Context menus (MainNotebookMenus.cpp) --------------------------------
   // `on` is the view to pop the menu up on.
@@ -459,8 +497,13 @@ private:
   // ---- Adding / removing pages ------------------------------------------
   // Attaches an already-constructed SessionPage to the book.
   SessionPage *AddSession(SessionPage *page);
-  // Creates and adds a terminal/agent page for an existing Session.
+  // Creates and adds a terminal/agent page for an existing Session, in a new
+  // host. Null when the page could not be made.
   SessionPage *AddSessionPage(const Session &session, bool resume);
+  // The agent that `session` runs (none for a terminal or a job), or an error
+  // when the agent is not defined.
+  StatusOr<std::optional<AgentDef>>
+  GetAgentDefFrom(const Session &session) const;
   // Adds `page` to the book.
   void AddFilePage(FilePage *page);
   // Removes `page` and destroys it. If it was the active page, another one is
@@ -537,6 +580,10 @@ private:
   // (the group of the session, "Files" for a file). The tab group is made when
   // it is not there.
   void GroupPage(wxWindow *page);
+  // The id of the tab group called `groupName`, or wxNOT_FOUND.
+  int FindGroupId(const wxString &groupName) const;
+  // The colour of a tab group: the same name gets the same one in every run.
+  wxColour GetGroupColourFrom(const wxString &groupName) const;
   // Makes the tab groups, or takes them away, as the preferences say.
   void ApplyTabGrouping();
   // Gives the tabs of the files their text again (FilePage::GetTabLabel()):

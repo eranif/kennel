@@ -18,6 +18,7 @@
 #include "app/MainFrame.h"
 #include "app/PageNames.h"
 #include "app/PageSwitcherDlg.hpp"
+#include "app/SessionHost.hpp"
 #include "app/SessionPage.hpp"
 #include "app/SettingsDlg.hpp"
 #include "app/TabIcon.h"
@@ -256,11 +257,13 @@ void MainNotebook::OnPageChanged(wxBookCtrlEvent &event) {
   if (index == wxNOT_FOUND) {
     return;
   }
-  m_book->GetCurrentPage()->CallAfter(&wxWindow::SetFocus);
+  if (wxWindow *page = GetCurrentPage()) {
+    page->CallAfter(&wxWindow::SetFocus);
+  }
 
   // A click on a tab, or the focus that went into a page: the book shows it
   // already, so it is only told.
-  PageShown(m_book->GetPage(index), /*updateRecent=*/true);
+  PageShown(GetPageAtTab(static_cast<size_t>(index)), /*updateRecent=*/true);
 }
 
 void MainNotebook::OnChildFocus(wxChildFocusEvent &event) {
@@ -273,7 +276,7 @@ void MainNotebook::OnTabContextMenu(GlyphBookEvent &event) {
       static_cast<size_t>(index) >= m_book->GetPageCount()) {
     return;
   }
-  ShowPageMenu(m_book->GetPage(static_cast<size_t>(index)), m_book);
+  ShowPageMenu(GetPageAtTab(static_cast<size_t>(index)), m_book);
 }
 
 void MainNotebook::OnBarContextMenu(GlyphBookEvent &event) {
@@ -288,7 +291,7 @@ void MainNotebook::OnPageClose(GlyphBookEvent &event) {
   if (index == wxNOT_FOUND) {
     return;
   }
-  wxWindow *page = m_book->GetPage(index);
+  wxWindow *page = GetPageAtTab(static_cast<size_t>(index));
   if (auto *file = dynamic_cast<FilePage *>(page)) {
     CloseFile(file);
   } else if (auto *session = dynamic_cast<SessionPage *>(page)) {
@@ -545,8 +548,8 @@ void MainNotebook::ShowReadOnlyText(const FileEvent &event,
 
 void MainNotebook::AddTab(wxWindow *page) {
   const wxString title = GetTabTitleFrom(page);
-  m_book->AddPage(page, title, /*select=*/false);
-  if (const int index = m_book->FindPage(page); index != wxNOT_FOUND) {
+  m_book->AddPage(GetTabWindowFrom(page), title, /*select=*/false);
+  if (const int index = FindTabIndex(page); index != wxNOT_FOUND) {
     m_book->SetPageBitmap(index, IconOf(page));
     // A fixed width tab can cut the title; the tooltip shows all of it.
     if (auto *filepage = dynamic_cast<FilePage *>(page)) {
@@ -563,24 +566,36 @@ void MainNotebook::GroupPage(wxWindow *page) {
     return;
   }
   const auto ref = RefOf(page);
-  const int index = m_book->FindPage(page);
+  const int index = FindTabIndex(page);
   if (!ref || index == wxNOT_FOUND) {
     return;
   }
+  const int group = FindGroupId(ref->groupName);
+  if (group != wxNOT_FOUND) {
+    m_book->AddPageToGroup(static_cast<size_t>(index), group);
+    return;
+  }
+  m_book->AddPageToNewGroup(static_cast<size_t>(index), ref->groupName,
+                            GetGroupColourFrom(ref->groupName));
+}
+
+int MainNotebook::FindGroupId(const wxString &groupName) const {
   for (const int group : m_book->GetGroups()) {
-    if (m_book->GetGroupName(group) == ref->groupName) {
-      m_book->AddPageToGroup(static_cast<size_t>(index), group);
-      return;
+    if (m_book->GetGroupName(group) == groupName) {
+      return group;
     }
   }
+  return wxNOT_FOUND;
+}
+
+wxColour MainNotebook::GetGroupColourFrom(const wxString &groupName) const {
   // The same name gets the same colour in every run.
   const auto &colours = GlyphBook::GetGroupColours();
   size_t sum = 0;
-  for (const wxUniChar c : ref->groupName) {
+  for (const wxUniChar c : groupName) {
     sum = sum * 31 + static_cast<size_t>(c.GetValue());
   }
-  m_book->AddPageToNewGroup(static_cast<size_t>(index), ref->groupName,
-                            colours[sum % colours.size()].colour);
+  return colours[sum % colours.size()].colour;
 }
 
 void MainNotebook::ApplyTabGrouping() {
@@ -591,7 +606,7 @@ void MainNotebook::ApplyTabGrouping() {
   }
   if (wanted) {
     for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
-      GroupPage(m_book->GetPage(i));
+      GroupPage(GetPageAtTab(i));
     }
   } else {
     for (const int group : groups) {
@@ -601,8 +616,8 @@ void MainNotebook::ApplyTabGrouping() {
 }
 
 void MainNotebook::DeleteTab(wxWindow *page) {
-  if (const int index = m_book->FindPage(page); index != wxNOT_FOUND) {
-    m_book->DeletePage(index); // destroys the page window
+  if (const int index = FindTabIndex(page); index != wxNOT_FOUND) {
+    m_book->DeletePage(index); // destroys the window of the tab, and the page
   }
 }
 
@@ -611,7 +626,43 @@ void MainNotebook::DeleteAllTabs() { m_book->DeleteAllPages(); }
 size_t MainNotebook::GetPageCount() const { return m_book->GetPageCount(); }
 
 wxWindow *MainNotebook::GetCurrentPage() const {
-  return m_book->GetCurrentPage();
+  return GetPageFromTabWindow(m_book->GetCurrentPage());
+}
+
+wxWindow *MainNotebook::GetTabWindowFrom(wxWindow *page) const {
+  // A session is in a host, which is the page of the book.
+  if (const auto *session = dynamic_cast<SessionPage *>(page)) {
+    return session->GetHost();
+  }
+  return page;
+}
+
+wxWindow *MainNotebook::GetPageFromTabWindow(wxWindow *window) const {
+  if (const auto *host = dynamic_cast<SessionHost *>(window)) {
+    return host->GetSessionPage();
+  }
+  return window;
+}
+
+int MainNotebook::FindTabIndex(const wxWindow *page) const {
+  if (const auto *session = dynamic_cast<const SessionPage *>(page)) {
+    return m_book->FindPage(session->GetHost());
+  }
+  return m_book->FindPage(page);
+}
+
+wxWindow *MainNotebook::GetPageAtTab(size_t index) const {
+  return GetPageFromTabWindow(m_book->GetPage(index));
+}
+
+std::vector<SessionHost *> MainNotebook::GetSessionHosts() const {
+  std::vector<SessionHost *> hosts;
+  for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
+    if (auto *host = dynamic_cast<SessionHost *>(m_book->GetPage(i))) {
+      hosts.push_back(host);
+    }
+  }
+  return hosts;
 }
 
 void MainNotebook::ToggleGroupTabs() {
@@ -626,13 +677,13 @@ void MainNotebook::ToggleGroupTabs() {
 }
 
 void MainNotebook::SelectTab(wxWindow *page) {
-  if (const int index = m_book->FindPage(page); index != wxNOT_FOUND) {
+  if (const int index = FindTabIndex(page); index != wxNOT_FOUND) {
     m_book->ChangeSelection(index); // sends no event
   }
 }
 
 void MainNotebook::SetTabTitle(wxWindow *page, const wxString &title) {
-  if (const int index = m_book->FindPage(page); index != wxNOT_FOUND) {
+  if (const int index = FindTabIndex(page); index != wxNOT_FOUND) {
     m_book->SetPageText(index, title);
     m_book->SetPageToolTip(index, title);
   }
@@ -640,7 +691,7 @@ void MainNotebook::SetTabTitle(wxWindow *page, const wxString &title) {
 
 void MainNotebook::SetStatusIcon(SessionPage *page,
                                  const wxBitmapBundle &status) {
-  if (const int index = m_book->FindPage(page); index != wxNOT_FOUND) {
+  if (const int index = FindTabIndex(page); index != wxNOT_FOUND) {
     m_book->SetPageBitmap(
         index, status.IsOk() ? TabIcon(status, false, page->GetTabBadge())
                              : IconOf(page));
@@ -654,7 +705,9 @@ void MainNotebook::SetStatusIcon(SessionPage *page,
 std::vector<wxWindow *> MainNotebook::GetPages() const {
   std::vector<wxWindow *> pages;
   for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
-    pages.push_back(m_book->GetPage(i));
+    if (wxWindow *page = GetPageAtTab(i)) { // A host has no session at times
+      pages.push_back(page);
+    }
   }
   return pages;
 }
@@ -777,7 +830,7 @@ MainNotebook::GetFallbackPage(std::span<wxWindow *const> closing) const {
 
 PageSwitcherItem MainNotebook::DescribePage(wxWindow *page) const {
   PageSwitcherItem item;
-  if (const int index = m_book->FindPage(page); index != wxNOT_FOUND) {
+  if (const int index = FindTabIndex(page); index != wxNOT_FOUND) {
     item.label = m_book->GetPageText(index);
     item.icon = m_book->GetPageBitmap(index);
   }
@@ -852,24 +905,44 @@ void MainNotebook::SyncWorkspaceSoon() {
 void MainNotebook::SyncWorkspaceToDisk() {
   Workspace ws;
   ws.version = 1;
+  FillWorkspaceSessions(ws);
+  FillWorkspaceFiles(ws);
+  FillWorkspaceTabOrder(ws);
+  FillWorkspaceRecent(ws);
+  ws.archived = m_archived;
+
+  if (Status st = m_workspaceStore->Save(ws); !st.ok()) {
+    KLOG_WARN() << "Could not persist workspace.json: " << st.message();
+  }
+}
+
+void MainNotebook::FillWorkspaceSessions(Workspace &ws) const {
   for (auto *page : GetSessions()) {
     Session session = page->GetSession();
-    if (session.plainTerminal && session.remoteHost.empty()) {
-      // Where the user is now, if it is a folder of this machine (a shell in
-      // WSL, for one, reports a path that is not). Not for a terminal on a
-      // remote host: until it has logged in, the folder the local shell
-      // reports is a local one, and the folder of the session is the one on
-      // the host. So the saved folder stays the one the terminal was made in:
-      // it only matters when the tmux session is gone at the restore (a live
-      // one keeps its own folder), and the terminal then starts there again.
-      const wxString dir = page->GetCurrentDir();
-      if (!dir.empty() && wxDirExists(dir)) {
-        session.workingDir = dir;
-      }
-    }
+    KeepCurrentDir(*page, &session);
     ws.sessions.push_back(std::move(session));
   }
+}
 
+void MainNotebook::KeepCurrentDir(const SessionPage &page,
+                                  Session *session) const {
+  if (!session->plainTerminal || !session->remoteHost.empty()) {
+    return;
+  }
+  // Where the user is now, if it is a folder of this machine (a shell in
+  // WSL, for one, reports a path that is not). Not for a terminal on a
+  // remote host: until it has logged in, the folder the local shell
+  // reports is a local one, and the folder of the session is the one on
+  // the host. So the saved folder stays the one the terminal was made in:
+  // it only matters when the tmux session is gone at the restore (a live
+  // one keeps its own folder), and the terminal then starts there again.
+  const wxString dir = page.GetCurrentDir();
+  if (!dir.empty() && wxDirExists(dir)) {
+    session->workingDir = dir;
+  }
+}
+
+void MainNotebook::FillWorkspaceFiles(Workspace &ws) const {
   for (auto *file : GetFiles()) {
     if (file->IsTransient() || file->IsUntitled()) {
       continue; // Not a file (yet)
@@ -880,58 +953,70 @@ void MainNotebook::SyncWorkspaceToDisk() {
   // The remote files that are still coming back from the last run.
   ws.files.insert(ws.files.end(), m_restoringFiles.begin(),
                   m_restoringFiles.end());
+  SortFilesByLastRun(&ws.files);
+}
+
+void MainNotebook::SortFilesByLastRun(std::vector<SessionFile> *files) const {
   // In the order of the last run (new files last): the remote files come back
   // in the order the fetches finish.
-  {
-    std::map<wxString, size_t> rank; // The key of a file -> its saved place
-    for (const SessionFile &file : AppManager::Get().InitialWorkspace().files) {
-      rank.emplace(KeyOfFile(file), rank.size());
+  std::map<wxString, size_t> rank; // The key of a file -> its saved place
+  for (const SessionFile &file : AppManager::Get().InitialWorkspace().files) {
+    rank.emplace(KeyOfFile(file), rank.size());
+  }
+  const auto rankOf = [&rank](const SessionFile &file) {
+    const auto it = rank.find(KeyOfFile(file));
+    return it == rank.end() ? rank.size() : it->second;
+  };
+  std::stable_sort(files->begin(), files->end(),
+                   [&rankOf](const SessionFile &a, const SessionFile &b) {
+                     return rankOf(a) < rankOf(b);
+                   });
+}
+
+std::vector<SessionRef> MainNotebook::GetTabOrder() const {
+  std::vector<SessionRef> order;
+  for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
+    if (const auto ref = RefOf(GetPageAtTab(i))) {
+      order.push_back(*ref);
     }
-    const auto rankOf = [&rank](const SessionFile &file) {
-      const auto it = rank.find(KeyOfFile(file));
-      return it == rank.end() ? rank.size() : it->second;
-    };
-    std::stable_sort(ws.files.begin(), ws.files.end(),
-                     [&rankOf](const SessionFile &a, const SessionFile &b) {
-                       return rankOf(a) < rankOf(b);
+  }
+  return order;
+}
+
+bool MainNotebook::IsRestoringRef(const SessionRef &ref) const {
+  return std::any_of(m_restoringFiles.begin(), m_restoringFiles.end(),
+                     [&](const SessionFile &file) {
+                       return ref.groupName == kFilesGroupName &&
+                              ref.name == KeyOfFile(file);
                      });
-  }
+}
 
-  // The order of the tabs. A remote file that is still coming back keeps the
-  // place it had.
-  {
-    std::vector<SessionRef> current;
-    for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
-      if (const auto ref = RefOf(m_book->GetPage(i))) {
-        current.push_back(*ref);
-      }
-    }
-    if (m_restoringFiles.empty()) {
-      ws.tabOrder = current;
-    } else {
-      const auto isPending = [this](const SessionRef &ref) {
-        return std::any_of(m_restoringFiles.begin(), m_restoringFiles.end(),
-                           [&](const SessionFile &file) {
-                             return ref.groupName == kFilesGroupName &&
-                                    ref.name == KeyOfFile(file);
-                           });
-      };
-      for (const SessionRef &ref :
-           AppManager::Get().InitialWorkspace().tabOrder) {
-        if (isPending(ref) ||
-            std::find(current.begin(), current.end(), ref) != current.end()) {
-          ws.tabOrder.push_back(ref);
-        }
-      }
-      for (const SessionRef &ref : current) {
-        if (std::find(ws.tabOrder.begin(), ws.tabOrder.end(), ref) ==
-            ws.tabOrder.end()) {
-          ws.tabOrder.push_back(ref);
-        }
-      }
+void MainNotebook::FillWorkspaceTabOrder(Workspace &ws) const {
+  const std::vector<SessionRef> current = GetTabOrder();
+  ws.tabOrder = m_restoringFiles.empty() ? current : MergeTabOrder(current);
+}
+
+std::vector<SessionRef>
+MainNotebook::MergeTabOrder(const std::vector<SessionRef> &current) const {
+  // A remote file that is still coming back keeps the place it had.
+  std::vector<SessionRef> order;
+  const auto isCurrent = [&current](const SessionRef &ref) {
+    return std::find(current.begin(), current.end(), ref) != current.end();
+  };
+  for (const SessionRef &ref : AppManager::Get().InitialWorkspace().tabOrder) {
+    if (IsRestoringRef(ref) || isCurrent(ref)) {
+      order.push_back(ref);
     }
   }
+  for (const SessionRef &ref : current) {
+    if (std::find(order.begin(), order.end(), ref) == order.end()) {
+      order.push_back(ref);
+    }
+  }
+  return order;
+}
 
+void MainNotebook::FillWorkspaceRecent(Workspace &ws) const {
   for (const SessionRef &ref : GetPagesByRecency(std::nullopt)) {
     auto *page = FindPage(ref);
     auto *session = dynamic_cast<SessionPage *>(page);
@@ -941,12 +1026,6 @@ void MainNotebook::SyncWorkspaceToDisk() {
                file != nullptr && !file->IsUntitled()) {
       ws.recentSessions.push_back(ref);
     }
-  }
-
-  ws.archived = m_archived;
-
-  if (Status st = m_workspaceStore->Save(ws); !st.ok()) {
-    KLOG_WARN() << "Could not persist workspace.json: " << st.message();
   }
 }
 
@@ -1070,27 +1149,36 @@ SessionPage *MainNotebook::AddSession(SessionPage *page) {
   return page;
 }
 
-SessionPage *MainNotebook::AddSessionPage(const Session &session, bool resume) {
-  std::optional<AgentDef> agent{std::nullopt};
-  if (IsSessionGroupName(session.groupName) && !session.agentName.empty()) {
-    auto &registry = AppManager::Get().Adapters();
-    const AgentDef *pagent = registry.FindAgent(session.agentName);
-    if (pagent == nullptr) {
-      KLOG_ERROR() << wxString::Format("No such agent: %s", session.agentName);
-      return nullptr;
-    }
-    agent = *pagent;
+StatusOr<std::optional<AgentDef>>
+MainNotebook::GetAgentDefFrom(const Session &session) const {
+  if (!IsSessionGroupName(session.groupName) || session.agentName.empty()) {
+    return std::optional<AgentDef>{}; // A terminal, a job: no agent
   }
+  const AgentDef *found =
+      AppManager::Get().Adapters().FindAgent(session.agentName);
+  if (found == nullptr) {
+    return Status::Error(
+        wxString::Format("No such agent: %s", session.agentName));
+  }
+  return std::optional<AgentDef>{*found};
+}
 
-  auto *page = new SessionPage(GetPageParent(), agent, session, resume);
-  if (page->Status() == SessionStatus::Starting) {
-    // Could not start the session
-    wxDELETE(page);
+SessionPage *MainNotebook::AddSessionPage(const Session &session, bool resume) {
+  const auto agent = GetAgentDefFrom(session);
+  if (!agent.ok()) {
+    KLOG_ERROR() << agent.status().message();
     return nullptr;
   }
-
+  // The tab of the top bar is the host; the page is a page of its notebook.
+  auto *host = new SessionHost(GetPageParent());
+  auto *page = new SessionPage(host->GetPageParent(), *agent, session, resume);
+  if (page->Status() == SessionStatus::Starting) { // It did not start
+    wxDELETE(host);
+    return nullptr;
+  }
+  host->AddSessionPage(page);
   if (AddSession(page) == nullptr) {
-    wxDELETE(page);
+    wxDELETE(host);
     return nullptr;
   }
   return page;
@@ -1143,7 +1231,7 @@ void MainNotebook::OnFileModifiedChanged(FileEvent &e) {
   // The event is pending: the page may be gone. Compare the pointer only.
   for (auto *page : GetPages()) {
     if (page == e.GetEventObject() && dynamic_cast<FilePage *>(page)) {
-      if (const int index = m_book->FindPage(page); index != wxNOT_FOUND) {
+      if (const int index = FindTabIndex(page); index != wxNOT_FOUND) {
         m_book->SetPageBitmap(index, IconOf(page));
       }
       return;
@@ -1350,7 +1438,7 @@ void MainNotebook::OnFilePathChanged(FileEvent &e) {
   // The event is pending: the page may be gone. Compare the pointer only.
   for (auto *file : GetFiles()) {
     if (file == e.GetEventObject()) {
-      if (const int index = m_book->FindPage(file); index != wxNOT_FOUND) {
+      if (const int index = FindTabIndex(file); index != wxNOT_FOUND) {
         m_book->SetPageText(index, file->GetTabLabel());
         m_book->SetPageToolTip(index, file->GetPath());
         m_book->SetPageBitmap(index, IconOf(file));
@@ -1373,14 +1461,14 @@ void MainNotebook::ApplyTabOrder() {
   size_t place = 0;
   for (const SessionRef &ref : AppManager::Get().InitialWorkspace().tabOrder) {
     const wxWindow *page = FindPage(ref);
-    const int index = page ? m_book->FindPage(page) : wxNOT_FOUND;
+    const int index = page ? FindTabIndex(page) : wxNOT_FOUND;
     if (index == wxNOT_FOUND) {
       continue;
     }
     m_book->GetTabBar()->Move(static_cast<size_t>(index), place++);
   }
   for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
-    GroupPage(m_book->GetPage(i));
+    GroupPage(GetPageAtTab(i));
   }
 }
 
@@ -1961,7 +2049,7 @@ void MainNotebook::ApplyPrefs() {
 
 void MainNotebook::ApplyFileTabLabels() {
   for (auto *file : GetFiles()) {
-    if (const int index = m_book->FindPage(file); index != wxNOT_FOUND) {
+    if (const int index = FindTabIndex(file); index != wxNOT_FOUND) {
       m_book->SetPageText(index, file->GetTabLabel());
     }
   }

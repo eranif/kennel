@@ -42,6 +42,8 @@ class wxUpdateUIEvent;
 // tab stays; Restart() attaches again.
 enum class SessionStatus { Starting, Running, Exited, Error, Detached };
 
+class SessionHost;
+
 class SessionPage : public SessionBasePage, public SearchablePage {
 public:
   using StatusChangedFn = std::function<void(SessionStatus)>;
@@ -102,6 +104,9 @@ public:
   bool CanStartHandoff() const;
   // The dot on the tab of the session: it runs in tmux, or it is Detached.
   TabBadge GetTabBadge() const;
+  // The host of this page: the tab of the top bar that holds it and its files.
+  // Null for a page of a bottom pane (Clone()), which has no host.
+  SessionHost *GetHost() const;
   const Session &GetSession() const { return m_session; }
   Session &GetSession() { return m_session; }
   // The folder the shell is in now, or the one the session started in.
@@ -349,9 +354,9 @@ private:
   // Keeps what the workspace saves of the pane (Session::terminalPane) in step
   // with the pane, and asks for the workspace to be saved when it changed.
   void SaveTerminalPane();
-  // Tells the notebook (the parent) about the session: the events of
-  // wxEVT_SESSION_*. A page in a bottom pane tells only its owner that it
-  // ended.
+  // Tells the main notebook about the session (it is found, not kept): the
+  // events of wxEVT_SESSION_*. A page in a bottom pane tells only its owner
+  // that it ended.
   void Notify(wxCommandEvent &event);
   // The terminal of the bottom pane ended: destroys its page and closes the
   // pane.
@@ -390,9 +395,6 @@ private:
   // Destroys the reviewer's pane and terminal; no UI work around it.
   void DestroyReviewPane();
   void CloseReviewBuddy();
-  wxBookCtrlBase *GetBook() const {
-    return dynamic_cast<wxBookCtrlBase *>(GetParent());
-  }
 
   enum {
     ID_RESTART = wxID_HIGHEST + 1000,

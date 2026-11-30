@@ -131,6 +131,18 @@ files side by side. After this work:
 Each phase builds and works on its own.
 
 ### Phase 1 - `SessionHost`, no visible change
+Built on 2026-11-30 (not committed, **not run**): the build is clean. What it did:
+`SessionHost` (`SessionHost.hpp/.cpp`, a `wxPanel` with the `wxAuiNotebook` + `GlyphTabArt`, the
+veto of the session tab, the bar hidden with `SetTabCtrlHeight(0)`); `AddSessionPage()` makes the host
+first; the top book holds hosts for the sessions and the files as before. The `m_book` calls that
+take a page go through four small helpers (`GetTabWindowFrom()`, `GetPageFromTabWindow()`,
+`FindTabIndex()`, `GetPageAtTab()`), so `GetPages()`, `GetSessions()`, `RefOf()`, `FindPage()` and
+`GetCurrentPage()` keep their meaning and the host is only seen by the code that builds the tabs.
+`GetSessionHosts()` is there. `SessionPage::GetHost()` (the parent chain, nothing kept) and
+`SessionPage::Notify()` sends to the main notebook. The long functions that were touched
+(`SyncWorkspaceToDisk()` was 100 lines, `GroupPage()`) were split.
+Not verified: that `SetTabCtrlHeight(0)` hides the bar, that the bar's X is drawn, the layout of
+the page in the inner notebook, and all the paths below by running.
 - [ ] `SessionHost`: a `wxPanel` with the inner `wxAuiNotebook` (`GlyphTabArt`). The `SessionPage` is
       a page of that notebook **from the start**, and the tab bar is hidden
       (`SetTabCtrlHeight(0)`; `-1` shows it again). Nothing is re-parented when a file arrives:

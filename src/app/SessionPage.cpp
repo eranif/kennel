@@ -5,9 +5,12 @@
 #include "MainFrame.h"
 #include "ThemeManager.h"
 #include "app/AssetBootstrap.h"
+#include "app/MainNotebook.hpp"
+#include "app/MainView.hpp"
 #include "app/ReviewBuddy.hpp"
 #include "app/ReviewBuddyHeader.hpp"
 #include "app/SearchBar.hpp"
+#include "app/SessionHost.hpp"
 #include "app/TerminalManager.hpp"
 #include "core/AdapterRegistry.h"
 #include "core/AppManager.h"
@@ -1505,9 +1508,10 @@ void SessionPage::CreateTerminalPage(bool focus) {
 }
 
 void SessionPage::Notify(wxCommandEvent &event) {
-  // The notebook is the parent of a page, and goes by the name of the session.
-  // A page in a bottom pane (Clone()) has the name of its owner, and is no page
-  // of the notebook: what it says is not for the notebook. Only its end
+  // The main notebook goes by the name of the session (the page is a page of
+  // the notebook of its host, and the event is not sent to a parent, see
+  // below). A page in a bottom pane (Clone()) has the name of its owner, and is
+  // no page of the notebook: what it says is not for the notebook. Only its end
   // matters, to its owner.
   if (m_owner != nullptr) {
     const wxEventType type = event.GetEventType();
@@ -1517,7 +1521,18 @@ void SessionPage::Notify(wxCommandEvent &event) {
     }
     return;
   }
-  GetParent()->GetEventHandler()->AddPendingEvent(event);
+  // The page is in a notebook of the main window: no main window, no one to
+  // tell (the application ends).
+  if (GetMainFrame() != nullptr) {
+    GetMainView()->GetSessionsBook()->GetEventHandler()->AddPendingEvent(event);
+  }
+}
+
+SessionHost *SessionPage::GetHost() const {
+  // The page is in the notebook of the host, and that notebook is in the host.
+  const wxWindow *book = GetParent();
+  return book != nullptr ? dynamic_cast<SessionHost *>(book->GetParent())
+                         : nullptr;
 }
 
 void SessionPage::SaveTerminalPane() {
