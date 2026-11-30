@@ -1,9 +1,11 @@
 #pragma once
 
 #include "UI.hpp"
+#include "app/DataViewTypeHelper.h"
 #include "core/lsp/LspDocumentSymbol.h"
 
 #include <map>
+#include <memory>
 #include <utility>
 #include <vector>
 #include <wx/eventfilter.h>
@@ -16,11 +18,13 @@
 wxDECLARE_EVENT(wxEVT_OUTLINE_DONE, wxCommandEvent);
 
 // The outline of a file, as a popup at the top of its editor (as the page
-// switcher is at the top of the main window): a search box above the list of
-// its symbols (classes, functions...), each with its kind. What is typed
-// filters the list (every word must be in the name or in the kind); Up / Down /
-// Page Up / Page Down move in the list, Enter chooses and Esc closes. It has no
-// buttons.
+// switcher is at the top of the main window): the list of its symbols
+// (classes, functions...), each with its kind. What is typed selects the next
+// row that holds it (DataViewTypeHelper); Up / Down / Page Up / Page Down move
+// in the list, Enter chooses and Esc closes. It has no buttons.
+//
+// The keys come through the event filter: on macOS the popup is never the key
+// window, so the editor keeps the keyboard, and the list gets no key itself.
 //
 // Create it with `new`: it shows itself and destroys itself when done.
 class OutlineDlg : public OutlineDlgBase, public wxEventFilter {
@@ -33,7 +37,7 @@ public:
   ~OutlineDlg() override;
 
   // wxEventFilter: sees the keys of the whole application, so the list moves
-  // while the typing goes to the search box.
+  // and is searched wherever the keyboard is.
   int FilterEvent(wxEvent &event) override;
 
 protected:
@@ -44,19 +48,14 @@ private:
   // At the top of the client area of `parent` (the editor), centred
   // horizontally, half of its width and half of its height.
   void PlaceOver(const wxWindow *parent);
-  // Fills the list with the symbols that match what is typed.
+  // Fills the list with the symbols.
   void Populate();
-  // The words of the search box, in lower case.
-  wxArrayString GetFilterWords() const;
-  // Whether the name and the kind of `symbol` hold every one of `words`.
-  bool IsMatch(const LspSymbol &symbol, const wxArrayString &words) const;
   // The icon of the kind of `symbol`, with space in front of it for `depth` in
   // the outline (from m_indentedIcons).
   wxBitmapBundle GetSymbolIcon(const LspSymbol &symbol, int depth);
   wxBitmapBundle MakeIndentedIcon(const wxBitmapBundle &icon, int depth) const;
-  // Adds the row of the symbol `index` of m_symbols; its name is indented by
-  // its depth when `indented`.
-  void AppendSymbol(size_t index, bool indented);
+  // Adds the row of the symbol `index` of m_symbols, indented by its depth.
+  void AppendSymbol(size_t index);
   // The symbol of the selected row; null when there is none.
   const LspSymbol *GetSelectedSymbol() const;
   void MoveSelection(int delta);
@@ -64,10 +63,12 @@ private:
   int GetMoveDelta(int keyCode) const;
   // Handles a key of the list (Enter, Esc, the arrows); false for another key.
   bool HandleKey(const wxKeyEvent &key);
+  // Gives a key that types a character to the type search of the list, and
+  // returns true; false for another key.
+  bool TypeSearch(const wxKeyEvent &key);
   void Finish(bool accept);
   void DestroyPopup();
 
-  void OnText(wxCommandEvent &event);
   void OnListSize(wxSizeEvent &event);
   void OnActivated(wxDataViewEvent &event);
 
@@ -79,6 +80,8 @@ private:
   // The answer was sent, and the popup is on its way out (see OnDismiss()).
   bool m_reported{false};
   // The icons with their space for the depth, by icon name and depth: a cache
-  // on purpose, they are made again at every key typed otherwise.
+  // on purpose, many symbols share one.
   std::map<std::pair<wxString, int>, wxBitmapBundle> m_indentedIcons;
+  // The type search of the list.
+  std::unique_ptr<DataViewTypeHelper> m_typeHelper;
 };

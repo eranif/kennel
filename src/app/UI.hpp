@@ -890,13 +890,11 @@ public:
 class OutlineDlgBase : public wxPopupTransientWindow
 {
 protected:
-    wxSearchCtrl* m_searchCtrl;
     wxDataViewListCtrl* m_dvListCtrl;
 
 protected:
 
 public:
-    wxSearchCtrl* GetSearchCtrl() { return m_searchCtrl; }
     wxDataViewListCtrl* GetDvListCtrl() { return m_dvListCtrl; }
 
     virtual void Popup(wxWindow* focus = nullptr) override;

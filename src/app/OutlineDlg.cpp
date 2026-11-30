@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <wx/dataview.h>
 #include <wx/image.h>
-#include <wx/tokenzr.h>
 #include <wx/wupdlock.h>
 
 wxDEFINE_EVENT(wxEVT_OUTLINE_DONE, wxCommandEvent);
@@ -27,13 +26,14 @@ OutlineDlg::OutlineDlg(wxWindow *parent, wxEvtHandler *sink,
   m_dvListCtrl->Bind(wxEVT_SIZE, &OutlineDlg::OnListSize, this);
   m_dvListCtrl->Bind(wxEVT_DATAVIEW_ITEM_ACTIVATED, &OutlineDlg::OnActivated,
                      this);
-  m_searchCtrl->SetDescriptiveText(_("Type to search..."));
-  m_searchCtrl->Bind(wxEVT_TEXT, &OutlineDlg::OnText, this);
+  // A symbol is found anywhere in its name or its kind.
+  m_typeHelper = std::make_unique<DataViewTypeHelper>(
+      m_dvListCtrl, DataViewTypeHelper::SearchMethod::kContains);
   Populate();
   wxEvtHandler::AddFilter(this);
 
   PlaceOver(parent);
-  Popup(m_searchCtrl);
+  Popup(m_dvListCtrl);
   // A shadow and rounded corners (macOS, Windows), after the window exists.
   StylePopupWindow(this);
 }
@@ -47,23 +47,6 @@ void OutlineDlg::PlaceOver(const wxWindow *parent) {
   ourRect = ourRect.CenterIn(parentRect, wxHORIZONTAL);
   ourRect.SetY(parentRect.GetY());
   SetSize(ourRect);
-}
-
-wxArrayString OutlineDlg::GetFilterWords() const {
-  wxArrayString words;
-  wxStringTokenizer tokenizer(m_searchCtrl->GetValue().Lower());
-  while (tokenizer.HasMoreTokens()) {
-    words.Add(tokenizer.GetNextToken());
-  }
-  return words;
-}
-
-bool OutlineDlg::IsMatch(const LspSymbol &symbol,
-                         const wxArrayString &words) const {
-  const wxString text = (symbol.name + " " + symbol.GetKindName()).Lower();
-  return std::all_of(words.begin(), words.end(), [&text](const wxString &word) {
-    return text.Contains(word);
-  });
 }
 
 wxBitmapBundle OutlineDlg::MakeIndentedIcon(const wxBitmapBundle &icon,
@@ -85,7 +68,7 @@ wxBitmapBundle OutlineDlg::GetSymbolIcon(const LspSymbol &symbol, int depth) {
   if (depth == 0 || !icon.IsOk()) {
     return icon;
   }
-  // Made once for each icon and depth: the list is filled again at every key.
+  // Made once for each icon and depth: many symbols share one.
   const auto key = std::make_pair(name, depth);
   auto found = m_indentedIcons.find(key);
   if (found == m_indentedIcons.end()) {
@@ -94,11 +77,9 @@ wxBitmapBundle OutlineDlg::GetSymbolIcon(const LspSymbol &symbol, int depth) {
   return found->second;
 }
 
-void OutlineDlg::AppendSymbol(size_t index, bool indented) {
+void OutlineDlg::AppendSymbol(size_t index) {
   const LspSymbol &symbol = m_symbols[index];
-  // A symbol whose parent is hidden by the filter would hang from nothing.
-  const wxBitmapBundle icon =
-      GetSymbolIcon(symbol, indented ? symbol.depth : 0);
+  const wxBitmapBundle icon = GetSymbolIcon(symbol, symbol.depth);
   wxVector<wxVariant> row;
   row.push_back(wxVariant(wxDataViewIconText(symbol.name, icon)));
   row.push_back(symbol.GetKindName());
@@ -108,11 +89,8 @@ void OutlineDlg::AppendSymbol(size_t index, bool indented) {
 void OutlineDlg::Populate() {
   wxWindowUpdateLocker locker{m_dvListCtrl};
   m_dvListCtrl->DeleteAllItems();
-  const wxArrayString words = GetFilterWords();
   for (size_t i = 0; i < m_symbols.size(); ++i) {
-    if (IsMatch(m_symbols[i], words)) {
-      AppendSymbol(i, words.IsEmpty());
-    }
+    AppendSymbol(i);
   }
   if (m_dvListCtrl->GetItemCount() > 0) {
     m_dvListCtrl->SelectRow(0);
@@ -140,8 +118,6 @@ void OutlineDlg::MoveSelection(int delta) {
   m_dvListCtrl->SelectRow(row);
   m_dvListCtrl->EnsureVisible(m_dvListCtrl->RowToItem(row));
 }
-
-void OutlineDlg::OnText(wxCommandEvent &) { Populate(); }
 
 void OutlineDlg::OnActivated(wxDataViewEvent &) { Finish(true); }
 
@@ -183,12 +159,25 @@ bool OutlineDlg::HandleKey(const wxKeyEvent &key) {
   return true;
 }
 
+bool OutlineDlg::TypeSearch(const wxKeyEvent &key) {
+  const wxChar ch = key.GetUnicodeKey();
+  if (ch == WXK_NONE || key.HasModifiers() || wxIscntrl(ch)) {
+    return false;
+  }
+  // The type search listens to the keys of the list.
+  wxKeyEvent down(wxEVT_KEY_DOWN, key);
+  down.SetEventObject(m_dvListCtrl);
+  m_dvListCtrl->GetEventHandler()->ProcessEvent(down);
+  return true;
+}
+
 int OutlineDlg::FilterEvent(wxEvent &event) {
   if (m_done || event.GetEventType() != wxEVT_CHAR_HOOK) {
     return Event_Skip;
   }
-  return HandleKey(static_cast<wxKeyEvent &>(event)) ? Event_Processed
-                                                     : Event_Skip;
+  const auto &key = static_cast<wxKeyEvent &>(event);
+  // A character is never typed into the editor under the popup.
+  return HandleKey(key) || TypeSearch(key) ? Event_Processed : Event_Skip;
 }
 
 void OutlineDlg::Finish(bool accept) {
