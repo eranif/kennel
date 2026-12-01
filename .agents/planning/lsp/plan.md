@@ -165,8 +165,6 @@ stored in `DialogAnswers` and the user takes it back in Settings.
 - [x] `didOpen`, `didChange` (the whole text, from the change counter), `didSave`, `didClose`.
 - [x] `IEditor`, `IManager`, `KennelManager`; the editor ID; `FileEvent` in `src/core/`.
 - [x] A server that dies: `NotifyTerminated()`, the editors register again on the ready event.
-- [ ] A look again when a session changes its working directory (`wxEVT_PAGE_MOVED`): not done.
-- [ ] Incremental `didChange` (ranges): today the whole text is sent; matters for big files.
 - [x] Remote files (ssh) and WSL files: tried, they work (the upload chunk of `SftpClient::PutFile`
       was raised from 32 KiB to 4 MiB: it was very slow).
 
@@ -175,16 +173,12 @@ stored in `DialogAnswers` and the user takes it back in Settings.
       counts in UTF-16 is not refused, see Decision 4), words by kind, keyword sets and a substyle in the C++ lexer.
 - [x] When the editor asks for highlights: after the load, a reload, a Save As and a Save. Not
       while the user types: the request is expensive. The user decided that (2026-12-01).
-- [ ] Colours: mine for now (variables bright blue, classes cyan, functions blue); tune with the
-      theme.
 - [x] Other languages, built (not tried by running yet): go (gopls), rust (rust-analyzer), python
       (pyright), php (phpantom_lsp), each with its `LspKind`, `LspLanguage` and a mapping in
       `Editor::ApplySemanticWords()` (one method for each lexer): Go uses the C++ lexer like C++,
       Rust the keyword sets 3 to 5, Python three substyles of the identifiers, PHP two substyles of
       the keywords (`$variables` are coloured by the lexer). New `EditorLang::kGo` / `kPhp`
       (the PHP lexer is `wxSTC_LEX_PHPSCRIPT`; wx has no Go lexer).
-- [ ] pyright has no semantic tokens at all (`languageServerBase.ts` has none; only Pylance does):
-      Python files get the server but no semantic colours. gopls: not looked at what it offers.
 
 ### Phase 4 - Go to definition
 - [x] `textDocument/definition` through `LspManager::GetDefinitionFor()` (the manager gives the
