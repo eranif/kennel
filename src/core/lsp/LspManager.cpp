@@ -601,7 +601,7 @@ std::shared_ptr<LspClient> LspManager::FindClient(const IEditor &editor) const {
   return it == m_entries.end() ? nullptr : it->second->m_client;
 }
 
-void LspManager::OnPageAdded(PageViewEvent &event) {
+void LspManager::OnPageAdded(SessionPageEvent &event) {
   event.Skip(); // The other views follow it too
   Page page;
   page.m_type = event.GetPageType();
@@ -612,7 +612,7 @@ void LspManager::OnPageAdded(PageViewEvent &event) {
   m_pages.push_back(std::move(page));
 }
 
-void LspManager::OnPageRemoved(PageViewEvent &event) {
+void LspManager::OnPageRemoved(SessionPageEvent &event) {
   event.Skip();
   const bool isFile = event.GetPageType() == PageType::kFile;
   const wxString machine = event.GetAccount().GetId();
@@ -622,7 +622,8 @@ void LspManager::OnPageRemoved(PageViewEvent &event) {
           return page.m_type == PageType::kFile && page.m_machine == machine &&
                  page.m_path == event.GetPath();
         }
-        return page.m_type != PageType::kFile && page.m_ref == event.GetSessionRef();
+        return page.m_type != PageType::kFile &&
+               page.m_ref == event.GetSessionRef();
       });
   if (it != m_pages.end()) {
     m_pages.erase(it);
@@ -637,7 +638,7 @@ void LspManager::OnPageRemoved(PageViewEvent &event) {
   EndUnusedServers();
 }
 
-void LspManager::OnPageRenamed(PageViewEvent &event) {
+void LspManager::OnPageRenamed(SessionPageEvent &event) {
   event.Skip();
   if (event.GetPageType() == PageType::kFile) {
     // A file that was saved under another name.
@@ -659,7 +660,7 @@ void LspManager::OnPageRenamed(PageViewEvent &event) {
   }
 }
 
-void LspManager::OnPageMoved(PageViewEvent &event) {
+void LspManager::OnPageMoved(SessionPageEvent &event) {
   event.Skip();
   // A terminal went to another folder.
   for (Page &page : m_pages) {

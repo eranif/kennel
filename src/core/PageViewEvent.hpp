@@ -22,20 +22,20 @@ enum class PageType {
   kTerminal, // A terminal (a session without an agent)
 };
 
-// An event about a page (a session); the page is named by GetRef() (a
+// An event about a page (a session); the page is named by GetSessionRef() (a
 // SessionRef, see core/Workspace.h) and the event object is the sender.
-class PageViewEvent : public wxCommandEvent {
+class SessionPageEvent : public wxCommandEvent {
 public:
-  explicit PageViewEvent(wxEventType type = wxEVT_NULL, int id = 0)
+  explicit SessionPageEvent(wxEventType type = wxEVT_NULL, int id = 0)
       : wxCommandEvent(type, id) {}
-  PageViewEvent(const PageViewEvent &) = default;
+  SessionPageEvent(const SessionPageEvent &) = default;
 
-  wxEvent *Clone() const override { return new PageViewEvent(*this); }
+  wxEvent *Clone() const override { return new SessionPageEvent(*this); }
 
   const SessionRef &GetSessionRef() const { return m_ref; }
   void SetRef(const SessionRef &ref) { m_ref = ref; }
 
-  // A rename: the name the page had (GetRef() is the new one).
+  // A rename: the name the page had (GetSessionRef() is the new one).
   const SessionRef &GetOldRef() const { return m_oldRef; }
   void SetOldRef(const SessionRef &ref) { m_oldRef = ref; }
 
@@ -91,45 +91,52 @@ private:
 // From the pages, on the EventNotifier (the receiver follows and sends nothing
 // back):
 //   wxEVT_PAGE_ADDED:    a session or a terminal with files to show, or a file:
-//                                GetRef() (not for a file), GetAccount(),
-//                                GetWorkingDir(), GetPageType(), GetPath()
-//                                (a file only).
-//   wxEVT_PAGE_REMOVED:  GetRef() is gone (it is still there while the
+//                                GetSessionRef() (not for a file),
+//                                GetAccount(), GetWorkingDir(), GetPageType(),
+//                                GetPath() (a file only).
+//   wxEVT_PAGE_REMOVED:  GetSessionRef() is gone (it is still there while the
 //                                event is handled): GetAccount(),
 //                                GetWorkingDir(), GetPageType(), GetPath() (a
 //                                file only).
-//   wxEVT_PAGE_RENAMED:  GetOldRef() is GetRef() now. A file (GetPageType() is
+//   wxEVT_PAGE_RENAMED:  GetOldRef() is GetSessionRef() now. A file
+//   (GetPageType() is
 //                                kFile): GetOldFilePath() is GetPath() now,
 //                                with GetAccount() and GetWorkingDir() of the
 //                                new path.
 //   wxEVT_SESSION_PAGES_CLEARED: every session is gone.
-//   wxEVT_PAGE_SHOWN:    the session GetRef() is the page showing now.
+//   wxEVT_SESSION_PAGE_SHOWN:    a page is showing now: the session
+//   GetSessionRef(), or a file
+//                                (GetPageType() is kFile, with GetPath() and
+//                                GetAccount()). Whoever follows the page asks
+//                                the manager (IManager::GetActiveSession() and
+//                                GetActiveEditor()) what shows, and sends
+//                                nothing back.
 //   wxEVT_PAGE_MOVED:    the place of a terminal changed (it went to
-//                                another folder): GetRef(), GetAccount().
-//                                Only plain terminals send it.
-//   wxEVT_PAGE_ACTIVITY: GetActivity() is what the program of GetRef()
+//                                another folder): GetSessionRef(),
+//                                GetAccount(). Only plain terminals send it.
+//   wxEVT_SESSION_PAGE_ACTIVITY: GetActivity() is what the program of
+//   GetSessionRef()
 //                                is doing now (None: nothing), also for the
 //                                page that is showing.
 //   wxEVT_PAGES_TOOLBAR_STYLE:   the toolbars take the style of the theme
 //   again.
 // From the side bar (SideView), on the EventNotifier:
 //   wxEVT_SESSION_SIDE_DIR_CHANGED: the user chose another folder for the files
-//                                of the session GetRef():
+//                                of the session GetSessionRef():
 //                                GetAccount().GetRootDir() is the folder. The
 //                                page keeps it in its session (it is saved),
 //                                and wxEVT_PAGE_ADDED has it the next time.
 //                                Never sent for a terminal (it follows its
 //                                shell).
-// (A file that is showing is reported with wxEVT_FILE_REVEAL, see FileEvent.)
-wxDECLARE_EVENT(wxEVT_PAGE_ADDED, PageViewEvent);
-wxDECLARE_EVENT(wxEVT_PAGE_REMOVED, PageViewEvent);
-wxDECLARE_EVENT(wxEVT_PAGE_RENAMED, PageViewEvent);
+wxDECLARE_EVENT(wxEVT_PAGE_ADDED, SessionPageEvent);
+wxDECLARE_EVENT(wxEVT_PAGE_REMOVED, SessionPageEvent);
+wxDECLARE_EVENT(wxEVT_PAGE_RENAMED, SessionPageEvent);
 wxDECLARE_EVENT(wxEVT_SESSION_PAGES_CLEARED, wxCommandEvent);
-wxDECLARE_EVENT(wxEVT_PAGE_SHOWN, PageViewEvent);
-wxDECLARE_EVENT(wxEVT_PAGE_ACTIVITY, PageViewEvent);
-wxDECLARE_EVENT(wxEVT_PAGE_MOVED, PageViewEvent);
+wxDECLARE_EVENT(wxEVT_SESSION_PAGE_SHOWN, SessionPageEvent);
+wxDECLARE_EVENT(wxEVT_SESSION_PAGE_ACTIVITY, SessionPageEvent);
+wxDECLARE_EVENT(wxEVT_PAGE_MOVED, SessionPageEvent);
 wxDECLARE_EVENT(wxEVT_PAGES_TOOLBAR_STYLE, wxCommandEvent);
-wxDECLARE_EVENT(wxEVT_SESSION_SIDE_DIR_CHANGED, PageViewEvent);
+wxDECLARE_EVENT(wxEVT_SESSION_SIDE_DIR_CHANGED, SessionPageEvent);
 
 // Sent on the EventNotifier with ProcessEvent() (so the answer is known when it
 // returns) when the application is closing. A listener that needs the user (a

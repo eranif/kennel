@@ -203,10 +203,10 @@ private:
   // A file was saved: the client that has it open tells its server (see
   // LspClient::OnDocumentSaved()).
   void OnFileSaved(FileEvent &event);
-  void OnPageAdded(PageViewEvent &event);
-  void OnPageRemoved(PageViewEvent &event);
-  void OnPageRenamed(PageViewEvent &event);
-  void OnPageMoved(PageViewEvent &event);
+  void OnPageAdded(SessionPageEvent &event);
+  void OnPageRemoved(SessionPageEvent &event);
+  void OnPageRenamed(SessionPageEvent &event);
+  void OnPageMoved(SessionPageEvent &event);
   void OnPagesCleared(wxCommandEvent &event);
 
   // Whether an open page needs the server of `key`.

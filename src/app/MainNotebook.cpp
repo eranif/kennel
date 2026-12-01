@@ -441,7 +441,7 @@ void MainNotebook::SendPageEvent(
     const SessionRef &oldRef, PageActivity activity, const wxString &workingDir,
     PageType pageType, const wxString &path, const wxString &oldFilePath,
     FilePageUID editorUID) {
-  PageViewEvent event(type, GetId());
+  SessionPageEvent event(type, GetId());
   event.SetEventObject(this);
   event.SetRef(ref);
   event.SetOldRef(oldRef);
@@ -463,7 +463,7 @@ void MainNotebook::SendFilePageEvent(wxEventType type, const FilePage *page,
                 oldPath, page->GetEditorUID());
 }
 
-void MainNotebook::OnShowSessionRequested(PageViewEvent &event) {
+void MainNotebook::OnShowSessionRequested(SessionPageEvent &event) {
   // The user chose a session in the file explorer or the activity view: show
   // it.
   auto *page = FindPage(event.GetSessionRef());
@@ -472,7 +472,7 @@ void MainNotebook::OnShowSessionRequested(PageViewEvent &event) {
   }
 }
 
-void MainNotebook::OnSideDirChanged(PageViewEvent &event) {
+void MainNotebook::OnSideDirChanged(SessionPageEvent &event) {
   event.Skip();
   const SessionRef &ref = event.GetSessionRef();
   if (SessionPage *page = FindSession(ref.groupName, ref.name)) {
@@ -1169,11 +1169,13 @@ void MainNotebook::PageShown(wxWindow *page, bool updateRecent) {
       session->AcknowledgeDone();
       ApplyPageIcon(session);
     }
-    SendPageEvent(wxEVT_PAGE_SHOWN, *ref);
+    SendPageEvent(wxEVT_SESSION_PAGE_SHOWN, *ref);
     session->ApplyTitle();
     session->PublishStatus();
   } else if (auto *file = dynamic_cast<FilePage *>(page)) {
-    RevealFile(file);
+    // The views that follow the page ask the manager what shows (the session
+    // and the file).
+    SendFilePageEvent(wxEVT_SESSION_PAGE_SHOWN, file);
 
     wxTheApp->GetTopWindow()->SetLabel(file->GetPath());
     GetMainFrame()->ClearSessionStatus();
@@ -1800,16 +1802,6 @@ void MainNotebook::OnAppClosing(wxCloseEvent &event) {
   SyncWorkspaceToDisk();
 }
 
-// The file is selected in the file explorer, if it is inside the tree that is
-// showing.
-void MainNotebook::RevealFile(const FilePage *file) {
-  FileEvent revealEvent(wxEVT_FILE_REVEAL, GetId());
-  revealEvent.SetEventObject(this);
-  revealEvent.SetPath(file->GetAccountPath());
-  revealEvent.SetAccount(file->GetAccount());
-  EventNotifier::Get()->ProcessEvent(revealEvent);
-}
-
 void MainNotebook::CloseAllFiles() {
   std::vector<wxString> keys;
   for (auto *page : GetFiles()) {
@@ -1829,7 +1821,7 @@ void MainNotebook::CloseAllFiles() {
   // A file that did not close (the user kept a modified one) can be the page
   // that is showing: the views waited meanwhile, so they follow it now.
   if (const auto *file = dynamic_cast<const FilePage *>(GetCurrentPage())) {
-    RevealFile(file);
+    SendFilePageEvent(wxEVT_SESSION_PAGE_SHOWN, file);
   }
 }
 
@@ -3197,7 +3189,7 @@ void MainNotebook::OnSessionProgram(wxCommandEvent &e) {
       // the page that is showing is reported on purpose, and the activity view
       // removes it when the application is idle (ActivityView::OnIdle()).
       const Session &session = page->GetSession();
-      SendPageEvent(wxEVT_PAGE_ACTIVITY,
+      SendPageEvent(wxEVT_SESSION_PAGE_ACTIVITY,
                     SessionRef{session.groupName, session.name},
                     page->GetAccount(), {}, page->GetProgramActivity());
       // Nobody needs a check mark on the page that is showing.

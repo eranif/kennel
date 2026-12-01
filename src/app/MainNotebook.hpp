@@ -59,7 +59,7 @@ struct RemoteReadResult {
 // the workspace file, the theme.
 //
 // It does not know the rest of the window. It tells what happens to the
-// sessions with the events of PageViewEvent.hpp (and wxEVT_FILE_REVEAL) on the
+// sessions with the events of PageViewEvent.hpp on the
 // EventNotifier, and it listens there to what the side views ask for
 // (wxEVT_ACTIVITYVIEW_SESSION_SELECTED, wxEVT_FILETREE_...).
 class MainNotebook : public wxPanel {
@@ -475,9 +475,9 @@ private:
                          const wxString &oldPath = wxEmptyString);
   // The side views ask (they arrive on the EventNotifier):
   // The user chose a session in the file explorer or in the activity view.
-  void OnShowSessionRequested(PageViewEvent &event);
+  void OnShowSessionRequested(SessionPageEvent &event);
   // The user chose another folder for the side bar of a session: it is saved.
-  void OnSideDirChanged(PageViewEvent &event);
+  void OnSideDirChanged(SessionPageEvent &event);
   // A file or a folder of the file explorer was double clicked.
   void OnFileTreeActivated(FileEvent &event);
   void OnShowDiff(FileEvent &event);
@@ -657,9 +657,6 @@ private:
   // Closes the first session called `sessionName`, whatever its group.
   void CloseSessionByName(const wxString &sessionName);
   void CloseAllFiles();
-  // Tells the views that follow the page that is showing which file it is
-  // (wxEVT_FILE_REVEAL).
-  void RevealFile(const FilePage *file);
 
   // The archive dialog asks to restore / delete a session; the list is shown
   // again after.

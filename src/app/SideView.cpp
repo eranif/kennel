@@ -12,6 +12,8 @@
 #include "core/AppManager.h"
 #include "core/EventNotifier.hpp"
 #include "core/GitDriver.h"
+#include "core/Globals.hpp"
+#include "core/IManager.h"
 #include "core/Logger.h"
 #include "core/WslPath.h"
 
@@ -41,15 +43,15 @@ SideView::SideView(wxWindow *parent) : SideViewBase(parent) {
   notifier->Bind(wxEVT_PAGE_ADDED, &SideView::OnSessionPageAdded, this);
   notifier->Bind(wxEVT_PAGE_REMOVED, &SideView::OnSessionPageRemoved, this);
   notifier->Bind(wxEVT_PAGE_RENAMED, &SideView::OnSessionRenamed, this);
-  notifier->Bind(wxEVT_PAGE_SHOWN, &SideView::OnSessionPageShown, this);
+  notifier->Bind(wxEVT_SESSION_PAGE_SHOWN, &SideView::OnSessionPageShown, this);
   notifier->Bind(wxEVT_SESSION_PAGES_CLEARED, &SideView::OnSessionPagesCleared,
                  this);
-  notifier->Bind(wxEVT_PAGE_ACTIVITY, &SideView::OnSessionPageActivity, this);
+  notifier->Bind(wxEVT_SESSION_PAGE_ACTIVITY, &SideView::OnSessionPageActivity,
+                 this);
   notifier->Bind(wxEVT_PAGE_MOVED, &SideView::OnSessionPageMoved, this);
   notifier->Bind(wxEVT_FILETREE_SET_ROOT, &SideView::OnChangeFolder, this);
   notifier->Bind(wxEVT_GITVIEW_CHANGE_FOLDER, &SideView::OnChangeFolder, this);
   notifier->Bind(wxEVT_FILE_SAVED, &SideView::OnFileSaved, this);
-  notifier->Bind(wxEVT_FILE_REVEAL, &SideView::OnFileReveal, this);
   notifier->Bind(wxEVT_CLOSE_ALL_FILES_STARTED,
                  &SideView::OnCloseAllFilesStarted, this);
   notifier->Bind(wxEVT_CLOSE_ALL_FILES_ENDED, &SideView::OnCloseAllFilesEnded,
@@ -68,16 +70,17 @@ SideView::~SideView() {
   notifier->Unbind(wxEVT_PAGE_ADDED, &SideView::OnSessionPageAdded, this);
   notifier->Unbind(wxEVT_PAGE_REMOVED, &SideView::OnSessionPageRemoved, this);
   notifier->Unbind(wxEVT_PAGE_RENAMED, &SideView::OnSessionRenamed, this);
-  notifier->Unbind(wxEVT_PAGE_SHOWN, &SideView::OnSessionPageShown, this);
+  notifier->Unbind(wxEVT_SESSION_PAGE_SHOWN, &SideView::OnSessionPageShown,
+                   this);
   notifier->Unbind(wxEVT_SESSION_PAGES_CLEARED,
                    &SideView::OnSessionPagesCleared, this);
-  notifier->Unbind(wxEVT_PAGE_ACTIVITY, &SideView::OnSessionPageActivity, this);
+  notifier->Unbind(wxEVT_SESSION_PAGE_ACTIVITY,
+                   &SideView::OnSessionPageActivity, this);
   notifier->Unbind(wxEVT_PAGE_MOVED, &SideView::OnSessionPageMoved, this);
   notifier->Unbind(wxEVT_FILETREE_SET_ROOT, &SideView::OnChangeFolder, this);
   notifier->Unbind(wxEVT_GITVIEW_CHANGE_FOLDER, &SideView::OnChangeFolder,
                    this);
   notifier->Unbind(wxEVT_FILE_SAVED, &SideView::OnFileSaved, this);
-  notifier->Unbind(wxEVT_FILE_REVEAL, &SideView::OnFileReveal, this);
   notifier->Unbind(wxEVT_CLOSE_ALL_FILES_STARTED,
                    &SideView::OnCloseAllFilesStarted, this);
   notifier->Unbind(wxEVT_CLOSE_ALL_FILES_ENDED, &SideView::OnCloseAllFilesEnded,
@@ -316,8 +319,8 @@ void SideView::DeleteContext(const wxString &key, bool reshow) {
     return;
   }
   // The book has no page selected now. The session the user works in has the
-  // say; the next wxEVT_PAGE_SHOWN is not sent when a file page takes
-  // over, so the side bar must not be left blank. Without that session, any
+  // say, until the page that shows next is reported (wxEVT_SESSION_PAGE_SHOWN):
+  // the side bar must not be left blank meanwhile. Without that session, any
   // context that is safe to show: one on this machine or WSL, or a remote one
   // that is connected already. A new connection is never started here.
   const auto isSafe = [](const Context &candidate) {
@@ -375,7 +378,7 @@ void SideView::ShowContext(Context &context) {
 // Events
 // ---------------------------------------------------------------------------
 
-void SideView::OnSessionPageAdded(PageViewEvent &event) {
+void SideView::OnSessionPageAdded(SessionPageEvent &event) {
   event.Skip();
   if (event.GetPageType() == PageType::kFile) {
     return; // A file is not a session
@@ -383,7 +386,7 @@ void SideView::OnSessionPageAdded(PageViewEvent &event) {
   AddSession(event.GetSessionRef(), event.GetAccount());
 }
 
-void SideView::OnSessionPageRemoved(PageViewEvent &event) {
+void SideView::OnSessionPageRemoved(SessionPageEvent &event) {
   event.Skip();
   if (event.GetPageType() == PageType::kFile) {
     return;
@@ -391,7 +394,7 @@ void SideView::OnSessionPageRemoved(PageViewEvent &event) {
   RemoveSession(event.GetSessionRef());
 }
 
-void SideView::OnSessionRenamed(PageViewEvent &event) {
+void SideView::OnSessionRenamed(SessionPageEvent &event) {
   event.Skip();
   if (event.GetPageType() == PageType::kFile) {
     return; // A file is not a session
@@ -399,16 +402,42 @@ void SideView::OnSessionRenamed(PageViewEvent &event) {
   RenameSession(event.GetOldRef(), event.GetSessionRef());
 }
 
-void SideView::OnSessionPageShown(PageViewEvent &event) {
+void SideView::OnSessionPageShown(SessionPageEvent &event) {
   event.Skip();
-  m_active = event.GetSessionRef();
-  if (Context *context = FindContext(*m_active)) {
-    ShowContext(*context);
+  // Files are closing one after the other: no file stays to be shown, and the
+  // tree has nothing to do for the ones that show on the way. The page that
+  // shows at the end is reported again.
+  if (m_closingAllFiles) {
+    return;
+  }
+  IManager *manager = GetKennelManager();
+  CHECK_NOT_NULL_RETURN(manager);
+
+  // No session while the application starts, or when a file shows and no
+  // session is left: not an error, there is nothing to follow.
+  const ISession *session = manager->GetActiveSession();
+  CHECK_NOT_NULL_RETURN(session);
+
+  m_active = session->GetSessionRef();
+  Context *context = FindContext(*m_active);
+  CHECK_NOT_NULL_RETURN(context);
+
+  ShowContext(*context);
+  if (const IEditor *editor = manager->GetActiveEditor()) {
+    RevealEditor(*context, *editor);
+  }
+}
+
+void SideView::RevealEditor(const Context &context, const IEditor &editor) {
+  wxString path;
+  if (m_explorerBook->IsShownOnScreen() &&
+      GetTreePath(context, editor.GetAccount(), editor.GetFilePath(), &path)) {
+    context.tree->SelectPath(path);
   }
 }
 
 // A terminal went to another folder: its tree and its git panel go there.
-void SideView::OnSessionPageMoved(PageViewEvent &event) {
+void SideView::OnSessionPageMoved(SessionPageEvent &event) {
   event.Skip();
   Context *context = FindContext(event.GetSessionRef());
   if (context == nullptr || !context->isTerminal) {
@@ -471,7 +500,7 @@ void SideView::ChangeFolder(const wxString &key, const wxString &dir) {
   // The page keeps the choice (it is saved). A terminal goes where its shell
   // goes.
   if (!context.isTerminal) {
-    PageViewEvent saved(wxEVT_SESSION_SIDE_DIR_CHANGED);
+    SessionPageEvent saved(wxEVT_SESSION_SIDE_DIR_CHANGED);
     saved.SetEventObject(this);
     saved.SetRef(*moving);
     saved.SetAccount(account);
@@ -525,7 +554,7 @@ void SideView::OnSessionPagesCleared(wxCommandEvent &event) {
   Clear();
 }
 
-void SideView::OnSessionPageActivity(PageViewEvent &event) {
+void SideView::OnSessionPageActivity(SessionPageEvent &event) {
   event.Skip();
   // The program of a session did something: the files may have changed.
   if (Context *context = ShownContext()) {
@@ -588,59 +617,6 @@ void SideView::OnCloseAllFilesStarted(wxCommandEvent &event) {
 void SideView::OnCloseAllFilesEnded(wxCommandEvent &event) {
   event.Skip();
   m_closingAllFiles = false;
-}
-
-// A file is showing: the tree of its place shows, and the file is selected in
-// it (see FindContextByAccountAndPath()). When no place has the account of the
-// file, the tree that shows is used if it is of this machine or of WSL (the
-// path is converted between the two). The file is selected only when the file
-// explorer is on the screen.
-void SideView::OnFileReveal(FileEvent &event) {
-  event.Skip();
-  // Files are closing one after the other: no file stays to be shown, and the
-  // tree has nothing to do for the ones that show on the way.
-  if (m_closingAllFiles) {
-    return;
-  }
-  Context *context =
-      FindContextByAccountAndPath(event.GetAccount(), event.GetPath());
-  if (context == nullptr) {
-    context = ShownContext();
-  }
-  if (context == nullptr) {
-    return;
-  }
-  if (context != ShownContext()) {
-    ShowContext(*context);
-  }
-  wxString path;
-  if (m_explorerBook->IsShownOnScreen() &&
-      GetTreePath(*context, event.GetAccount(), event.GetPath(), &path)) {
-    context->tree->SelectPath(path);
-  }
-}
-
-SideView::Context *SideView::FindContextByAccountAndPath(const Account &account,
-                                                         const wxString &path) {
-  // The one that shows, when it is of the account; else the one whose folder
-  // holds the file; else any of the account.
-  Context *shown = ShownContext();
-  if (shown != nullptr && shown->account.GetId() == account.GetId()) {
-    return shown;
-  }
-  Context *first = nullptr;
-  for (auto &[key, context] : m_contexts) {
-    if (context.account.GetId() != account.GetId()) {
-      continue;
-    }
-    if (context.account.IsInRootDir(path)) {
-      return &context;
-    }
-    if (first == nullptr) {
-      first = &context;
-    }
-  }
-  return first;
 }
 
 bool SideView::GetTreePath(const Context &context, const Account &account,

@@ -18,6 +18,7 @@
 class ActivityView;
 class GitDriver;
 class GitPanel;
+class IEditor;
 class wxSimplebook;
 
 // The content of the side bar: a notebook (a wxAuiNotebook with the tab art of
@@ -89,10 +90,6 @@ private:
   Context *FindContext(const SessionRef &ref);
   // The context that shows, or null.
   Context *ShownContext();
-  // The context that shows the files of `path` (on `account`): see
-  // OnFileReveal(). Null when no context has the account.
-  Context *FindContextByAccountAndPath(const Account &account,
-                                       const wxString &path);
   // `filePath` (on `account`) as the tree of `context` writes it; false when
   // the tree cannot show it.
   bool GetTreePath(const Context &context, const Account &account,
@@ -125,16 +122,20 @@ private:
   // session ends.
   void ChangeFolder(const wxString &key, const wxString &dir);
 
-  void OnSessionPageAdded(PageViewEvent &event);
-  void OnSessionPageRemoved(PageViewEvent &event);
-  void OnSessionRenamed(PageViewEvent &event);
-  void OnSessionPageShown(PageViewEvent &event);
+  void OnSessionPageAdded(SessionPageEvent &event);
+  void OnSessionPageRemoved(SessionPageEvent &event);
+  void OnSessionRenamed(SessionPageEvent &event);
+  // A page shows (a session, or a file of one): the side bar asks the manager
+  // which session and which file, and follows them.
+  void OnSessionPageShown(SessionPageEvent &event);
+  // Selects the file of `editor` in the tree of `context`, when the tree shows
+  // it and the file explorer is on the screen.
+  void RevealEditor(const Context &context, const IEditor &editor);
   void OnSessionPagesCleared(wxCommandEvent &event);
-  void OnSessionPageActivity(PageViewEvent &event);
-  void OnSessionPageMoved(PageViewEvent &event);
+  void OnSessionPageActivity(SessionPageEvent &event);
+  void OnSessionPageMoved(SessionPageEvent &event);
   void OnChangeFolder(FileEvent &event);
   void OnFileSaved(FileEvent &event);
-  void OnFileReveal(FileEvent &event);
   // wxEVT_CLOSE_ALL_FILES_STARTED and _ENDED: no file is revealed meanwhile.
   void OnCloseAllFilesStarted(wxCommandEvent &event);
   void OnCloseAllFilesEnded(wxCommandEvent &event);

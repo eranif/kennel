@@ -110,10 +110,6 @@ wxDECLARE_EVENT(wxEVT_FILE_SAVE_STARTED, FileEvent);
 // Sent on the EventNotifier (queued) by a FilePage when the upload finishes;
 // GetStatusCode() holds the outcome.
 wxDECLARE_EVENT(wxEVT_FILE_SAVE_DONE, FileEvent);
-// Sent on the EventNotifier when the file in GetPath() (in the notation of
-// GetAccount()) became the page that is showing. The receiver shows where it is
-// in the file views; it sends nothing back.
-wxDECLARE_EVENT(wxEVT_FILE_REVEAL, FileEvent);
 
 // Sent on the EventNotifier (processed, so before and after the files are
 // closed) around the closing of all the files at once (Close All Files). The

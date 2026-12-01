@@ -2,6 +2,7 @@
 
 #include "core/Account.h"
 #include "core/SessionUID.h"
+#include "core/Workspace.h"
 
 #include <wx/string.h>
 
@@ -26,4 +27,11 @@ public:
   // a page of a bottom pane (a terminal that a session opens) has an ID too,
   // but is not found by it.
   virtual SessionUID GetSessionUID() const = 0;
+
+  SessionRef GetSessionRef() const {
+    return SessionRef{
+        .groupName = GetGroupName(),
+        .name = GetSessionName(),
+    };
+  }
 };

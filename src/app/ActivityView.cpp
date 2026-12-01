@@ -9,7 +9,7 @@
 #include <wx/dataview.h>
 #include <wx/sizer.h>
 
-wxDEFINE_EVENT(wxEVT_ACTIVITYVIEW_SESSION_SELECTED, PageViewEvent);
+wxDEFINE_EVENT(wxEVT_ACTIVITYVIEW_SESSION_SELECTED, SessionPageEvent);
 
 ActivityView::ActivityView(wxWindow *parent)
     : wxPanel(parent),
@@ -38,12 +38,10 @@ ActivityView::ActivityView(wxWindow *parent)
                              &ActivityView::OnSessionPageRemoved, this);
   EventNotifier::Get()->Bind(wxEVT_SESSION_PAGES_CLEARED,
                              &ActivityView::OnSessionPagesCleared, this);
-  EventNotifier::Get()->Bind(wxEVT_PAGE_SHOWN,
+  EventNotifier::Get()->Bind(wxEVT_SESSION_PAGE_SHOWN,
                              &ActivityView::OnSessionPageShown, this);
-  EventNotifier::Get()->Bind(wxEVT_PAGE_ACTIVITY,
+  EventNotifier::Get()->Bind(wxEVT_SESSION_PAGE_ACTIVITY,
                              &ActivityView::OnSessionPageActivity, this);
-  EventNotifier::Get()->Bind(wxEVT_FILE_REVEAL, &ActivityView::OnFileReveal,
-                             this);
 }
 
 ActivityView::~ActivityView() {
@@ -53,12 +51,10 @@ ActivityView::~ActivityView() {
                                &ActivityView::OnSessionPageRemoved, this);
   EventNotifier::Get()->Unbind(wxEVT_SESSION_PAGES_CLEARED,
                                &ActivityView::OnSessionPagesCleared, this);
-  EventNotifier::Get()->Unbind(wxEVT_PAGE_SHOWN,
+  EventNotifier::Get()->Unbind(wxEVT_SESSION_PAGE_SHOWN,
                                &ActivityView::OnSessionPageShown, this);
-  EventNotifier::Get()->Unbind(wxEVT_PAGE_ACTIVITY,
+  EventNotifier::Get()->Unbind(wxEVT_SESSION_PAGE_ACTIVITY,
                                &ActivityView::OnSessionPageActivity, this);
-  EventNotifier::Get()->Unbind(wxEVT_FILE_REVEAL, &ActivityView::OnFileReveal,
-                               this);
 }
 
 int ActivityView::FindRow(const SessionRef &ref) const {
@@ -225,7 +221,7 @@ void ActivityView::OnSelectionChanged(wxDataViewEvent &event) {
     return;
   }
   // The host shows the session.
-  PageViewEvent picked(wxEVT_ACTIVITYVIEW_SESSION_SELECTED);
+  SessionPageEvent picked(wxEVT_ACTIVITYVIEW_SESSION_SELECTED);
   picked.SetEventObject(this);
   picked.SetRef(m_rows[index].ref);
   picked.SetActivity(m_rows[index].activity);
@@ -235,12 +231,17 @@ void ActivityView::OnSelectionChanged(wxDataViewEvent &event) {
   CallAfter([this] { m_list->UnselectAll(); });
 }
 
-void ActivityView::OnSessionPageShown(PageViewEvent &event) {
+void ActivityView::OnSessionPageShown(SessionPageEvent &event) {
   event.Skip();
-  m_active = event.GetSessionRef();
+  // A file is not a session: none is the active one then.
+  if (event.GetPageType() == PageType::kFile) {
+    m_active.reset();
+  } else {
+    m_active = event.GetSessionRef();
+  }
 }
 
-void ActivityView::OnSessionRenamed(PageViewEvent &event) {
+void ActivityView::OnSessionRenamed(SessionPageEvent &event) {
   event.Skip();
   if (event.GetPageType() == PageType::kFile) {
     return; // A file is not a session
@@ -248,7 +249,7 @@ void ActivityView::OnSessionRenamed(PageViewEvent &event) {
   RenameSession(event.GetOldRef(), event.GetSessionRef());
 }
 
-void ActivityView::OnSessionPageRemoved(PageViewEvent &event) {
+void ActivityView::OnSessionPageRemoved(SessionPageEvent &event) {
   event.Skip();
   if (event.GetPageType() == PageType::kFile) {
     return; // A file is not a session
@@ -259,14 +260,7 @@ void ActivityView::OnSessionPageRemoved(PageViewEvent &event) {
   RemoveRow(event.GetSessionRef());
 }
 
-void ActivityView::OnSessionPageActivity(PageViewEvent &event) {
+void ActivityView::OnSessionPageActivity(SessionPageEvent &event) {
   event.Skip();
   SetActivity(event.GetSessionRef(), event.GetActivity());
-}
-
-void ActivityView::OnFileReveal(FileEvent &event) {
-  event.Skip();
-
-  // Not a session - clear the active session.
-  m_active.reset();
 }

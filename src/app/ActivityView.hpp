@@ -14,9 +14,9 @@ class wxDataViewEvent;
 class wxDataViewListCtrl;
 
 // Sent on the EventNotifier when the user clicks a session of the list. The
-// session is GetRef(); the host shows it, and the page that shows then comes
-// back on wxEVT_PAGE_SHOWN.
-wxDECLARE_EVENT(wxEVT_ACTIVITYVIEW_SESSION_SELECTED, PageViewEvent);
+// session is GetSessionRef(); the host shows it, and the page that shows then
+// comes back on wxEVT_SESSION_PAGE_SHOWN.
+wxDECLARE_EVENT(wxEVT_ACTIVITYVIEW_SESSION_SELECTED, SessionPageEvent);
 
 // The sessions whose program is working, is done or is blocked.
 //
@@ -47,15 +47,14 @@ public:
   size_t GetRowCount() const { return m_rows.size(); }
 
 private:
-  void OnFileReveal(FileEvent &event);
-  void OnSessionPageShown(PageViewEvent &event);
-  void OnSessionRenamed(PageViewEvent &event);
-  void OnSessionPageRemoved(PageViewEvent &event);
+  void OnSessionPageShown(SessionPageEvent &event);
+  void OnSessionRenamed(SessionPageEvent &event);
+  void OnSessionPageRemoved(SessionPageEvent &event);
   void OnSessionPagesCleared(wxCommandEvent &event) {
     event.Skip();
     Clear();
   }
-  void OnSessionPageActivity(PageViewEvent &event);
+  void OnSessionPageActivity(SessionPageEvent &event);
 
   void Clear();
   // A session got another name or group. Its row stays.
