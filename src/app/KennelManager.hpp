@@ -3,10 +3,13 @@
 #include "core/IManager.h"
 
 // The IManager of the application: the editors are the file pages of the main
-// notebook.
+// notebook, and the sessions are its session pages.
 class KennelManager : public IManager {
 public:
   IEditor *GetActiveEditor() const override;
   std::vector<IEditor *> GetAllEditors() const override;
   IEditor *FindEditorByUID(FilePageUID uid) const override;
+  ISession *GetActiveSession() const override;
+  std::vector<ISession *> GetAllSessions() const override;
+  ISession *FindSessionByUID(SessionUID uid) const override;
 };

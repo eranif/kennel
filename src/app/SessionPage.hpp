@@ -12,8 +12,10 @@
 #include "core/Account.h"
 #include "core/AppPaths.h"
 #include "core/Config.h"
+#include "core/ISession.h"
 #include "core/PageViewEvent.hpp"
 #include "core/Workspace.h"
+#include <atomic>
 #include <optional>
 
 #include "terminal_theme.h"
@@ -44,7 +46,9 @@ enum class SessionStatus { Starting, Running, Exited, Error, Detached };
 
 class SessionHost;
 
-class SessionPage : public SessionBasePage, public SearchablePage {
+class SessionPage : public SessionBasePage,
+                    public SearchablePage,
+                    public ISession {
 public:
   using StatusChangedFn = std::function<void(SessionStatus)>;
 
@@ -116,8 +120,11 @@ public:
   wxString GetCurrentDir() const;
   // Where the files of the session are: this machine, the WSL distribution or
   // the remote host the program runs on, starting in the folder of the session.
-  Account GetAccount() const;
-  inline bool IsPlainTerminal() const { return !m_agent.has_value(); }
+  Account GetAccount() const override;
+  wxString GetSessionName() const override { return m_session.name; }
+  wxString GetGroupName() const override { return m_session.groupName; }
+  SessionUID GetSessionUID() const override { return m_uid; }
+  inline bool IsPlainTerminal() const override { return !m_agent.has_value(); }
   // kTerminal for a plain terminal, kSession for a session of an agent.
   PageType GetPageType() const {
     return IsPlainTerminal() ? PageType::kTerminal : PageType::kSession;
@@ -415,6 +422,9 @@ private:
   AppPaths m_paths;
   std::optional<AgentDef> m_agent{std::nullopt};
   Session m_session;
+  // The ID of the next session (see ISession::GetSessionUID()).
+  static inline std::atomic_uint64_t s_nextUID{1};
+  const SessionUID m_uid{s_nextUID++};
   bool m_resume = false;
   // The page that holds this one in its bottom pane (Clone()); null for a page
   // of the notebook. A page with an owner is not known to the notebook: see

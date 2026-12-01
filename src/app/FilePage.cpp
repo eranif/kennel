@@ -140,7 +140,6 @@ FilePage::FilePage(wxWindow *parent, const wxString &path,
                              &FilePage::OnEditorOptionsChanged, this);
   EventNotifier::Get()->Bind(wxEVT_LSP_SEMANTIC_TOKENS,
                              &FilePage::OnSemanticTokens, this);
-  EventNotifier::Get()->Bind(wxEVT_PAGE_ADDED, &FilePage::OnPageAdded, this);
   EventNotifier::Get()->Bind(wxEVT_LSP_SERVER_READY,
                              &FilePage::OnLspServerReady, this);
   BindEditorMenu();
@@ -229,7 +228,6 @@ FilePage::~FilePage() {
                                &FilePage::OnEditorOptionsChanged, this);
   EventNotifier::Get()->Unbind(wxEVT_LSP_SEMANTIC_TOKENS,
                                &FilePage::OnSemanticTokens, this);
-  EventNotifier::Get()->Unbind(wxEVT_PAGE_ADDED, &FilePage::OnPageAdded, this);
   EventNotifier::Get()->Unbind(wxEVT_LSP_SERVER_READY,
                                &FilePage::OnLspServerReady, this);
   EventNotifier::Get()->Unbind(wxEVT_LSP_DEFINITION, &FilePage::OnDefinition,
@@ -260,7 +258,6 @@ bool FilePage::LoadLocal() {
   if (loaded) {
     // The whole content is in the editor.
     DetectEditorLanguage();
-    ResolveSessionAccount();
     NotifyLanguageServer();
   }
   return loaded;
@@ -273,7 +270,6 @@ void FilePage::LoadRemote(const wxString &text, bool editable) {
   m_reloadState.reset(); // Of a reload: the bookmarks, the caret, the view
   // The whole content is in the editor.
   DetectEditorLanguage();
-  ResolveSessionAccount();
   NotifyLanguageServer();
 }
 
@@ -310,17 +306,9 @@ LspLanguage FilePage::GetLanguageId() const {
   return LspLanguage::kCpp;
 }
 
-void FilePage::ResolveSessionAccount() {
-  if (m_sessionAccount || m_transient || m_untitled) {
-    return; // Once: the machine and the root directory do not change
-  }
-  // The page is in the host of the session that owns it, but the owner holds
-  // the file only when the file is inside its working directory: a file that is
-  // not gets no language server.
+ISession *FilePage::GetSession() const {
   const SessionHost *host = GetHost();
-  if (host != nullptr && host->OwnsFile(GetAccount(), GetAccountPath())) {
-    m_sessionAccount = host->GetSessionPage()->GetAccount();
-  }
+  return host != nullptr ? host->GetSessionPage() : nullptr;
 }
 
 void FilePage::RequestSemanticHighlights() {
@@ -330,8 +318,8 @@ void FilePage::RequestSemanticHighlights() {
 }
 
 void FilePage::NotifyLanguageServer() {
-  // A file that no server will ever have (another language, an untitled page,
-  // no session holds it) waits for nothing.
+  // A file that no server will ever have (another language, an untitled page)
+  // waits for nothing.
   if (!GetServerKey()) {
     // (After a Save As the old file was closed on its server.)
     m_lspState = EditorLspState::kInit;
@@ -347,19 +335,6 @@ void FilePage::NotifyLanguageServer() {
   }
   RequestSemanticHighlights();
   m_lspState = EditorLspState::kRegistered;
-}
-
-void FilePage::OnPageAdded(PageViewEvent &event) {
-  event.Skip(); // The other views follow it too
-  // A session was added: it may hold a file that had no session when it was
-  // loaded. Only a page that has no root yet looks (the root never changes).
-  if (event.GetPageType() == PageType::kFile || m_sessionAccount) {
-    return;
-  }
-  ResolveSessionAccount();
-  if (m_sessionAccount) {
-    NotifyLanguageServer();
-  }
 }
 
 void FilePage::OnLspServerReady(LspManagerEvent &event) {
@@ -602,9 +577,10 @@ void FilePage::OnNavigateUI(wxUpdateUIEvent &event) {
 
 wxString FilePage::GetDefinitionLabel(const LspLocation &location) const {
   // Inside the folder of the session: the path from that folder.
-  const wxString path = m_sessionAccount
-                            ? m_sessionAccount->GetPathInRootDir(location.path)
-                            : location.path;
+  const ISession *session = GetSession();
+  const wxString path =
+      session != nullptr ? session->GetAccount().GetPathInRootDir(location.path)
+                         : location.path;
   return wxString::Format("%s:%d", path, location.line);
 }
 
@@ -948,11 +924,7 @@ bool FilePage::SaveAs() {
   m_path = path;
   m_untitled = false;
   DetectEditorLanguage();
-  // The new name is another file for the server: another machine and root
-  // directory.
-  m_sessionAccount.reset();
-  ResolveSessionAccount();
-  NotifyLanguageServer();
+  NotifyLanguageServer(); // The new name is another file for the server
   FileEvent changed{wxEVT_FILE_PATH_CHANGED};
   changed.SetEventObject(this);
   changed.SetPath(path);

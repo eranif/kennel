@@ -4,6 +4,8 @@
 #include "app/MainFrame.h"
 #include "app/MainNotebook.hpp"
 #include "app/MainView.hpp"
+#include "app/SessionHost.hpp"
+#include "app/SessionPage.hpp"
 
 IEditor *KennelManager::GetActiveEditor() const {
   // No window while the application starts and ends.
@@ -28,6 +30,34 @@ IEditor *KennelManager::FindEditorByUID(FilePageUID uid) const {
   for (IEditor *editor : GetAllEditors()) {
     if (editor->GetEditorUID() == uid) {
       return editor;
+    }
+  }
+  return nullptr;
+}
+
+ISession *KennelManager::GetActiveSession() const {
+  if (GetMainFrame() == nullptr) {
+    return nullptr;
+  }
+  const SessionHost *host = GetMainView()->GetSessionsBook()->GetActiveHost();
+  return host != nullptr ? host->GetSessionPage() : nullptr;
+}
+
+std::vector<ISession *> KennelManager::GetAllSessions() const {
+  std::vector<ISession *> sessions;
+  if (GetMainFrame() == nullptr) {
+    return sessions;
+  }
+  for (SessionPage *page : GetMainView()->GetSessionsBook()->GetSessions()) {
+    sessions.push_back(page);
+  }
+  return sessions;
+}
+
+ISession *KennelManager::FindSessionByUID(SessionUID uid) const {
+  for (ISession *session : GetAllSessions()) {
+    if (session->GetSessionUID() == uid) {
+      return session;
     }
   }
   return nullptr;

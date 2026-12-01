@@ -1,13 +1,15 @@
 #pragma once
 
 #include "core/IEditor.h"
+#include "core/ISession.h"
 
 #include <vector>
 
 // What the core classes (the LspManager and its clients) can ask of the
 // application, to reach what is live in it instead of keeping a copy: the
-// editors that are open. The application implements it (KennelManager) and
-// gives it to the core with SetKennelManager() (see Globals.hpp). GUI-free.
+// editors that are open, and the sessions. The application implements it
+// (KennelManager) and gives it to the core with SetKennelManager() (see
+// Globals.hpp). GUI-free.
 class IManager {
 public:
   virtual ~IManager() = default;
@@ -20,4 +22,14 @@ public:
   // The editor with this ID (see IEditor::GetEditorUID()), or null when it is
   // not open.
   virtual IEditor *FindEditorByUID(FilePageUID uid) const = 0;
+
+  // The session of the tab of the top bar that is showing, whichever of its
+  // pages (the session or one of its files) is selected. When no tab is
+  // selected, the first session. Null when there is no session.
+  virtual ISession *GetActiveSession() const = 0;
+  // Every session that is open, in the order of the pages of the top bar.
+  virtual std::vector<ISession *> GetAllSessions() const = 0;
+  // The session with this ID (see ISession::GetSessionUID()), or null when it
+  // is not open.
+  virtual ISession *FindSessionByUID(SessionUID uid) const = 0;
 };

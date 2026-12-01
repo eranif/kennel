@@ -108,9 +108,9 @@ public:
   FilePageUID GetEditorUID() const override { return m_uid; }
   void NotifyLspTerminated() override;
   bool IsRemote() const { return !m_remoteHost.host.empty(); }
-  std::optional<Account> GetSessionAccount() const override {
-    return m_sessionAccount;
-  }
+  // The session of the host that this page is in, found by the parents of the
+  // window.
+  ISession *GetSession() const override;
   // The `languageId` of the file for the language server, from its extension;
   // empty for a diff, an untitled page and a file of another language.
   LspLanguage GetLanguageId() const override;
@@ -210,14 +210,10 @@ public:
 private:
   void InitDone();
 
-  // Finds the machine and the root directory of the file (GetSessionAccount())
-  // among the open sessions, when it is loaded. Does nothing when it was found
-  // already.
   // Sets the language of the editor from the name of the file, or, when the
   // name says nothing, from the first line of its text (a shebang). The text is
   // in the editor.
   void DetectEditorLanguage();
-  void ResolveSessionAccount();
   // Asks the LspManager for the semantic highlights of the text, and keeps the
   // number of the request (m_lspRequestIds).
   void RequestSemanticHighlights();
@@ -225,9 +221,6 @@ private:
   // is open and asks for the highlights, when the client of the server is
   // available. Otherwise the page waits for wxEVT_LSP_SERVER_READY.
   void NotifyLanguageServer();
-  // A session was added: a page that had no session when it was loaded looks
-  // for its machine and root directory again.
-  void OnPageAdded(PageViewEvent &event);
   // A language server is ready: a page that waits for one tries again.
   void OnLspServerReady(LspManagerEvent &event);
   // The language server named the words of the text: the editor colours them
@@ -362,8 +355,6 @@ private:
   SearchBar *m_searchBar{nullptr}; // Hidden until Find
   wxString m_findText;             // What the last search looked for
   int m_findOptions{0};            // Its SearchBar::kWholeWord / kMatchCase
-  // The account of the session that holds the file (see GetSessionAccount()).
-  std::optional<Account> m_sessionAccount;
   // Where the file is with the language server.
   EditorLspState m_lspState{EditorLspState::kInit};
   // The requests of this page that wait for their answer (see

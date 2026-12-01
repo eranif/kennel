@@ -113,7 +113,7 @@ files side by side. After this work:
     `IsPlainTerminal()`, a UID like `FilePageUID`), implemented by `SessionPage`;
   - `IManager::GetActiveSession()` (the session of the host that is showing, whichever of its tabs
     is selected), `GetAllSessions()`, `FindSessionByUID()`;
-  - `IEditor` gets `GetOwnerSession()` (the `ISession` of its host), which replaces what
+  - `IEditor` gets `GetSession()` (the `ISession` of its host), which replaces what
     `FilePage::ResolveSessionAccount()` and `m_sessionAccount` do today: the owner is the window
     parent chain, nothing is kept.
   - `KennelManager` (`src/app/`) implements them with `GetMainView()->GetSessionsBook()`. The
@@ -189,8 +189,8 @@ and 5; the tab group of the files is gone.
 ### Phase 3 - Showing a page, the switcher, the manager
 - [ ] `ShowPage()`, `SelectTab()`, `PageShown()`, `GetCurrentPage()`, `GetFallbackPage()`: select
       the host, then the inner tab (found by type, not by index).
-- [ ] `ISession`, `IManager::GetActiveSession()`, `GetAllSessions()`, `FindSessionByUID()`,
-      `IEditor::GetOwnerSession()`; `KennelManager` implements them; `FilePage` drops
+- [x] `ISession`, `IManager::GetActiveSession()`, `GetAllSessions()`, `FindSessionByUID()`,
+      `IEditor::GetSession()`; `KennelManager` implements them; `FilePage` drops
       `m_sessionAccount` and `ResolveSessionAccount()`.
 - [ ] The page switcher with its two scopes (above); the group column of a file is its session.
 - [ ] The files of a closed file: the page used before is shown (in its host).

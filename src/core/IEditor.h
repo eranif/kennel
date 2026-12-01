@@ -10,6 +10,8 @@
 #include <optional>
 #include <wx/string.h>
 
+class ISession;
+
 // What the core classes (the LspManager) know of an editor: a text of a file of
 // an account. The page that shows the file implements it, and the core never
 // sees the page or its controls. GUI-free.
@@ -41,15 +43,18 @@ public:
   // keeps a number can tell by it that the text is not the one it knows.
   virtual uint64_t GetChangeCounter() const = 0;
 
-  // The machine and the root directory that the file belongs to: the account
-  // of the session that holds the file, found once when the file is loaded (the
-  // deepest root when several sessions hold it) and never changed after. The
-  // m_rootDir of the account is that root directory. Nothing when no session
-  // held the file.
-  virtual std::optional<Account> GetSessionAccount() const = 0;
+  // The session that the file is a page of: the editor is in its tab bar, so
+  // nothing is kept. Null only while the editor is not in a session yet.
+  virtual ISession *GetSession() const = 0;
 
-  // The language server of the file, made from GetSessionAccount() and
-  // GetLanguageId(). Nothing for a file that has no language server, or that
-  // no session held.
+  // The language server of the file, made from the account of GetSession() and
+  // from GetLanguageId(). Nothing for a file that has no language server (no
+  // language, an untitled page, a diff), and nothing for a file that is not on
+  // the machine of its session, or not inside its folder: no server is started
+  // on the wrong machine.
   std::optional<LspServerKey> GetServerKey() const;
+
+private:
+  // The server that serves the language of the file, if there is one.
+  std::optional<LspKind> GetServerKind() const;
 };
