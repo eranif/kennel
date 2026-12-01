@@ -316,6 +316,10 @@ void Editor::InitCppLikeStyle(wxStyledTextCtrl *ctrl,
                               const wxTerminalTheme &theme,
                               const char *keywords) {
   ctrl->SetLexer(wxSTC_LEX_CPP);
+  // The code of a #if that the lexer can not decide (a macro it does not know)
+  // is coloured like the rest: with the default it is shown as inactive code,
+  // and the styles of that are not set.
+  ctrl->SetProperty("lexer.cpp.track.preprocessor", "0");
 
   // Primary keywords.
   ctrl->SetKeyWords(0, keywords);

@@ -136,6 +136,8 @@ private:
   void OnGotoLineUI(wxUpdateUIEvent &e);
   void OnFindDefinition(wxCommandEvent &e);
   void OnFindDefinitionUI(wxUpdateUIEvent &e);
+  void OnFindReferences(wxCommandEvent &e);
+  void OnFindReferencesUI(wxUpdateUIEvent &e);
   void OnDocumentOutline(wxCommandEvent &e);
   void OnDocumentOutlineUI(wxUpdateUIEvent &e);
   void OnOpenResource(wxCommandEvent &e);

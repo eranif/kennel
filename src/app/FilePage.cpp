@@ -3,7 +3,9 @@
 #include "app/ToolBarUtils.h"
 
 #include "app/EditFileDlg.hpp"
+#include "app/FindResultsView.hpp"
 #include "app/MainFrame.h"
+#include "app/MainView.hpp"
 #include "app/OutlineDlg.hpp"
 #include "app/SearchBar.hpp"
 #include "app/SessionHost.hpp"
@@ -232,6 +234,8 @@ FilePage::~FilePage() {
                                &FilePage::OnLspServerReady, this);
   EventNotifier::Get()->Unbind(wxEVT_LSP_DEFINITION, &FilePage::OnDefinition,
                                this);
+  EventNotifier::Get()->Unbind(wxEVT_LSP_REFERENCES, &FilePage::OnReferences,
+                               this);
   EventNotifier::Get()->Unbind(wxEVT_LSP_DOCUMENT_SYMBOLS,
                                &FilePage::OnDocumentSymbols, this);
   if (m_saveThread.joinable()) {
@@ -369,6 +373,8 @@ void FilePage::BindEditorMenu() {
                             this);
   EventNotifier::Get()->Bind(wxEVT_LSP_DEFINITION, &FilePage::OnDefinition,
                              this);
+  EventNotifier::Get()->Bind(wxEVT_LSP_REFERENCES, &FilePage::OnReferences,
+                             this);
   EventNotifier::Get()->Bind(wxEVT_LSP_DOCUMENT_SYMBOLS,
                              &FilePage::OnDocumentSymbols, this);
   Bind(wxEVT_OUTLINE_DONE, &FilePage::OnOutlineDone, this);
@@ -445,6 +451,65 @@ void FilePage::FindDefinition() {
   }
   m_definitionRequestId = *requestId;
   m_definitionFrom = GetNavigationPlace();
+}
+
+void FilePage::FindReferences() {
+  wxStyledTextCtrl *ctrl = m_editor->GetCtrl();
+  const int pos = ctrl->GetCurrentPos();
+  const int line = ctrl->LineFromPosition(pos);
+  // The position of the server: the line from 0, and the bytes of the line.
+  const int character = pos - ctrl->PositionFromLine(line);
+  const auto requestId =
+      LspManager::Get().GetReferencesFor(this, line, character);
+  if (!requestId) {
+    GetMainFrame()->SetActivityText(
+        _("No language server can tell where this is used"));
+    return;
+  }
+  m_referencesRequestId = *requestId;
+  m_referencesWord = GetWordAtCaret();
+}
+
+wxString FilePage::GetWordAtCaret() const {
+  wxStyledTextCtrl *ctrl = m_editor->GetCtrl();
+  const int pos = ctrl->GetCurrentPos();
+  return ctrl->GetTextRange(ctrl->WordStartPosition(pos, true),
+                            ctrl->WordEndPosition(pos, true));
+}
+
+void FilePage::OnReferences(LspReferencesEvent &event) {
+  event.Skip();
+  // The answer to the last request of this page, and of nobody else.
+  if (event.GetRequestId() != m_referencesRequestId) {
+    return;
+  }
+  m_referencesRequestId = 0;
+  const wxString word = std::move(m_referencesWord);
+  m_referencesWord.clear();
+  if (!event.GetString().empty()) {
+    GetMainFrame()->SetActivityText(
+        wxString::Format(_("Find References failed: %s"), event.GetString()));
+    return;
+  }
+  ShowReferences(word, event.GetLocations());
+}
+
+void FilePage::ShowReferences(const wxString &word,
+                              const std::vector<LspLocation> &locations) {
+  std::vector<FindMatch> matches;
+  for (const LspLocation &location : locations) {
+    FindMatch match;
+    match.path = location.path;
+    match.line = location.line;
+    match.column = location.column;
+    matches.push_back(match);
+  }
+  const ISession *session = GetSession();
+  GetMainView()->GetReferences()->ShowResults(
+      GetAccount(), session ? session->GetAccount().GetRootDir() : wxString(),
+      wxString::Format(_("References to \"%s\""), word), matches,
+      static_cast<int>(word.length()));
+  GetMainView()->ShowOutputTab(OutputView::Tab::kReferences);
 }
 
 void FilePage::ShowOutline() {
@@ -660,6 +725,10 @@ void FilePage::OnEditorContextMenu(wxContextMenuEvent &event) {
   menu.Bind(
       wxEVT_MENU, [this](wxCommandEvent &) { FindDefinition(); },
       XRCID("find-definition"));
+  menu.Append(XRCID("find-references"), _("Find References\tShift+F12"));
+  menu.Bind(
+      wxEVT_MENU, [this](wxCommandEvent &) { FindReferences(); },
+      XRCID("find-references"));
   menu.AppendSeparator();
   AppendEditItems(&menu);
   wxStyledTextCtrl *ctrl = m_editor->GetCtrl();

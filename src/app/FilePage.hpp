@@ -13,6 +13,7 @@
 #include "core/lsp/LspDefinition.h"
 #include "core/lsp/LspDocumentSymbol.h"
 #include "core/lsp/LspManager.h"
+#include "core/lsp/LspReferences.h"
 #include "terminal_theme.h"
 
 #include <memory>
@@ -169,6 +170,11 @@ public:
   // OnDefinition()). Says so in the status bar when the file has no language
   // server that can answer.
   void FindDefinition();
+  // Asks the language server where the symbol at the caret is used; when it
+  // answers, the places are listed in the References tab of the Output View
+  // (see OnReferences()). Says so in the status bar when the file has no
+  // language server that can answer.
+  void FindReferences();
   // Asks the language server for the outline of the file; when it answers, a
   // dialog lists the symbols and the one chosen is shown (see
   // OnDocumentSymbols()). Says so in the status bar when the file has no
@@ -232,6 +238,17 @@ private:
   // page (m_definitionRequestId): an older answer is for a place that the user
   // has left.
   void OnDefinition(LspDefinitionEvent &event);
+  // The language server named the places where the symbol is used: the
+  // References tab lists them, and the status bar says when there is none or
+  // the request failed. Only for the last request of this page
+  // (m_referencesRequestId).
+  void OnReferences(LspReferencesEvent &event);
+  // Lists `locations` (the places where `word` is used) in the References tab,
+  // and brings the tab to the front.
+  void ShowReferences(const wxString &word,
+                      const std::vector<LspLocation> &locations);
+  // The word at the caret: what the references are of.
+  wxString GetWordAtCaret() const;
   // Tells the user what the answer of the server is: the place, the list of
   // places, or why there is none.
   void ShowDefinitionResult(const LspDefinitionEvent &event,
@@ -363,6 +380,10 @@ private:
   // The request of the last Find Definition that waits for its answer (0:
   // none).
   RequestID m_definitionRequestId{0};
+  // The request of the last Find References that waits for its answer (0:
+  // none), and the word that it was asked for.
+  RequestID m_referencesRequestId{0};
+  wxString m_referencesWord;
   // The request of the last outline that waits for its answer (0: none).
   RequestID m_outlineRequestId{0};
   // Where the caret was when that Find Definition was asked for: the place that

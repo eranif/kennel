@@ -819,6 +819,8 @@ protected:
     wxStaticText* m_staticTextGitTerminalEmpty;
     wxPanel* m_bookPageFindInFiles;
     wxPanel* m_panelFindInFiles;
+    wxPanel* m_bookPageReferences;
+    wxPanel* m_panelReferences;
     wxPanel* m_bookPageLanguageServers;
     wxPanel* m_panelLSPLogBook;
     wxChoicebook* m_choicebookLanguageServers;
@@ -832,6 +834,8 @@ public:
     wxPanel* GetPageGit() { return m_pageGit; }
     wxPanel* GetPanelFindInFiles() { return m_panelFindInFiles; }
     wxPanel* GetBookPageFindInFiles() { return m_bookPageFindInFiles; }
+    wxPanel* GetPanelReferences() { return m_panelReferences; }
+    wxPanel* GetBookPageReferences() { return m_bookPageReferences; }
     wxChoicebook* GetChoicebookLanguageServers() { return m_choicebookLanguageServers; }
     wxPanel* GetPanelLSPLogBook() { return m_panelLSPLogBook; }
     wxPanel* GetBookPageLanguageServers() { return m_bookPageLanguageServers; }

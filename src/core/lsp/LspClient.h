@@ -7,6 +7,7 @@
 #include "core/lsp/LspDocumentSymbol.h"
 #include "core/lsp/LspEvent.h"
 #include "core/lsp/LspLanguage.h"
+#include "core/lsp/LspReferences.h"
 #include "core/lsp/LspSemanticTokens.h"
 #include "core/lsp/LspServer.h"
 #include "core/lsp/LspServerKey.h"
@@ -83,6 +84,15 @@ public:
   // not be sent.
   std::optional<RequestID> GetDocumentSymbolsFor(IEditor *editor);
 
+  // The editor wants to know where the symbol at a place of its text is used.
+  // `line` and `character` are as for GetDefinitionFor(), and the changes of
+  // the text are sent first, as for GetSemanticHighlightsFor(). The declaration
+  // of the symbol is one of the places. Returns the ID of the request:
+  // wxEVT_LSP_REFERENCES comes later with it. Nothing when the file is not open
+  // on the server or the request could not be sent.
+  std::optional<RequestID> GetReferencesFor(IEditor *editor, int line,
+                                            int character);
+
   // The editor wants the symbols of the workspace that fit `query` (the server
   // filters and orders them). Returns the ID of the request:
   // wxEVT_LSP_WORKSPACE_SYMBOLS comes later with it. Nothing when the request
@@ -127,6 +137,7 @@ private:
     kDefinition,
     kDocumentSymbols,
     kWorkspaceSymbols,
+    kReferences,
   };
   // A request that waits for its answer.
   struct Request {
@@ -171,6 +182,10 @@ private:
   StatusOr<int> RequestDocumentSymbols(const wxString &path);
   // `workspace/symbol` for `query`: the id of the request of the protocol.
   StatusOr<int> RequestWorkspaceSymbols(const wxString &query);
+  // `textDocument/references` for the document at `path`, at the place `line`
+  // and `character` (from 0): the id of the request of the protocol.
+  StatusOr<int> RequestReferences(const wxString &path, int line,
+                                  int character);
   // Sends the changes of the text of `editor` that the server lacks
   // (didChange). False when the file is not open on the server, or the message
   // failed.
@@ -206,6 +221,12 @@ private:
                                  const wxString &error);
   void OnWorkspaceSymbolsResponse(const Request &request,
                                   const std::string &result);
+  // Sends wxEVT_LSP_REFERENCES for `request`: with `error` (empty when it
+  // worked) and the `locations` that the server named.
+  void SendReferencesEvent(const Request &request,
+                           const std::vector<LspLocation> &locations,
+                           const wxString &error);
+  void OnReferencesResponse(const Request &request, const std::string &result);
   // The answer to the request `id` of the protocol.
   void OnResponse(int id, const std::string &result, const wxString &error);
   void OnSemanticTokensResponse(const Request &request,

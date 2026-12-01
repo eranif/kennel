@@ -124,6 +124,14 @@ public:
   // when the server is not ready, or will never be, or does not have the file.
   std::optional<RequestID> GetDocumentSymbolsFor(IEditor *editor);
 
+  // The editor wants to know where the symbol at a place of its text is used.
+  // Like GetDefinitionFor(), the manager only gives the call to the client of
+  // the server of the file (LspClient::GetReferencesFor()); the answer comes as
+  // wxEVT_LSP_REFERENCES with the returned ID. Nothing (std::nullopt) when the
+  // server is not ready, or will never be, or does not have the file.
+  std::optional<RequestID> GetReferencesFor(IEditor *editor, int line,
+                                            int character);
+
   // The editor wants the symbols of the whole workspace of its server that fit
   // `query` (what the user typed: the server filters and orders them). Like
   // GetDefinitionFor(), the manager only gives the call to the client of the

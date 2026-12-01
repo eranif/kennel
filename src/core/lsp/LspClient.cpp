@@ -309,6 +309,33 @@ StatusOr<int> LspClient::RequestWorkspaceSymbols(const wxString &query) {
   return SendRequest("workspace/symbol", params.dump());
 }
 
+std::optional<RequestID> LspClient::GetReferencesFor(IEditor *editor, int line,
+                                                     int character) {
+  if (!SendPendingChanges(editor)) {
+    return std::nullopt;
+  }
+  const StatusOr<int> sent =
+      RequestReferences(editor->GetFilePath(), line, character);
+  if (!sent.ok()) {
+    KLOG_WARN() << "LSP | references " << editor->GetFilePath() << ": "
+                << sent.status().message();
+    return std::nullopt;
+  }
+  return AddRequest(*sent, editor, RequestKind::kReferences);
+}
+
+StatusOr<int> LspClient::RequestReferences(const wxString &path, int line,
+                                           int character) {
+  const json params = {
+      {"textDocument",
+       {{"uri", LspUri(path).GetUri().ToStdString(wxConvUTF8)}}},
+      {"position", {{"line", line}, {"character", character}}},
+      {"context", {{"includeDeclaration", true}}}};
+  KLOG_DEBUG() << "LSP | references " << path << " " << line << ":"
+               << character;
+  return SendRequest("textDocument/references", params.dump());
+}
+
 StatusOr<int> LspClient::RequestDefinition(const wxString &path, int line,
                                            int character) {
   const json params = {
@@ -354,6 +381,8 @@ void LspClient::OnResponse(int id, const std::string &result,
     return OnDocumentSymbolsResponse(request, result);
   case RequestKind::kWorkspaceSymbols:
     return OnWorkspaceSymbolsResponse(request, result);
+  case RequestKind::kReferences:
+    return OnReferencesResponse(request, result);
   }
 }
 
@@ -454,6 +483,32 @@ void LspClient::SendWorkspaceSymbolsEvent(
   EventNotifier::Get()->ProcessEvent(event);
 }
 
+void LspClient::OnReferencesResponse(const Request &request,
+                                     const std::string &result) {
+  // The text may have changed since: the places that the server named are still
+  // those of the symbol that the user asked for. Only an editor that is gone
+  // has no use for them.
+  if (FindRequestingEditor(request) == nullptr) {
+    return;
+  }
+  const auto locations = LspDefinition().GetLocations(result);
+  if (!locations.ok()) {
+    OnRequestFailed(request, locations.status().message());
+    return;
+  }
+  SendReferencesEvent(request, *locations, wxEmptyString);
+}
+
+void LspClient::SendReferencesEvent(const Request &request,
+                                    const std::vector<LspLocation> &locations,
+                                    const wxString &error) {
+  LspReferencesEvent event(wxEVT_LSP_REFERENCES);
+  SetRequestOnEvent(request, &event);
+  event.SetLocations(locations);
+  event.SetString(error);
+  EventNotifier::Get()->ProcessEvent(event);
+}
+
 void LspClient::OnRequestFailed(const Request &request, const wxString &error) {
   KLOG_WARN() << "LSP | " << request.path << ": " << error;
   // The user asked for it: it says why nothing happened.
@@ -466,6 +521,8 @@ void LspClient::OnRequestFailed(const Request &request, const wxString &error) {
     SendDocumentSymbolsEvent(request, {}, error);
   } else if (request.kind == RequestKind::kWorkspaceSymbols) {
     SendWorkspaceSymbolsEvent(request, {}, error);
+  } else if (request.kind == RequestKind::kReferences) {
+    SendReferencesEvent(request, {}, error);
   }
 }
 

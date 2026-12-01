@@ -565,6 +565,13 @@ std::optional<RequestID> LspManager::GetDefinitionFor(IEditor *editor, int line,
                 : std::nullopt;
 }
 
+std::optional<RequestID> LspManager::GetReferencesFor(IEditor *editor, int line,
+                                                      int character) {
+  const auto client = GetReadyClientFor(editor);
+  return client ? client->GetReferencesFor(editor, line, character)
+                : std::nullopt;
+}
+
 std::optional<RequestID> LspManager::GetDocumentSymbolsFor(IEditor *editor) {
   const auto client = GetReadyClientFor(editor);
   return client ? client->GetDocumentSymbolsFor(editor) : std::nullopt;

@@ -26,6 +26,9 @@ OutputView::OutputView(wxWindow *parent)
   }
   m_findInFiles = new FindResultsView(m_panelFindInFiles);
   m_panelFindInFiles->GetSizer()->Add(m_findInFiles, wxSizerFlags(1).Expand());
+  m_references = new FindResultsView(m_panelReferences,
+                                     FindResultsView::Kind::kReferences);
+  m_panelReferences->GetSizer()->Add(m_references, wxSizerFlags(1).Expand());
   ApplyPrefs();
 
   auto *notifier = EventNotifier::Get();
@@ -50,14 +53,22 @@ OutputView::~OutputView() {
 }
 
 void OutputView::SelectTab(Tab tab) {
-  wxWindow *page = tab == Tab::kGit ? m_pageGit : m_bookPageFindInFiles;
+  wxWindow *page = m_pageGit;
+  if (tab == Tab::kFindInFiles) {
+    page = m_bookPageFindInFiles;
+  } else if (tab == Tab::kReferences) {
+    page = m_bookPageReferences;
+  }
   if (const int index = m_auiOutputBook->FindPage(page);
       index != wxNOT_FOUND && index != m_auiOutputBook->GetSelection()) {
     m_auiOutputBook->SetSelection(index);
   }
 }
 
-void OutputView::ApplyToolBarStyle() { m_findInFiles->ApplyToolBarStyle(); }
+void OutputView::ApplyToolBarStyle() {
+  m_findInFiles->ApplyToolBarStyle();
+  m_references->ApplyToolBarStyle();
+}
 
 void OutputView::ApplyPrefs() {
   const auto &prefs = AppManager::Get().GetPrefs();

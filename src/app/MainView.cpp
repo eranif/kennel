@@ -281,6 +281,10 @@ FindResultsView *MainView::GetFindInFiles() const {
   return m_outputView->GetFindInFiles();
 }
 
+FindResultsView *MainView::GetReferences() const {
+  return m_outputView->GetReferences();
+}
+
 void MainView::ShowOutputTab(OutputView::Tab tab) {
   ShowOutputView(true);
   m_outputView->SelectTab(tab);

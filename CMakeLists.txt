@@ -298,6 +298,7 @@ add_library(
   src/core/TarGz.cpp
   src/core/ZipArchive.cpp
   src/core/Ripgrep.cpp
+  src/core/FileLineReader.cpp
   src/core/FileLister.cpp
   src/core/FindInFiles.cpp
   src/core/RemoteInstaller.cpp
@@ -311,6 +312,7 @@ add_library(
   src/core/lsp/LspDefinition.cpp
   src/core/lsp/LspDocumentSymbol.cpp
   src/core/lsp/LspManager.cpp
+  src/core/lsp/LspReferences.cpp
   src/core/lsp/LspSemanticTokens.cpp
   src/core/lsp/LspServer.cpp
   src/core/lsp/LspServerKey.cpp

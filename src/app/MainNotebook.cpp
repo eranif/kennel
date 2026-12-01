@@ -2418,6 +2418,16 @@ void MainNotebook::FindDefinition() {
   }
 }
 
+void MainNotebook::FindReferences() {
+  if (auto *file = dynamic_cast<FilePage *>(GetCurrentPage())) {
+    file->FindReferences();
+  }
+}
+
+bool MainNotebook::CanFindReferences() const {
+  return dynamic_cast<FilePage *>(GetCurrentPage()) != nullptr;
+}
+
 bool MainNotebook::CanFindDefinition() const {
   return dynamic_cast<FilePage *>(GetCurrentPage()) != nullptr;
 }

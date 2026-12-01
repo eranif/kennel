@@ -189,6 +189,11 @@ public:
   // item: true while a file is showing.
   void FindDefinition();
   bool CanFindDefinition() const;
+  // Find References: lists where the symbol at the caret of the file that is
+  // showing is used. CanFindReferences() is for the menu item: true while a
+  // file is showing.
+  void FindReferences();
+  bool CanFindReferences() const;
   // Document Outline: lists the symbols of the file that is showing, and goes
   // to the one that the user chooses. CanShowOutline() is for the menu.
   void ShowOutline();

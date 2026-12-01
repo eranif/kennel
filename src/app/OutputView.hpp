@@ -16,6 +16,8 @@ class FindResultsView;
 //   Git: the terminals of the git panels of the side bar (GitTerminals), the
 //        one of the git panel that shows.
 //   Find in Files: the results of the last search (FindResultsView).
+//   References: where the symbol that the user asked about is used
+//        (FindResultsView, in its Kind::kReferences form).
 //   Language Servers: what the language servers do in the background, one
 //        line for each step (wxEVT_LSP_STATUS of LspManager): looking for the
 //        program, installing it, starting it, ready, a failure. One page of a
@@ -29,11 +31,13 @@ public:
   explicit OutputView(wxWindow *parent);
   ~OutputView() override;
 
-  enum class Tab { kGit, kFindInFiles };
+  enum class Tab { kGit, kFindInFiles, kReferences };
   // Brings the tab to the front.
   void SelectTab(Tab tab);
   // The results of Find in Files (a tab).
   FindResultsView *GetFindInFiles() const { return m_findInFiles; }
+  // The references of a symbol (a tab).
+  FindResultsView *GetReferences() const { return m_references; }
   // Gives the toolbars of the tabs the style of the theme of the application.
   void ApplyToolBarStyle();
   // Takes the theme, the outline colour of the tabs and their height from the
@@ -64,4 +68,5 @@ private:
   // The terminals of the git panels, in m_bookGitTerminals.
   std::unique_ptr<GitTerminals> m_gitTerminals;
   FindResultsView *m_findInFiles{nullptr};
+  FindResultsView *m_references{nullptr};
 };

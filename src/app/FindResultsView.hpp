@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/Account.h"
+#include "core/FileLineReader.h"
 #include "core/FindInFiles.h"
 #include "core/Status.h"
 
@@ -8,6 +9,7 @@
 #include <vector>
 #include <wx/panel.h>
 #include <wx/string.h>
+#include <wx/timer.h>
 
 class wxAuiToolBar;
 class wxCommandEvent;
@@ -42,14 +44,30 @@ class wxUpdateUIEvent;
 // one that the file explorer sends, so whoever opens files for it opens these
 // too. The view knows nothing about the pages. Nothing in the text can be
 // selected: a click is for opening.
+//
+// The same view shows a list of places that something else found (the
+// references of a symbol, see ShowResults()): Kind::kReferences. It has no
+// Stop button then, and no search.
 class FindResultsView : public wxPanel {
 public:
-  explicit FindResultsView(wxWindow *parent);
+  enum class Kind { kSearch, kReferences };
+  explicit FindResultsView(wxWindow *parent, Kind kind = Kind::kSearch);
   ~FindResultsView() override;
 
   // Starts a search of `account` and shows what it finds. The error of
   // FindInFiles::Start() (no pattern, no folder).
   Status Search(const Account &account, const FindQuery &query);
+  // Shows `matches` (the places that something else found, one for each
+  // reference: `text` is empty, the line and the column are in bytes) under the
+  // line `title`, and ends with a summary. `root` is the folder that the paths
+  // are shown from. The places are shown at once; the text of their lines is
+  // read in the background (FileLineReader) and comes into the list a moment
+  // later, with the `wordLength` characters at the place marked. A search that
+  // runs is stopped, and what was shown is replaced. A click on a place opens
+  // it, as for a search.
+  void ShowResults(const Account &account, const wxString &root,
+                   const wxString &title, const std::vector<FindMatch> &matches,
+                   int wordLength);
   // Stops the search that runs (the matches found so far stay).
   void Stop();
   bool IsRunning() const;
@@ -58,6 +76,8 @@ public:
   void ApplyToolBarStyle();
 
 private:
+  // The text that is appended to the control, with the style of each part.
+  class Styled;
   // What a line of the text is: the place of a match, or of a file (line 0).
   // A line of a message has no path.
   struct Row {
@@ -78,6 +98,9 @@ private:
   void OnSetCursor(wxSetCursorEvent &event);
   void OnKeyDown(wxKeyEvent &event);
   void OnThemeApplied(wxCommandEvent &event);
+  void OnLines(LineReadEvent &event);
+  void OnLinesDone(LineReadEvent &event);
+  void OnRenderTimer(wxTimerEvent &event);
 
   // Gives the text the colours of the active theme.
   void ApplyTheme();
@@ -85,6 +108,11 @@ private:
   void Clear();
   // Appends the matches (the file lines are added where the file changes).
   void Append(const std::vector<FindMatch> &matches);
+  // Adds the line of one match to `out`: its place and its text.
+  void AppendMatch(Styled *out, const FindMatch &match);
+  // The toolbar, and the connection of the events of the controls.
+  void BuildToolbar();
+  void BindEvents();
   // Appends a line of a message (what is asked, how it ended).
   void AppendMessage(const wxString &text, int style);
   // The message that opens a search: what is looked for, where, and the flags.
@@ -92,14 +120,39 @@ private:
   // The path of `path` below the folder of the search, for display.
   wxString Relative(const wxString &path) const;
   void Activate(int line);
+  // Puts the references in the order of the files and of the lines.
+  void SortReferences();
+  // Makes the text of the references again (the title, the places, the
+  // summary), keeping the first line that shows.
+  void RenderReferences();
+  // Starts reading the lines of the references (after the one that runs).
+  void StartReadingLines();
   void Begin(const Account &account, const FindQuery &query);
 
   wxAuiToolBar *m_toolbar;
   wxStyledTextCtrl *m_text;
   FindInFiles m_search;
+  Kind m_kind;
 
   // What the results on the screen are of.
   Account m_account;
+  // The folder that the paths are shown from, and whether there are results to
+  // clear.
+  wxString m_root;
+  bool m_hasResults{false};
+
+  // The references on the screen (Kind::kReferences): the line of the title,
+  // the places, and the length of the word at each of them. The text of their
+  // lines is read by m_reader; what came is shown again after a moment.
+  wxString m_title;
+  std::vector<FindMatch> m_references;
+  int m_wordLength{0};
+  FileLineReader m_reader;
+  wxTimer m_renderTimer;
+  bool m_linesChanged{false};
+  // A reading is asked for while another one runs: it starts when that one is
+  // done.
+  bool m_readAgain{false};
   std::optional<FindQuery> m_query;
   // One for each line of the text (no row for the last, empty, line).
   std::vector<Row> m_rows;

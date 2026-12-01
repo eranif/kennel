@@ -585,6 +585,12 @@ void MainFrame::BuildSearchMenu(wxMenuBar *menuBar) {
        XRCID("find-definition"));
   Bind(wxEVT_UPDATE_UI, &MainFrame::OnFindDefinitionUI, this,
        XRCID("find-definition"));
+  searchMenu->Append(XRCID("find-references"), _("Find References\tShift+F12"),
+                     _("List where the symbol at the caret is used"));
+  Bind(wxEVT_MENU, &MainFrame::OnFindReferences, this,
+       XRCID("find-references"));
+  Bind(wxEVT_UPDATE_UI, &MainFrame::OnFindReferencesUI, this,
+       XRCID("find-references"));
   // AcceleratorInterceptor handles the key (a terminal keeps Ctrl+Shift+O while
   // no file is showing); the text after the tab shows it.
   searchMenu->Append(XRCID("document-outline"),
@@ -1491,6 +1497,14 @@ void MainFrame::OnFindDefinition(wxCommandEvent &) {
 
 void MainFrame::OnFindDefinitionUI(wxUpdateUIEvent &e) {
   e.Enable(m_mainView->GetSessionsBook()->CanFindDefinition());
+}
+
+void MainFrame::OnFindReferences(wxCommandEvent &) {
+  m_mainView->GetSessionsBook()->FindReferences();
+}
+
+void MainFrame::OnFindReferencesUI(wxUpdateUIEvent &e) {
+  e.Enable(m_mainView->GetSessionsBook()->CanFindReferences());
 }
 
 void MainFrame::OnDocumentOutline(wxCommandEvent &) {

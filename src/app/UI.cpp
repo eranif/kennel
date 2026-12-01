@@ -2574,6 +2574,19 @@ OutputViewBase::OutputViewBase(wxWindow* parent, wxWindowID id, const wxPoint& p
     wxBoxSizer* boxSizerFindInFiles = new wxBoxSizer(wxVERTICAL);
     m_panelFindInFiles->SetSizer(boxSizerFindInFiles);
     
+    m_bookPageReferences = new wxPanel(m_auiOutputBook, wxID_ANY, wxDefaultPosition, wxDLG_UNIT(m_auiOutputBook, wxSize(-1,-1)), wxTAB_TRAVERSAL);
+    m_auiOutputBook->AddPage(m_bookPageReferences, _("References"), false);
+    
+    wxBoxSizer* boxSizerReferencesPage = new wxBoxSizer(wxVERTICAL);
+    m_bookPageReferences->SetSizer(boxSizerReferencesPage);
+    
+    m_panelReferences = new wxPanel(m_bookPageReferences, wxID_ANY, wxDefaultPosition, wxDLG_UNIT(m_bookPageReferences, wxSize(-1,-1)), wxTAB_TRAVERSAL);
+    
+    boxSizerReferencesPage->Add(m_panelReferences, 1, wxEXPAND, WXC_FROM_DIP(5));
+    
+    wxBoxSizer* boxSizerReferences = new wxBoxSizer(wxVERTICAL);
+    m_panelReferences->SetSizer(boxSizerReferences);
+    
     m_bookPageLanguageServers = new wxPanel(m_auiOutputBook, wxID_ANY, wxDefaultPosition, wxDLG_UNIT(m_auiOutputBook, wxSize(-1,-1)), wxTAB_TRAVERSAL);
     m_auiOutputBook->AddPage(m_bookPageLanguageServers, _("Language Servers"), false);
     

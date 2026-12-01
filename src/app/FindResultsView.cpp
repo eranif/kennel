@@ -9,6 +9,7 @@
 #include "core/FileEvent.hpp"
 
 #include <algorithm>
+#include <tuple>
 #include <wx/aui/auibar.h>
 #include <wx/cursor.h>
 #include <wx/settings.h>
@@ -47,8 +48,23 @@ size_t UnitsOf(const wxString &text, size_t from, int count) {
   return index - from;
 }
 
+// "regex, match case"; empty when no flag is on.
+wxString FlagsOf(const FindQuery &query) {
+  wxString flags;
+  const auto add = [&](bool on, const wxString &name) {
+    if (on) {
+      flags += (flags.empty() ? wxString() : wxString(", ")) + name;
+    }
+  };
+  add(query.isRegex, _("regex"));
+  add(query.matchCase, _("match case"));
+  add(query.wholeWord, _("whole word"));
+  return flags;
+}
+} // namespace
+
 // Text that is appended to the control, with the style of each part.
-class Styled {
+class FindResultsView::Styled {
 public:
   void Add(const wxString &text, int style) {
     const int length = Utf8Length(text);
@@ -76,33 +92,10 @@ private:
   std::vector<Span> m_spans;
 };
 
-// "regex, match case"; empty when no flag is on.
-wxString FlagsOf(const FindQuery &query) {
-  wxString flags;
-  const auto add = [&](bool on, const wxString &name) {
-    if (on) {
-      flags += (flags.empty() ? wxString() : wxString(", ")) + name;
-    }
-  };
-  add(query.isRegex, _("regex"));
-  add(query.matchCase, _("match case"));
-  add(query.wholeWord, _("whole word"));
-  return flags;
-}
-} // namespace
-
-FindResultsView::FindResultsView(wxWindow *parent)
-    : wxPanel(parent, wxID_ANY), m_search(this) {
-  const auto &bitmaps = AppManager::Get().GetBitmaps();
-  m_toolbar = new wxAuiToolBar(this);
-  toolbar::AddTool(m_toolbar, kIdStop, _("Stop"),
-                   bitmaps.GetByAlias("stop", false),
-                   _("Stop the search that runs"));
-  toolbar::AddTool(m_toolbar, kIdClear, _("Clear"),
-                   bitmaps.GetByAlias("clear", false), _("Clear the results"));
-  m_toolbar->Realize();
-  toolbar::ApplyStyle(m_toolbar);
-
+FindResultsView::FindResultsView(wxWindow *parent, Kind kind)
+    : wxPanel(parent, wxID_ANY), m_search(this), m_kind(kind), m_reader(this),
+      m_renderTimer(this) {
+  BuildToolbar();
   m_text = new wxStyledTextCtrl(this, wxID_ANY);
 
   auto *sizer = new wxBoxSizer(wxVERTICAL);
@@ -111,10 +104,34 @@ FindResultsView::FindResultsView(wxWindow *parent)
   SetSizer(sizer);
 
   ApplyTheme();
-  AppendMessage(_("No search yet. Press Ctrl+Shift+F."), kStyleLine);
+  AppendMessage(m_kind == Kind::kSearch
+                    ? _("No search yet. Press Ctrl+Shift+F.")
+                    : _("No references yet. Press Shift+F12 in a file."),
+                kStyleLine);
+  BindEvents();
+}
 
+void FindResultsView::BuildToolbar() {
+  const auto &bitmaps = AppManager::Get().GetBitmaps();
+  m_toolbar = new wxAuiToolBar(this);
+  if (m_kind == Kind::kSearch) {
+    toolbar::AddTool(m_toolbar, kIdStop, _("Stop"),
+                     bitmaps.GetByAlias("stop", false),
+                     _("Stop the search that runs"));
+  }
+  toolbar::AddTool(m_toolbar, kIdClear, _("Clear"),
+                   bitmaps.GetByAlias("clear", false), _("Clear the results"));
+  m_toolbar->Realize();
+  toolbar::ApplyStyle(m_toolbar);
+}
+
+void FindResultsView::BindEvents() {
   Bind(wxEVT_FIND_BATCH, &FindResultsView::OnBatch, this);
   Bind(wxEVT_FIND_DONE, &FindResultsView::OnDone, this);
+  Bind(wxEVT_LINES_READ_BATCH, &FindResultsView::OnLines, this);
+  Bind(wxEVT_LINES_READ_DONE, &FindResultsView::OnLinesDone, this);
+  Bind(wxEVT_TIMER, &FindResultsView::OnRenderTimer, this,
+       m_renderTimer.GetId());
   m_toolbar->Bind(wxEVT_TOOL, &FindResultsView::OnStop, this, kIdStop);
   m_toolbar->Bind(wxEVT_TOOL, &FindResultsView::OnClear, this, kIdClear);
   m_toolbar->Bind(wxEVT_UPDATE_UI, &FindResultsView::OnStopUI, this, kIdStop);
@@ -170,7 +187,117 @@ void FindResultsView::Begin(const Account &account, const FindQuery &query) {
   m_generation = m_search.GetGeneration();
   m_account = account;
   m_query = query;
+  m_root = query.root;
+  m_hasResults = true;
   AppendQuery(account, query);
+}
+
+void FindResultsView::ShowResults(const Account &account, const wxString &root,
+                                  const wxString &title,
+                                  const std::vector<FindMatch> &matches,
+                                  int wordLength) {
+  Stop();
+  m_generation = 0; // The answers of a search that ran are late ones now
+  m_query.reset();
+  m_account = account;
+  m_root = root;
+  m_hasResults = true;
+  m_title = title;
+  m_references = matches;
+  SortReferences();
+  m_wordLength = wordLength;
+  m_renderTimer.Stop(); // Of the results that were shown before
+  m_linesChanged = false;
+  RenderReferences();
+  StartReadingLines();
+}
+
+void FindResultsView::SortReferences() {
+  // Grouped by file, as a list: a server need not give them in that order.
+  std::stable_sort(m_references.begin(), m_references.end(),
+                   [](const FindMatch &a, const FindMatch &b) {
+                     return std::tie(a.path, a.line, a.column) <
+                            std::tie(b.path, b.line, b.column);
+                   });
+}
+
+void FindResultsView::RenderReferences() {
+  const int firstLine = m_text->GetFirstVisibleLine();
+  Clear();
+  AppendMessage(m_title, kStyleTitle);
+  Append(m_references);
+  AppendMessage(wxEmptyString, wxSTC_STYLE_DEFAULT);
+  AppendMessage(
+      m_references.empty()
+          ? wxString(_("No references"))
+          : wxString::Format(
+                _("%s in %s"),
+                wxString::Format(
+                    wxPLURAL("%zu reference", "%zu references", m_matchCount),
+                    m_matchCount),
+                wxString::Format(wxPLURAL("%zu file", "%zu files", m_fileCount),
+                                 m_fileCount)),
+      m_references.empty() ? kStyleWarn : kStyleDone);
+  m_text->SetFirstVisibleLine(firstLine);
+}
+
+void FindResultsView::StartReadingLines() {
+  m_readAgain = false;
+  if (m_reader.IsRunning()) {
+    m_reader.Cancel(); // This one starts when that one is done
+    m_readAgain = true;
+    return;
+  }
+  std::vector<LinePlace> places;
+  for (size_t i = 0; i < m_references.size(); ++i) {
+    places.push_back({i, m_references[i].path, m_references[i].line,
+                      m_references[i].column});
+  }
+  m_linesChanged = false;
+  m_reader.Start(m_account, std::move(places));
+}
+
+void FindResultsView::OnLines(LineReadEvent &event) {
+  if (event.GetInt() != m_reader.GetGeneration() || m_readAgain ||
+      m_references.empty()) {
+    return; // Of a reading that was replaced or cleared
+  }
+  for (const LineText &line : event.GetLines()) {
+    if (line.index >= m_references.size()) {
+      continue;
+    }
+    FindMatch &match = m_references[line.index];
+    match.text = line.text;
+    match.matchStart = line.matchStart;
+    match.matchLength = m_wordLength;
+    match.column = line.column; // In characters now
+  }
+  m_linesChanged = true;
+  if (!m_renderTimer.IsRunning()) {
+    m_renderTimer.StartOnce(250); // Not for each file
+  }
+}
+
+void FindResultsView::OnLinesDone(LineReadEvent &event) {
+  if (event.GetInt() != m_reader.GetGeneration()) {
+    return;
+  }
+  if (m_readAgain) {
+    StartReadingLines(); // The references changed while this one ran
+    return;
+  }
+  m_renderTimer.Stop();
+  if (m_linesChanged && !m_references.empty()) {
+    m_linesChanged = false;
+    RenderReferences();
+  }
+}
+
+void FindResultsView::OnRenderTimer(wxTimerEvent &) {
+  if (m_linesChanged && !m_references.empty()) {
+    m_linesChanged = false;
+    RenderReferences();
+  }
 }
 
 void FindResultsView::Stop() {
@@ -189,11 +316,18 @@ void FindResultsView::OnClear(wxCommandEvent &) {
   Stop();
   m_generation = 0;
   m_query.reset();
+  m_root.clear();
+  m_hasResults = false;
+  m_reader.Cancel();
+  m_readAgain = false;
+  m_renderTimer.Stop(); // What is on its way is for what was cleared
+  m_linesChanged = false;
+  m_references.clear();
   Clear();
 }
 
 void FindResultsView::OnClearUI(wxUpdateUIEvent &event) {
-  event.Enable(m_query.has_value() || m_search.IsRunning());
+  event.Enable(m_hasResults || m_search.IsRunning());
 }
 
 void FindResultsView::OnBatch(FindEvent &event) {
@@ -267,10 +401,10 @@ void FindResultsView::Clear() {
 }
 
 wxString FindResultsView::Relative(const wxString &path) const {
-  if (!m_query || m_query->root.empty() || !path.StartsWith(m_query->root)) {
+  if (m_root.empty() || !path.StartsWith(m_root)) {
     return path;
   }
-  const wxString &root = m_query->root;
+  const wxString &root = m_root;
   const wxString rest = path.Mid(root.length());
   if (root.EndsWith("/") || root.EndsWith("\\")) {
     return rest;
@@ -320,17 +454,29 @@ void FindResultsView::Append(const std::vector<FindMatch> &matches) {
       m_rows.push_back({match.path, 0, 0, 0});
     }
     ++m_matchCount;
-    out.Add(wxString::Format("  %d: ", match.line), kStyleLine);
-    // The text before the match, the match, and the rest.
-    const int start = std::clamp<int>(match.matchStart, 0, match.text.length());
-    const int length =
-        std::clamp<int>(match.matchLength, 0, match.text.length() - start);
-    out.Add(match.text.Left(start), wxSTC_STYLE_DEFAULT);
-    out.Add(match.text.Mid(start, length), kStyleMatch);
-    out.Add(match.text.Mid(start + length) + "\n", wxSTC_STYLE_DEFAULT);
-    m_rows.push_back({match.path, match.line, match.column, length});
+    AppendMatch(&out, match);
   }
   out.WriteTo(m_text);
+}
+
+void FindResultsView::AppendMatch(Styled *out, const FindMatch &match) {
+  if (match.text.empty()) {
+    // A place that something else found, whose line is not read yet: the line
+    // and the column are all there is to show.
+    out->Add(wxString::Format("  %d:%d\n", match.line, match.column),
+             kStyleLine);
+    m_rows.push_back({match.path, match.line, match.column, 0});
+    return;
+  }
+  out->Add(wxString::Format("  %d: ", match.line), kStyleLine);
+  // The text before the match, the match, and the rest.
+  const int start = std::clamp<int>(match.matchStart, 0, match.text.length());
+  const int length =
+      std::clamp<int>(match.matchLength, 0, match.text.length() - start);
+  out->Add(match.text.Left(start), wxSTC_STYLE_DEFAULT);
+  out->Add(match.text.Mid(start, length), kStyleMatch);
+  out->Add(match.text.Mid(start + length) + "\n", wxSTC_STYLE_DEFAULT);
+  m_rows.push_back({match.path, match.line, match.column, length});
 }
 
 // ---------------------------------------------------------------------------

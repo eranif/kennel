@@ -274,8 +274,29 @@ stored in `DialogAnswers` and the user takes it back in Settings.
       indexing (`$/progress`): symbols of files it did not parse yet are not found.
 
 ### Phase 7 - Find references
-- [ ] `textDocument/references`: results in a new "LSP" tab of the side bar (through `UI.wxcp`),
-      like `FindResultsView`.
+- [x] `textDocument/references` (built, not tried by running): `LspManager::GetReferencesFor()` gives
+      the call to `LspClient::GetReferencesFor()` (the changes are sent first; the declaration is
+      included) and the answer is `wxEVT_LSP_REFERENCES` (`LspReferencesEvent`: the locations of
+      `LspDefinition`, or the reason in `GetString()`).
+- [x] The results are in a new **References** tab of the Output View (a page of `OutputViewBase` in
+      `UI.wxcp`): `FindResultsView` in its `Kind::kReferences` form (no Stop button), made with
+      `ShowResults()`. The places are grouped by file as `line:column`, a click or Enter opens one.
+      The tab comes to the front. **Search -> Find References** (`Shift+F12`) and the entry
+      **Find References** of the context menu of the editor, both for a file that is showing.
+- [x] The text of each line: the places show at once as `line:column`, and `FileLineReader`
+      (`src/core/FileLineReader.*`, a thread that the object owns, like `FileLister`) reads the
+      files in the background (this machine, WSL through its share, a remote host with
+      `SftpClient`; each file once, at most 8 MiB) and the view shows the lines a moment later
+      (at most every 250 ms) with the word marked; a click then selects the word. A line that
+      could not be read stays as `line:column`.
+      Known limits: a remote host gets one `SftpClient::ReadFile()` (one connection) for each file,
+      and a big list of references on ssh is slow (a batched read on one connection, like
+      `ReadFirstLines()`, would fix it); the position of a reference is in bytes, as for Find
+      Definition (Decision 4), so it is off after non-ASCII text on the line for a server that counts
+      in UTF-16.
+- [x] The editor colours the code of every `#if` section: the lexer does not follow the
+      preprocessor any more (`lexer.cpp.track.preprocessor` is 0), so a section that depends on a
+      macro it does not know is not shown as inactive code (without colours).
 
 ### Phase 8 - Editing features (later)
 - [ ] `GetCompletionsFor(editor)` (the second call of the manager that the user named): the popup,

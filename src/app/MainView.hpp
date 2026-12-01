@@ -48,6 +48,8 @@ public:
   void ShowOutputView(bool show);
   // The results of Find in Files (the "Find in Files" tab of the Output View).
   FindResultsView *GetFindInFiles() const;
+  // The references of a symbol (the "References" tab of the Output View).
+  FindResultsView *GetReferences() const;
   // Shows the Output View with the tab `tab` in front.
   void ShowOutputTab(OutputView::Tab tab);
 
