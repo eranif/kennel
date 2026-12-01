@@ -173,8 +173,8 @@ stored in `DialogAnswers` and the user takes it back in Settings.
 ### Phase 3 - Semantic highlighting (C and C++)
 - [x] `textDocument/semanticTokens/full`, the legend, `utf-8` positions asked for (a server that
       counts in UTF-16 is not refused, see Decision 4), words by kind, keyword sets and a substyle in the C++ lexer.
-- [ ] Refresh while the user types: today the editor asks once after the load (and after a reload
-      or Save As). The user decided that; revisit when needed.
+- [x] When the editor asks for highlights: after the load, a reload, a Save As and a Save. Not
+      while the user types: the request is expensive. The user decided that (2026-12-01).
 - [ ] Colours: mine for now (variables bright blue, classes cyan, functions blue); tune with the
       theme.
 - [x] Other languages, built (not tried by running yet): go (gopls), rust (rust-analyzer), python

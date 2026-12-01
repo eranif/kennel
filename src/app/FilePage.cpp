@@ -853,6 +853,7 @@ void FilePage::FileSaved(const Status &status) {
   EventNotifier::Get()->AddPendingEvent(event);
   if (status.ok()) {
     SendSaved();
+    RequestSemanticHighlights(); // The colours follow what was saved
   }
 
   if (!status.ok()) {
@@ -887,6 +888,7 @@ bool FilePage::Save() {
     return false;
   }
   SendSaved();
+  RequestSemanticHighlights(); // The colours follow what was saved
   return true;
 }
 
