@@ -9,6 +9,7 @@
 #include "core/FileEvent.hpp"
 
 #include <algorithm>
+#include <string>
 #include <tuple>
 #include <wx/aui/auibar.h>
 #include <wx/cursor.h>
@@ -189,6 +190,8 @@ void FindResultsView::Begin(const Account &account, const FindQuery &query) {
   m_query = query;
   m_root = query.root;
   m_hasResults = true;
+  m_matches.clear();
+  m_lineWidth = 0;
   AppendQuery(account, query);
 }
 
@@ -203,8 +206,9 @@ void FindResultsView::ShowResults(const Account &account, const wxString &root,
   m_root = root;
   m_hasResults = true;
   m_title = title;
-  m_references = matches;
+  m_matches = matches;
   SortReferences();
+  m_lineWidth = GetMaxLineDigits(m_matches);
   m_wordLength = wordLength;
   m_renderTimer.Stop(); // Of the results that were shown before
   m_linesChanged = false;
@@ -214,21 +218,49 @@ void FindResultsView::ShowResults(const Account &account, const wxString &root,
 
 void FindResultsView::SortReferences() {
   // Grouped by file, as a list: a server need not give them in that order.
-  std::stable_sort(m_references.begin(), m_references.end(),
+  std::stable_sort(m_matches.begin(), m_matches.end(),
                    [](const FindMatch &a, const FindMatch &b) {
                      return std::tie(a.path, a.line, a.column) <
                             std::tie(b.path, b.line, b.column);
                    });
 }
 
-void FindResultsView::RenderReferences() {
+void FindResultsView::RenderMatches() {
   const int firstLine = m_text->GetFirstVisibleLine();
   Clear();
   AppendMessage(m_title, kStyleTitle);
-  Append(m_references);
+  Append(m_matches);
+  m_text->SetFirstVisibleLine(firstLine);
+}
+
+int FindResultsView::GetMaxLineDigits(
+    const std::vector<FindMatch> &matches) const {
+  size_t digits = 0;
+  for (const FindMatch &match : matches) {
+    digits = std::max(digits, std::to_string(match.line).size());
+  }
+  return static_cast<int>(digits);
+}
+
+void FindResultsView::AddMatches(const std::vector<FindMatch> &batch) {
+  m_matches.insert(m_matches.end(), batch.begin(), batch.end());
+  const int width = std::max(m_lineWidth, GetMaxLineDigits(batch));
+  if (width == m_lineWidth) {
+    Append(batch);
+    return;
+  }
+  // A longer line number: the ones that are shown are written again, so that
+  // the numbers stay aligned on the right.
+  m_lineWidth = width;
+  RenderMatches();
+}
+
+void FindResultsView::RenderReferences() {
+  const int firstLine = m_text->GetFirstVisibleLine();
+  RenderMatches();
   AppendMessage(wxEmptyString, wxSTC_STYLE_DEFAULT);
   AppendMessage(
-      m_references.empty()
+      m_matches.empty()
           ? wxString(_("No references"))
           : wxString::Format(
                 _("%s in %s"),
@@ -237,7 +269,7 @@ void FindResultsView::RenderReferences() {
                     m_matchCount),
                 wxString::Format(wxPLURAL("%zu file", "%zu files", m_fileCount),
                                  m_fileCount)),
-      m_references.empty() ? kStyleWarn : kStyleDone);
+      m_matches.empty() ? kStyleWarn : kStyleDone);
   m_text->SetFirstVisibleLine(firstLine);
 }
 
@@ -249,9 +281,9 @@ void FindResultsView::StartReadingLines() {
     return;
   }
   std::vector<LinePlace> places;
-  for (size_t i = 0; i < m_references.size(); ++i) {
-    places.push_back({i, m_references[i].path, m_references[i].line,
-                      m_references[i].column});
+  for (size_t i = 0; i < m_matches.size(); ++i) {
+    places.push_back(
+        {i, m_matches[i].path, m_matches[i].line, m_matches[i].column});
   }
   m_linesChanged = false;
   m_reader.Start(m_account, std::move(places));
@@ -259,14 +291,14 @@ void FindResultsView::StartReadingLines() {
 
 void FindResultsView::OnLines(LineReadEvent &event) {
   if (event.GetInt() != m_reader.GetGeneration() || m_readAgain ||
-      m_references.empty()) {
+      m_matches.empty()) {
     return; // Of a reading that was replaced or cleared
   }
   for (const LineText &line : event.GetLines()) {
-    if (line.index >= m_references.size()) {
+    if (line.index >= m_matches.size()) {
       continue;
     }
-    FindMatch &match = m_references[line.index];
+    FindMatch &match = m_matches[line.index];
     match.text = line.text;
     match.matchStart = line.matchStart;
     match.matchLength = m_wordLength;
@@ -287,14 +319,14 @@ void FindResultsView::OnLinesDone(LineReadEvent &event) {
     return;
   }
   m_renderTimer.Stop();
-  if (m_linesChanged && !m_references.empty()) {
+  if (m_linesChanged && !m_matches.empty()) {
     m_linesChanged = false;
     RenderReferences();
   }
 }
 
 void FindResultsView::OnRenderTimer(wxTimerEvent &) {
-  if (m_linesChanged && !m_references.empty()) {
+  if (m_linesChanged && !m_matches.empty()) {
     m_linesChanged = false;
     RenderReferences();
   }
@@ -318,11 +350,12 @@ void FindResultsView::OnClear(wxCommandEvent &) {
   m_query.reset();
   m_root.clear();
   m_hasResults = false;
+  m_lineWidth = 0;
   m_reader.Cancel();
   m_readAgain = false;
   m_renderTimer.Stop(); // What is on its way is for what was cleared
   m_linesChanged = false;
-  m_references.clear();
+  m_matches.clear();
   Clear();
 }
 
@@ -334,7 +367,7 @@ void FindResultsView::OnBatch(FindEvent &event) {
   if (event.GetInt() != m_generation) {
     return; // Of a search that was replaced or cleared: its answer came late
   }
-  Append(event.GetMatches());
+  AddMatches(event.GetMatches());
 }
 
 void FindResultsView::OnDone(FindEvent &event) {
@@ -438,7 +471,8 @@ void FindResultsView::AppendQuery(const Account &account,
   if (!query.exclude.empty()) {
     banner += wxString::Format(_("  exclude: %s"), query.exclude);
   }
-  AppendMessage(banner, kStyleTitle);
+  m_title = banner;
+  AppendMessage(m_title, kStyleTitle);
 }
 
 void FindResultsView::Append(const std::vector<FindMatch> &matches) {
@@ -463,12 +497,13 @@ void FindResultsView::AppendMatch(Styled *out, const FindMatch &match) {
   if (match.text.empty()) {
     // A place that something else found, whose line is not read yet: the line
     // and the column are all there is to show.
-    out->Add(wxString::Format("  %d:%d\n", match.line, match.column),
-             kStyleLine);
+    out->Add(
+        wxString::Format("  %*d:%d\n", m_lineWidth, match.line, match.column),
+        kStyleLine);
     m_rows.push_back({match.path, match.line, match.column, 0});
     return;
   }
-  out->Add(wxString::Format("  %d: ", match.line), kStyleLine);
+  out->Add(wxString::Format("  %*d: ", m_lineWidth, match.line), kStyleLine);
   // The text before the match, the match, and the rest.
   const int start = std::clamp<int>(match.matchStart, 0, match.text.length());
   const int length =

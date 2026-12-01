@@ -122,6 +122,13 @@ private:
   void Activate(int line);
   // Puts the references in the order of the files and of the lines.
   void SortReferences();
+  // Adds `batch` to the matches that are shown. A line number that is longer
+  // than the ones so far writes everything again (see RenderMatches()).
+  void AddMatches(const std::vector<FindMatch> &batch);
+  // Writes the title and every match again, keeping the first line that shows.
+  void RenderMatches();
+  // The most digits that a line number of `matches` has.
+  int GetMaxLineDigits(const std::vector<FindMatch> &matches) const;
   // Makes the text of the references again (the title, the places, the
   // summary), keeping the first line that shows.
   void RenderReferences();
@@ -141,11 +148,14 @@ private:
   wxString m_root;
   bool m_hasResults{false};
 
-  // The references on the screen (Kind::kReferences): the line of the title,
-  // the places, and the length of the word at each of them. The text of their
-  // lines is read by m_reader; what came is shown again after a moment.
+  // The matches on the screen (of a search, or the references of
+  // Kind::kReferences): the line of the title, the places, and the length of
+  // the word at each of them. The text of their lines is read by m_reader; what
+  // came is shown again after a moment.
   wxString m_title;
-  std::vector<FindMatch> m_references;
+  std::vector<FindMatch> m_matches;
+  // The width of the line numbers: they are aligned on the right.
+  int m_lineWidth{0};
   int m_wordLength{0};
   FileLineReader m_reader;
   wxTimer m_renderTimer;
