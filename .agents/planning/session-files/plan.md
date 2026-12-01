@@ -192,7 +192,7 @@ and 5; the tab group of the files is gone.
 - [x] `ISession`, `IManager::GetActiveSession()`, `GetAllSessions()`, `FindSessionByUID()`,
       `IEditor::GetSession()`; `KennelManager` implements them; `FilePage` drops
       `m_sessionAccount` and `ResolveSessionAccount()`.
-- [ ] The page switcher with its two scopes (above); the group column of a file is its session.
+- [ ] The page switcher: DECIDED (2026-12-01) to keep it as it is for now: one list of every session and file by recency (top and inner tabs). The two scopes above are not built. Open: the group column of a file (now "Files") could show its session.
 - [ ] The files of a closed file: the page used before is shown (in its host).
 
 ### Phase 4 - Closing
