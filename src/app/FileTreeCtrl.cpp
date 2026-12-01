@@ -737,7 +737,7 @@ wxString FileTreeCtrl::NormalizeRoot(const wxString &dir) const {
   // The provider starts in the share of the distribution ("\\wsl$\distro\..."),
   // the entries are Linux paths.
   wxString path = dir;
-  const wxString share = wxString::Format(R"(\\wsl$\%s)", m_account.m_name);
+  const wxString share = wxString::Format(R"(\\wsl$\%s)", m_account.GetName());
   if (path.StartsWith(share)) {
     path = path.Mid(share.length());
   }
@@ -871,7 +871,7 @@ void FileTreeCtrl::OnContextMenu(wxDataViewEvent &event) {
   // it. A WSL path is a Linux path: Windows needs the path of its share.
   const bool isLocal = !m_account.IsRemote();
   const wxString localPath =
-      m_account.IsWSL() ? wsl::ToWindowsPath(m_account.m_name, path) : path;
+      m_account.IsWSL() ? wsl::ToWindowsPath(m_account.GetName(), path) : path;
   if (isLocal && !isFolder) {
     separate();
     menu.Append(kIdOpenDefault, _("Open with Default App"));

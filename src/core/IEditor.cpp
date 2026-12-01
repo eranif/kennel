@@ -1,21 +1,16 @@
 #include "core/IEditor.h"
 
 #include "core/ISession.h"
+#include "core/Logger.h"
 
-std::optional<LspServerKey> IEditor::GetServerKey() const {
+std::optional<LspServerKey> IEditor::GeLspServerKey() const {
   const ISession *session = GetSession();
   const std::optional<LspKind> kind = GetServerKind();
   if (session == nullptr || !kind) {
+    KLOG_DEBUG() << "Could not build LSP Key, null session or none: LspKind";
     return std::nullopt;
   }
-  // A file of another machine, or outside the folder of the session, gets no
-  // server: the server would be started on the wrong machine, or in the wrong
-  // root.
   const Account account = session->GetAccount();
-  if (account.GetId() != GetAccount().GetId() ||
-      !account.IsInRootDir(GetFilePath())) {
-    return std::nullopt;
-  }
   return LspServerKey{account, *kind};
 }
 

@@ -207,6 +207,6 @@ private:
 
 // The provider that lists the files of `account`: the local file system, the
 // file system of a WSL distro, or a remote host (over ssh). It starts in
-// `account.m_rootDir`, or in the default folder of the kind of account.
+// `account.GetRootDir()`, or in the default folder of the kind of account.
 std::unique_ptr<FileProvider> CreateFileProvider(const Account &account,
                                                  bool dirsOnly = false);

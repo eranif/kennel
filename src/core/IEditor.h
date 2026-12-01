@@ -48,11 +48,8 @@ public:
   virtual ISession *GetSession() const = 0;
 
   // The language server of the file, made from the account of GetSession() and
-  // from GetLanguageId(). Nothing for a file that has no language server (no
-  // language, an untitled page, a diff), and nothing for a file that is not on
-  // the machine of its session, or not inside its folder: no server is started
-  // on the wrong machine.
-  std::optional<LspServerKey> GetServerKey() const;
+  // from GetLanguageId()
+  std::optional<LspServerKey> GeLspServerKey() const;
 
 private:
   // The server that serves the language of the file, if there is one.

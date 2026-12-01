@@ -115,9 +115,9 @@ private:
 // From the side bar (SideView), on the EventNotifier:
 //   wxEVT_SESSION_SIDE_DIR_CHANGED: the user chose another folder for the files
 //                                of the session GetRef():
-//                                GetAccount().m_rootDir is the folder. The page
-//                                keeps it in its session (it is saved), and
-//                                wxEVT_PAGE_ADDED has it the next time.
+//                                GetAccount().GetRootDir() is the folder. The
+//                                page keeps it in its session (it is saved),
+//                                and wxEVT_PAGE_ADDED has it the next time.
 //                                Never sent for a terminal (it follows its
 //                                shell).
 // (A file that is showing is reported with wxEVT_FILE_REVEAL, see FileEvent.)

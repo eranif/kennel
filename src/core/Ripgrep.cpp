@@ -66,11 +66,11 @@ wxString InstallDir() { return "$HOME/.kennel/bin"; }
 
 wxString ExecutableOf(const Account &account) {
   const ToolDescription &tool = Tool();
-  switch (account.m_type) {
+  switch (account.GetType()) {
   case HostType::kRemote:
     return InstallDir() + "/" + tool.binary;
   case HostType::kWSL: {
-    const wxString home = wsl::HomeDir(account.m_name);
+    const wxString home = wsl::HomeDir(account.GetName());
     return home.empty() ? wxString() : home + "/.kennel/bin/" + tool.binary;
   }
   case HostType::kLocalHost:

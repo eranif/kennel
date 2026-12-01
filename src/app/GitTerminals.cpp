@@ -90,13 +90,13 @@ GitTerminals::GetTerminalOptions(const Account &account,
     // The shell of the distribution, as the list of terminals has it.
     options.shellCommand.clear();
     for (const auto &[name, command] : ::FindShells().shells) {
-      if (wsl::DistroOf(command) == account.m_name) {
+      if (wsl::DistroOf(command) == account.GetName()) {
         options.shellCommand = command;
         break;
       }
     }
     if (options.shellCommand.empty()) {
-      KLOG_WARN() << "No shell for the WSL distribution " << account.m_name;
+      KLOG_WARN() << "No shell for the WSL distribution " << account.GetName();
       wxMessageBox(wxString::Format(_("No shell found for '%s'"),
                                     account.GetDisplayName()),
                    "Kennel", wxOK | wxICON_ERROR);
@@ -125,7 +125,7 @@ wxTerminalViewCtrl *GitTerminals::Create(int panelId, const Account &account,
   terminal.interceptor = std::make_unique<AcceleratorInterceptor>(view);
   view->EnsureStarted();
   if (account.IsRemote()) {
-    view->SendCommand(SshLoginCommand(account.m_name, account.m_user));
+    view->SendCommand(SshLoginCommand(account.GetName(), account.GetUser()));
   }
   return view;
 }

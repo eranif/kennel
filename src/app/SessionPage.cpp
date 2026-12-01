@@ -1300,7 +1300,7 @@ void SessionPage::OnTerminalLink(wxTerminalEvent &evt) {
       searchDirs.push_back("$HOME/.kennel/sessions");
     }
     GetMainFrame()->GetMainView()->GetSessionsBook()->FindOrOpenFile(
-        Account::Remote(account.m_name, account.m_user),
+        Account::Remote(account.GetName(), account.GetUser()),
         ParseFileLocation(text), searchDirs);
     return;
   }
@@ -2121,7 +2121,7 @@ wxString SessionPage::GetFindWhat() const {
 
 SearchTarget SessionPage::GetSearchTarget() const {
   const Account account = GetAccount();
-  return {account, account.m_rootDir};
+  return {account, account.GetRootDir()};
 }
 
 void SessionPage::ShowFind() {

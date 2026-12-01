@@ -149,7 +149,7 @@ bool IsSupportedDir(const wxString &dir) {
 // reaches itself (a WSL share, this machine). Empty if unknown.
 wxString HomeOf(const Account &account) {
   if (account.IsWSL()) {
-    return wsl::HomeDir(account.m_name);
+    return wsl::HomeDir(account.GetName());
   }
   return wxFileName::GetHomeDir();
 }
@@ -239,7 +239,8 @@ StatusOr<bool> VersionMatches(const Account &account, const wxString &path,
 Status WriteFile(const Account &account, const wxString &path,
                  const std::string &data) {
   if (account.IsRemote()) {
-    return SftpClient::PutFile(account.m_name, account.m_user, path, data);
+    return SftpClient::PutFile(account.GetName(), account.GetUser(), path,
+                               data);
   }
   const wxString absolute = AbsolutePath(account, path);
   if (absolute.empty()) {
@@ -247,8 +248,9 @@ Status WriteFile(const Account &account, const wxString &path,
         _("Could not find the home folder on %s"), account.GetDisplayName()));
   }
   // A WSL distribution is written through its share, this machine directly.
-  const wxString native =
-      account.IsWSL() ? wsl::ToWindowsPath(account.m_name, absolute) : absolute;
+  const wxString native = account.IsWSL()
+                              ? wsl::ToWindowsPath(account.GetName(), absolute)
+                              : absolute;
   wxFile file;
   if (!file.Create(native, /*overwrite=*/true)) {
     return Status::Error(wxString::Format(_("Could not create %s"), native));

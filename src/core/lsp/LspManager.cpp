@@ -153,7 +153,7 @@ public:
     EventNotifier::Get()->AddPendingEvent(event);
   }
 
-  const LspServerKey &GetServerKey() const { return m_key; }
+  const LspServerKey &GeLspServerKey() const { return m_key; }
 
   LspServerState m_state{LspServerState::kChecking};
   // Set when the state is kDeclined: the answer is in the stored answers (the
@@ -287,7 +287,7 @@ private:
   void Launch() {
     Tell(wxString::Format(_("Starting %s in %s"),
                           m_key.GetProgram(m_installedPath),
-                          m_key.m_account.m_rootDir));
+                          m_key.m_account.GetRootDir()));
     m_state = LspServerState::kInitializing;
     m_launchedAt = Clock::now();
     m_client =
@@ -501,7 +501,7 @@ bool LspManager::IsClientAvailableFor(IEditor *editor) {
   if (m_isShutdown || editor == nullptr) {
     return false;
   }
-  const std::optional<LspServerKey> key = editor->GetServerKey();
+  const std::optional<LspServerKey> key = editor->GeLspServerKey();
   if (!key) {
     return false;
   }
@@ -519,7 +519,7 @@ bool LspManager::NotifyOpened(IEditor *editor) {
   if (m_isShutdown || editor == nullptr) {
     return false;
   }
-  const std::optional<LspServerKey> key = editor->GetServerKey();
+  const std::optional<LspServerKey> key = editor->GeLspServerKey();
   if (!key) {
     return false;
   }
@@ -538,7 +538,7 @@ std::shared_ptr<LspClient> LspManager::GetReadyClientFor(IEditor *editor) {
   if (m_isShutdown || editor == nullptr) {
     return nullptr;
   }
-  const std::optional<LspServerKey> key = editor->GetServerKey();
+  const std::optional<LspServerKey> key = editor->GeLspServerKey();
   if (!key) {
     return nullptr;
   }
@@ -580,7 +580,7 @@ void LspManager::NotifyClosed(IEditor *editor) {
 }
 
 std::shared_ptr<LspClient> LspManager::FindClient(const IEditor &editor) const {
-  const std::optional<LspServerKey> key = editor.GetServerKey();
+  const std::optional<LspServerKey> key = editor.GeLspServerKey();
   if (!key) {
     return nullptr;
   }
@@ -651,7 +651,7 @@ void LspManager::OnPageMoved(PageViewEvent &event) {
   // A terminal went to another folder.
   for (Page &page : m_pages) {
     if (page.m_type != PageType::kFile && page.m_ref == event.GetRef()) {
-      page.m_workingDir = event.GetAccount().m_rootDir;
+      page.m_workingDir = event.GetAccount().GetRootDir();
     }
   }
   EndUnusedServers();
@@ -673,7 +673,7 @@ bool LspManager::IsNeeded(const LspServerKey &key) const {
     if (page.m_type == PageType::kFile) {
       return key.m_account.IsInRootDir(page.m_path);
     }
-    return page.m_workingDir == key.m_account.m_rootDir;
+    return page.m_workingDir == key.m_account.GetRootDir();
   });
 }
 
@@ -681,7 +681,7 @@ void LspManager::EndUnusedServers(bool force) {
   for (auto it = m_entries.begin(); it != m_entries.end();) {
     // What the user declined stays declined.
     if (it->second->m_state == LspServerState::kDeclined ||
-        (!force && IsNeeded(it->second->GetServerKey()))) {
+        (!force && IsNeeded(it->second->GeLspServerKey()))) {
       ++it;
       continue;
     }

@@ -72,7 +72,7 @@ public:
     if (!m_account.IsRemote()) {
       return {};
     }
-    return {m_account.m_name, m_account.m_user};
+    return {m_account.GetName(), m_account.GetUser()};
   }
   void SetRemoteHostDetails(const RemoteHostDetails &details) {
     m_account = details.host.empty()

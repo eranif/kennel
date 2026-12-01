@@ -213,7 +213,7 @@ void SideView::ApplyToolBarStyle() {
 // ---------------------------------------------------------------------------
 
 wxString SideView::KeyOf(const Account &account) {
-  return account.GetId() + "|" + account.m_rootDir;
+  return account.GetId() + "|" + account.GetRootDir();
 }
 
 SideView::Context *SideView::FindContext(const SessionRef &ref) {
@@ -416,19 +416,19 @@ void SideView::OnSessionPageMoved(PageViewEvent &event) {
   }
   const Account &account = event.GetAccount();
   if (account.GetId() != context->account.GetId() ||
-      account.m_rootDir == context->account.m_rootDir) {
+      account.GetRootDir() == context->account.GetRootDir()) {
     return; // Not the same shell, or not another folder
   }
   // A shell with no known folder keeps the folder it had: the account, the
   // tree and the git panel stay as they are.
-  if (account.m_rootDir.empty()) {
+  if (account.GetRootDir().empty()) {
     return;
   }
   context->account = account;
   if (!account.IsRemote()) {
-    context->tree->SetRoot(account.m_rootDir);
+    context->tree->SetRoot(account.GetRootDir());
   }
-  ReapDriver(context->git->SetRootDir(account.m_rootDir));
+  ReapDriver(context->git->SetRootDir(account.GetRootDir()));
   if (ShownContext() == context) {
     context->git->Activate();
   }
@@ -449,12 +449,12 @@ void SideView::OnChangeFolder(FileEvent &event) {
 
 void SideView::ChangeFolder(const wxString &key, const wxString &dir) {
   const auto it = m_contexts.find(key);
-  if (it == m_contexts.end() || it->second.account.m_rootDir == dir) {
+  if (it == m_contexts.end() || it->second.account.GetRootDir() == dir) {
     return;
   }
   Context &context = it->second;
   Account account = context.account;
-  account.m_rootDir = dir;
+  account.SetRootDir(dir);
 
   // The session that moves: the only one, or the one the user works in.
   const bool single = context.sessions.size() <= 1;
@@ -650,9 +650,9 @@ bool SideView::GetTreePath(const Context &context, const Account &account,
     return true;
   }
   if (context.account.IsLocalHost() && account.IsWSL()) {
-    *path = wsl::ToWindowsPath(account.m_name, filePath);
+    *path = wsl::ToWindowsPath(account.GetName(), filePath);
     return true;
   }
   return context.account.IsWSL() && account.IsLocalHost() &&
-         wsl::ToLinuxPath(context.account.m_name, filePath, path);
+         wsl::ToLinuxPath(context.account.GetName(), filePath, path);
 }

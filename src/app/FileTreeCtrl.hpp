@@ -106,7 +106,7 @@ class FileTreeChangedEvent;
 // listed by ConnectAsync() (the connection takes seconds).
 class FileTreeCtrl : public wxPanel {
 public:
-  // The tree starts in account.m_rootDir (the default folder of the kind of
+  // The tree starts in account.GetRootDir() (the default folder of the kind of
   // account when it is empty).
   FileTreeCtrl(wxWindow *parent, const Account &account);
   ~FileTreeCtrl() override;

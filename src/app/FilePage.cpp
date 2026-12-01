@@ -320,7 +320,7 @@ void FilePage::RequestSemanticHighlights() {
 void FilePage::NotifyLanguageServer() {
   // A file that no server will ever have (another language, an untitled page)
   // waits for nothing.
-  if (!GetServerKey()) {
+  if (!GeLspServerKey()) {
     // (After a Save As the old file was closed on its server.)
     m_lspState = EditorLspState::kInit;
     m_lspRequestIds.clear();

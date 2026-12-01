@@ -23,7 +23,7 @@ wxDEFINE_EVENT(wxEVT_LSP_CLIENT_FAILED, wxCommandEvent);
 
 LspClient::LspClient(const LspServerKey &key, const wxString &program)
     : m_key(key), m_server(this, key.GetTransportType(), key.m_kind, program,
-                           key.m_account.m_name, key.m_account.m_user),
+                           key.m_account.GetName(), key.m_account.GetUser()),
       m_framer(this) {}
 
 LspClient::~LspClient() = default;
@@ -69,7 +69,7 @@ Status LspClient::SendInitialize() {
       {"processId", static_cast<int>(wxGetProcessId())},
       {"clientInfo", {{"name", "Kennel"}}},
       {"rootUri",
-       LspUri(m_key.m_account.m_rootDir).GetUri().ToStdString(wxConvUTF8)},
+       LspUri(m_key.m_account.GetRootDir()).GetUri().ToStdString(wxConvUTF8)},
       {"capabilities", json::parse(GetClientCapabilities())},
   };
   m_initializeId = 1;

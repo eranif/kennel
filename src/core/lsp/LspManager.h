@@ -85,7 +85,7 @@ public:
   bool IsClientAvailableFor(IEditor *editor);
 
   // The file of the editor was loaded. The manager only finds the server of the
-  // file (IEditor::GetServerKey()), starting it when there is none, and gives
+  // file (IEditor::GeLspServerKey()), starting it when there is none, and gives
   // the call to its client (LspClient::NotifyOpened()). Returns whether the
   // server has the file now. False when there is no client yet (nothing is
   // kept: the editor tells it again when wxEVT_LSP_SERVER_READY comes), or the
@@ -98,7 +98,7 @@ public:
   void NotifyClosed(IEditor *editor);
 
   // The editor wants the semantic highlights of its text. The manager only
-  // finds the server of the file (IEditor::GetServerKey()) and gives the call
+  // finds the server of the file (IEditor::GeLspServerKey()) and gives the call
   // to its client (LspClient::GetSemanticHighlightsFor()): it starts the server
   // when there is none (check, install if the user agrees, launch, handshake).
   // The answer comes as wxEVT_LSP_SEMANTIC_TOKENS with the returned ID. Nothing

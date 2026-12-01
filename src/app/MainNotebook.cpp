@@ -473,7 +473,7 @@ void MainNotebook::OnSideDirChanged(PageViewEvent &event) {
   event.Skip();
   const SessionRef &ref = event.GetRef();
   if (SessionPage *page = FindSession(ref.groupName, ref.name)) {
-    page->GetSession().sideDir = event.GetAccount().m_rootDir;
+    page->GetSession().sideDir = event.GetAccount().GetRootDir();
     SyncWorkspaceSoon();
   }
 }
@@ -490,11 +490,11 @@ FilePage *
 MainNotebook::FindOrOpenFile(const Account &account, const FileLocation &where,
                              const std::vector<wxString> &searchDirs) {
   const bool remote = account.IsRemote();
-  const RemoteHostDetails host{account.m_name, account.m_user};
+  const RemoteHostDetails host{account.GetName(), account.GetUser()};
   // The path of the page: a Windows path for a WSL file.
   const wxString path = remote || !account.IsWSL()
                             ? where.path
-                            : wsl::ToWindowsPath(account.m_name, where.path);
+                            : wsl::ToWindowsPath(account.GetName(), where.path);
   const wxString key = remote ? FileEvent::MakeKey(where.path, host)
                               : wxFileName(path).GetFullPath();
 
@@ -585,10 +585,10 @@ wxString MainNotebook::GetReadOnlyPath(const FileEvent &event,
   const Account &account = event.GetAccount();
   wxString path = event.GetPath();
   if (account.IsRemote()) {
-    *remote = {account.m_name, account.m_user};
+    *remote = {account.GetName(), account.GetUser()};
   } else {
     if (account.IsWSL()) {
-      path = wsl::ToWindowsPath(account.m_name, path);
+      path = wsl::ToWindowsPath(account.GetName(), path);
     }
     path = wxFileName(path).GetFullPath();
   }
@@ -740,7 +740,8 @@ SessionHost *MainNotebook::FindOwnerHost(const Account &account,
     if (!host->OwnsFile(account, path)) {
       continue;
     }
-    const size_t length = host->GetSessionPage()->GetAccount().m_rootDir.size();
+    const size_t length =
+        host->GetSessionPage()->GetAccount().GetRootDir().size();
     if (best == nullptr || length > bestLength) {
       best = host;
       bestLength = length;
@@ -1242,10 +1243,10 @@ SessionPage *MainNotebook::AddSession(SessionPage *page) {
   Account account = page->GetAccount();
   if (!session.plainTerminal && !session.sideDir.empty() &&
       (!account.IsLocalHost() || ::wxDirExists(session.sideDir))) {
-    account.m_rootDir = session.sideDir;
+    account.SetRootDir(session.sideDir);
   }
   SendPageEvent(wxEVT_PAGE_ADDED, ref, account, {}, PageActivity::None,
-                page->GetAccount().m_rootDir, page->GetPageType());
+                page->GetAccount().GetRootDir(), page->GetPageType());
   return page;
 }
 
@@ -1338,7 +1339,8 @@ void MainNotebook::SendSessionRemoved(SessionPage *page) {
   SendPageEvent(
       wxEVT_PAGE_REMOVED,
       SessionRef{page->GetSession().groupName, page->GetSession().name},
-      account, {}, PageActivity::None, account.m_rootDir, page->GetPageType());
+      account, {}, PageActivity::None, account.GetRootDir(),
+      page->GetPageType());
 }
 
 // ---------------------------------------------------------------------------
@@ -3335,7 +3337,7 @@ SearchTarget MainNotebook::GetSearchTarget() const {
       continue;
     }
     for (const wxString &root :
-         {account.m_rootDir, session->GetSession().sideDir}) {
+         {account.GetRootDir(), session->GetSession().sideDir}) {
       if (IsWorkspaceRoot(root, target.account.IsLocalHost()) &&
           IsInsideFolder(root, path, ignoreCase) &&
           Unixish(root).length() > Unixish(best).length()) {

@@ -93,18 +93,18 @@ wxString FullPath(const Account &account, const wxString &root,
 // Whether git can run for `account`: it needs a working folder (written with
 // "~" it is not supported yet).
 bool HasFolder(const Account &account) {
-  return !account.m_rootDir.empty() && !account.m_rootDir.StartsWith("~");
+  return !account.GetRootDir().empty() && !account.GetRootDir().StartsWith("~");
 }
 
 // The driver for the files of `account`, which has a folder (see HasFolder()).
 std::unique_ptr<GitDriver> MakeDriver(const Account &account) {
-  const wxString &folder = account.m_rootDir;
+  const wxString &folder = account.GetRootDir();
   if (account.IsRemote()) {
-    return std::make_unique<GitDriverSSH>(account.m_name, account.m_user,
+    return std::make_unique<GitDriverSSH>(account.GetName(), account.GetUser(),
                                           folder);
   }
   if (account.IsWSL()) {
-    return std::make_unique<GitDriverWSL>(account.m_name, folder);
+    return std::make_unique<GitDriverWSL>(account.GetName(), folder);
   }
   return std::make_unique<GitDriverLocal>(folder);
 }
@@ -202,7 +202,7 @@ std::unique_ptr<GitDriver> GitPanel::ReleaseDriver() {
 }
 
 std::unique_ptr<GitDriver> GitPanel::SetRootDir(const wxString &dir) {
-  m_account.m_rootDir = dir;
+  m_account.SetRootDir(dir);
   m_hasFolder = HasFolder(m_account);
   m_status = GitStatus{};
   m_message = m_hasFolder ? _("Loading...") : _("No working folder");
@@ -437,7 +437,7 @@ void GitPanel::ChangeFolder() {
   }
   wxString dir = dlg.GetPath();
   dir.Trim(true).Trim(false);
-  if (dir.empty() || dir == m_account.m_rootDir) {
+  if (dir.empty() || dir == m_account.GetRootDir()) {
     return;
   }
   FileEvent change{wxEVT_GITVIEW_CHANGE_FOLDER};
@@ -670,7 +670,7 @@ void GitPanel::OpenWithDefaultApp(const Row &row) {
   wxString path = FullPath(m_account, m_status.root, row.path);
   if (m_account.IsWSL()) {
     // A WSL path is a Linux path: Windows needs the path of its share.
-    path = wsl::ToWindowsPath(m_account.m_name, path);
+    path = wsl::ToWindowsPath(m_account.GetName(), path);
   }
   ::wxLaunchDefaultApplication(path);
 }

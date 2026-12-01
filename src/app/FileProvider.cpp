@@ -254,18 +254,17 @@ void RemoteFilesProvider::Up() {
 
 std::unique_ptr<FileProvider> CreateFileProvider(const Account &account,
                                                  bool dirsOnly) {
-  switch (account.m_type) {
+  switch (account.GetType()) {
   case HostType::kWSL:
-    return std::make_unique<WSLFilesProvider>(account.m_name, account.m_rootDir,
-                                              dirsOnly);
+    return std::make_unique<WSLFilesProvider>(account.GetName(),
+                                              account.GetRootDir(), dirsOnly);
   case HostType::kRemote:
     return std::make_unique<RemoteFilesProvider>(
-        std::make_shared<KennelRemote>(account.m_name, account.m_user),
-        account.m_name, account.m_user, account.m_rootDir, dirsOnly);
+        std::make_shared<KennelRemote>(account.GetName(), account.GetUser()),
+        account.GetName(), account.GetUser(), account.GetRootDir(), dirsOnly);
   case HostType::kLocalHost:
     break;
   }
   return std::make_unique<LocalFilesProvider>(
-      account.m_rootDir.empty() ? ::wxGetHomeDir() : account.m_rootDir,
-      dirsOnly);
+      account.GetRootDir(::wxGetHomeDir()), dirsOnly);
 }

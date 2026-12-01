@@ -11,7 +11,7 @@ StatusOr<ShellResult> RunShell(const Account &account,
                                std::chrono::seconds timeout) {
   if (account.IsRemote()) {
     auto reply = SshClient::Execute(
-        account.m_name, account.m_user,
+        account.GetName(), account.GetUser(),
         wxString::FromUTF8("sh -c " + ShellQuote(script)), timeout);
     if (!reply.ok()) {
       return reply.status();
@@ -25,7 +25,8 @@ StatusOr<ShellResult> RunShell(const Account &account,
 
   std::vector<std::string> argv;
   if (account.IsWSL()) {
-    argv = {"wsl.exe", "-d", account.m_name.ToStdString(wxConvUTF8), "--exec"};
+    argv = {"wsl.exe", "-d", account.GetName().ToStdString(wxConvUTF8),
+            "--exec"};
   }
   argv.push_back("sh");
   argv.push_back("-c");

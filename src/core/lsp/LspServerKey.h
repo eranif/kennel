@@ -60,7 +60,7 @@ struct LspServerKey {
   // "clangd(machine=LocalHost, rootDir=C:/src/app)".
   wxString GetKey() const {
     return GetKindName() + "(machine=" + GetMachine() +
-           ", rootDir=" + m_account.m_rootDir + ")";
+           ", rootDir=" + m_account.GetRootDir() + ")";
   }
 
   // The question "Install the server on this machine?" (it is the same for

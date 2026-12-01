@@ -456,7 +456,7 @@ void FindInFiles::Run(Account account, FindQuery query, int generation) {
     const std::string command = "sh -c " + ShellQuote(script);
     std::string errorText;
     auto reply = SshClient::ExecuteStreaming(
-        account.m_name, account.m_user, wxString::FromUTF8(command),
+        account.GetName(), account.GetUser(), wxString::FromUTF8(command),
         [&](const std::string &out, const std::string &err) {
           if (errorText.size() < kMaxErrorText) {
             errorText += err;
@@ -472,7 +472,7 @@ void FindInFiles::Run(Account account, FindQuery query, int generation) {
   } else {
     std::vector<std::string> argv;
     if (account.IsWSL()) {
-      argv = {"wsl.exe", "-d", account.m_name.ToStdString(wxConvUTF8),
+      argv = {"wsl.exe", "-d", account.GetName().ToStdString(wxConvUTF8),
               "--exec"};
     }
     argv.push_back(exe.ToStdString(wxConvUTF8));

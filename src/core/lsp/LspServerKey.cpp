@@ -8,7 +8,7 @@
 #include <wx/filename.h>
 
 TransportType LspServerKey::GetTransportType() const {
-  switch (m_account.m_type) {
+  switch (m_account.GetType()) {
   case HostType::kWSL:
     return TransportType::kWsl;
   case HostType::kRemote:
@@ -86,9 +86,9 @@ wxString LspServerKey::GetProgram(const wxString &installedPath) const {
     return installedPath;
   }
   const wxString rest = installedPath.Mid(kHome.size());
-  switch (m_account.m_type) {
+  switch (m_account.GetType()) {
   case HostType::kWSL:
-    return wsl::HomeDir(m_account.m_name) + rest;
+    return wsl::HomeDir(m_account.GetName()) + rest;
   case HostType::kRemote:
     return installedPath;
   case HostType::kLocalHost:
@@ -107,24 +107,25 @@ wxString LspServerKey::GetShortName() const {
 }
 
 wxString LspServerKey::GetLongName() const {
-  return GetKindName() + "@" + GetMachine() + wxT(" • ") + m_account.m_rootDir;
+  return GetKindName() + "@" + GetMachine() + wxT(" • ") +
+         m_account.GetRootDir();
 }
 
 wxString LspServerKey::GetShortMachineName() const {
-  switch (m_account.m_type) {
+  switch (m_account.GetType()) {
   case HostType::kLocalHost:
     return "LocalHost";
   case HostType::kWSL:
-    return m_account.m_name;
+    return m_account.GetName();
   case HostType::kRemote:
     break;
   }
-  const wxString first = m_account.m_name.BeforeFirst('.');
-  return first.IsNumber() ? m_account.m_name : first;
+  const wxString first = m_account.GetName().BeforeFirst('.');
+  return first.IsNumber() ? m_account.GetName() : first;
 }
 
 wxString LspServerKey::GetRootFolderName() const {
-  wxString dir = m_account.m_rootDir;
+  wxString dir = m_account.GetRootDir();
   while (dir.length() > 1 && (dir.EndsWith("/") || dir.EndsWith("\\"))) {
     dir.RemoveLast();
   }
