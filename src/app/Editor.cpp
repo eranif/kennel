@@ -782,12 +782,21 @@ wxString Editor::GetSemanticWordsText(LspSemanticType type) const {
   return joined;
 }
 
+namespace {
+wxColour GetClassColour(const wxTerminalTheme &theme) {
+  return theme.IsDark() ? theme.yellow : theme.yellow.ChangeLightness(80);
+}
+wxColour GetVariableColour(const wxTerminalTheme &theme) { return theme.red; }
+wxColour GetFunctionColour(const wxTerminalTheme &theme) { return theme.blue; }
+} // namespace
+
 void Editor::ApplySemanticWordsCppLexer() {
   // The sets of the C++ lexer: 1 is "secondary" (wxSTC_C_WORD2, already
   // styled), 3 is the global classes.
   m_ctrl->SetKeyWords(1, GetSemanticWordsText(LspSemanticType::kFunction));
   m_ctrl->SetKeyWords(3, GetSemanticWordsText(LspSemanticType::kClass));
-  AddProperty(m_ctrl, wxSTC_C_GLOBALCLASS, m_theme.bg, m_theme.cyan);
+  AddProperty(m_ctrl, wxSTC_C_WORD2, m_theme.bg, GetFunctionColour(m_theme));
+  AddProperty(m_ctrl, wxSTC_C_GLOBALCLASS, m_theme.bg, GetClassColour(m_theme));
 
   // The variables: a style of their own, under the identifiers.
   m_ctrl->FreeSubStyles();
@@ -795,7 +804,7 @@ void Editor::ApplySemanticWordsCppLexer() {
   if (variables >= 0) {
     m_ctrl->SetIdentifiers(variables,
                            GetSemanticWordsText(LspSemanticType::kVariable));
-    AddProperty(m_ctrl, variables, m_theme.bg, m_theme.brightBlue);
+    AddProperty(m_ctrl, variables, m_theme.bg, GetVariableColour(m_theme));
   }
   // The lexer reads the words again.
   m_ctrl->Colourise(0, -1);
@@ -807,9 +816,9 @@ void Editor::ApplySemanticWordsRust() {
   m_ctrl->SetKeyWords(3, GetSemanticWordsText(LspSemanticType::kClass));
   m_ctrl->SetKeyWords(4, GetSemanticWordsText(LspSemanticType::kFunction));
   m_ctrl->SetKeyWords(5, GetSemanticWordsText(LspSemanticType::kVariable));
-  AddProperty(m_ctrl, wxSTC_RUST_WORD4, m_theme.bg, m_theme.cyan);
-  AddProperty(m_ctrl, wxSTC_RUST_WORD5, m_theme.bg, m_theme.blue);
-  AddProperty(m_ctrl, wxSTC_RUST_WORD6, m_theme.bg, m_theme.brightBlue);
+  AddProperty(m_ctrl, wxSTC_RUST_WORD4, m_theme.bg, GetClassColour(m_theme));
+  AddProperty(m_ctrl, wxSTC_RUST_WORD5, m_theme.bg, GetFunctionColour(m_theme));
+  AddProperty(m_ctrl, wxSTC_RUST_WORD6, m_theme.bg, GetVariableColour(m_theme));
   m_ctrl->Colourise(0, -1);
 }
 
@@ -825,9 +834,9 @@ void Editor::ApplySemanticWordsPython() {
                            GetSemanticWordsText(LspSemanticType::kClass));
     m_ctrl->SetIdentifiers(first + 2,
                            GetSemanticWordsText(LspSemanticType::kVariable));
-    AddProperty(m_ctrl, first, m_theme.bg, m_theme.blue);
-    AddProperty(m_ctrl, first + 1, m_theme.bg, m_theme.cyan);
-    AddProperty(m_ctrl, first + 2, m_theme.bg, m_theme.brightBlue);
+    AddProperty(m_ctrl, first, m_theme.bg, GetFunctionColour(m_theme));
+    AddProperty(m_ctrl, first + 1, m_theme.bg, GetClassColour(m_theme));
+    AddProperty(m_ctrl, first + 2, m_theme.bg, GetVariableColour(m_theme));
   }
   m_ctrl->Colourise(0, -1);
 }
@@ -844,8 +853,8 @@ void Editor::ApplySemanticWordsPhp() {
         first, GetSemanticWordsText(LspSemanticType::kFunction).Lower());
     m_ctrl->SetIdentifiers(
         first + 1, GetSemanticWordsText(LspSemanticType::kClass).Lower());
-    AddProperty(m_ctrl, first, m_theme.bg, m_theme.blue);
-    AddProperty(m_ctrl, first + 1, m_theme.bg, m_theme.cyan);
+    AddProperty(m_ctrl, first, m_theme.bg, GetFunctionColour(m_theme));
+    AddProperty(m_ctrl, first + 1, m_theme.bg, GetClassColour(m_theme));
   }
   m_ctrl->Colourise(0, -1);
 }

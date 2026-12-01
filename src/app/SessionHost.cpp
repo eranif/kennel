@@ -24,10 +24,10 @@ SessionHost::SessionHost(wxWindow *parent) : wxPanel(parent) {
   // The tabs stay at the top; they can be moved, but not dragged out of the
   // notebook (no wxAUI_NB_TAB_SPLIT). No X on a tab: a middle click closes one,
   // and the bar has one X for the tab that is selected.
-  m_book = new wxAuiNotebook(this, wxID_ANY, wxDefaultPosition, wxDefaultSize,
-                             wxAUI_NB_TOP | wxAUI_NB_TAB_MOVE |
-                                 wxAUI_NB_MIDDLE_CLICK_CLOSE |
-                                 wxAUI_NB_CLOSE_BUTTON | wxBORDER_NONE);
+  m_book = new wxAuiNotebook(
+      this, wxID_ANY, wxDefaultPosition, wxDefaultSize,
+      wxAUI_NB_TOP | wxAUI_NB_TAB_MOVE | wxAUI_NB_MIDDLE_CLICK_CLOSE |
+          wxAUI_NB_WINDOWLIST_BUTTON | wxAUI_NB_SCROLL_BUTTONS);
   GetSizer()->Add(m_book, wxSizerFlags(1).Expand());
   ApplyPrefs(AppManager::Get().GetPrefs().tabHeight);
   UpdateTabBar();
