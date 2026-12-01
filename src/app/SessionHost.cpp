@@ -52,6 +52,17 @@ SessionHost::~SessionHost() {
 }
 
 wxString SessionHost::GetSessionTabLabel(const SessionPage &page) const {
+  // What the program of the terminal says. It sets the text: a new line or
+  // another control character would draw badly in a tab.
+  wxString title = page.GetTerminalTitle();
+  for (wxString::iterator it = title.begin(); it != title.end(); ++it) {
+    if (*it < 0x20 || *it == 0x7f) {
+      *it = ' ';
+    }
+  }
+  if (!title.Trim(true).Trim(false).empty()) {
+    return title;
+  }
   const Session &session = page.GetSession();
   if (session.plainTerminal || session.agentName.empty()) {
     return _("Terminal");
@@ -66,8 +77,24 @@ void SessionHost::MarkClosing() { m_closing = true; }
 bool SessionHost::IsClosing() const { return m_closing; }
 
 void SessionHost::AddSessionPage(SessionPage *page) {
-  m_book->AddPage(page, GetSessionTabLabel(*page), /*select=*/false);
+  const wxString label = GetSessionTabLabel(*page);
+  m_book->AddPage(page, label, /*select=*/false);
+  m_book->SetPageToolTip(m_book->FindPage(page), label);
   UpdateTabBar();
+}
+
+void SessionHost::UpdateSessionTab() {
+  const SessionPage *page = GetSessionPage();
+  const int index = page != nullptr ? m_book->FindPage(page) : wxNOT_FOUND;
+  if (index == wxNOT_FOUND) {
+    return;
+  }
+  const wxString label = GetSessionTabLabel(*page);
+  if (m_book->GetPageText(static_cast<size_t>(index)) != label) {
+    m_book->SetPageText(static_cast<size_t>(index), label);
+    // A fixed width tab can cut the title; the tooltip shows all of it.
+    m_book->SetPageToolTip(static_cast<size_t>(index), label);
+  }
 }
 
 SessionPage *SessionHost::GetSessionPage() const {

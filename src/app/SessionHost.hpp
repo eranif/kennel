@@ -38,6 +38,11 @@ public:
   void AddSessionPage(SessionPage *page);
   // The session of this host, or null when it has none (yet).
   SessionPage *GetSessionPage() const;
+  // Gives the tab of the session its text again (see GetSessionTabLabel()):
+  // called when the title of its terminal changes. Does nothing when the text
+  // is the same, as titles change often. It acts on the session of this host,
+  // not on the page that called.
+  void UpdateSessionTab();
   // Whether the session of this host holds the file of `account` at `path` (in
   // the notation of the account): the same machine, and the file is inside the
   // working directory of the session.
@@ -70,7 +75,8 @@ public:
   void SetFocus() override;
 
 private:
-  // The text of the tab of the session: its agent, or "Terminal".
+  // The text of the tab of the session: the title that its terminal set, or
+  // its agent, or "Terminal".
   wxString GetSessionTabLabel(const SessionPage &page) const;
   // The art of the notebook follows the theme, the outline colour and the tab
   // `height`. It does not follow them by itself: a new one for each change.

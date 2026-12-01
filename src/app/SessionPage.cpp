@@ -1229,6 +1229,9 @@ void SessionPage::OnTitleChanged(wxTerminalEvent &evt) {
   m_terminalTitle = evt.GetTitle();
   UpdateStatus();
   UpdateHeader();
+  if (SessionHost *host = GetHost()) {
+    host->UpdateSessionTab(); // Its inner tab shows the title
+  }
 }
 
 void SessionPage::SetStatus(SessionStatus status) {

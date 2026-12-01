@@ -114,6 +114,8 @@ public:
   // The host of this page: the tab of the top bar that holds it and its files.
   // Null for a page of a bottom pane (Clone()), which has no host.
   SessionHost *GetHost() const;
+  // The title that the program in the terminal set (empty before it did).
+  const wxString &GetTerminalTitle() const { return m_terminalTitle; }
   const Session &GetSession() const { return m_session; }
   Session &GetSession() { return m_session; }
   // The folder the shell is in now, or the one the session started in.
