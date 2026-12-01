@@ -942,7 +942,10 @@ PageSwitcherItem MainNotebook::DescribePage(wxWindow *page) const {
     item.label = file->GetTabLabel();
     item.icon = file->GetTabIcon();
     item.dir = file->GetFolder();
-    item.group = kFilesGroupName;
+    // The tab of the top bar that holds the file: its session.
+    if (const int index = FindTabIndex(page); index != wxNOT_FOUND) {
+      item.group = m_book->GetPageText(index);
+    }
   }
   return item;
 }
