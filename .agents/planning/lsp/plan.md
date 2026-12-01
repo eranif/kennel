@@ -265,8 +265,15 @@ stored in `DialogAnswers` and the user takes it back in Settings.
       file), the server is asked 250 ms after the last key, up / down / page keys, Enter jumps
       (`JumpTo()`, Navigate Back returns). It keeps the ID of its last request and drops the rest.
       `IEditor` is found by its UID for each query.
-- [ ] Later: the files of the project in the same list, by name, from `rg --files` on a worker
-      (the user's choice).
+- [x] The files of the project in the same list (built, not tried by running): `FileLister`
+      (`src/core/FileLister.*`, like `FindInFiles`: `rg --files` in the folder of the session of the
+      editor, on this machine, WSL or ssh, on a thread that the object owns, batches as
+      `wxEVT_FILE_LIST_BATCH` / `wxEVT_FILE_LIST_DONE`, at most 100000 files; git-ignored and hidden
+      files are left out). `WorkspaceSymbolDlg` lists it once when it opens and matches each word of
+      the text in the path from the folder (at most 100 rows), a file is a row of the kind File.
+      The files and the symbols are mixed by how well their name fits the text (the same, starts
+      with it, holds it, the rest), the symbols first at the same rank. A file opens at its top.
+      rg must be installed on the machine (Find in Files installs it): else the status bar says so.
 - [ ] Still open from step 2: `$/cancelRequest` for a request that was replaced; what an empty
       query shows (now: nothing, the list is cleared); hide the command when the server has no
       `workspaceSymbolProvider` (`LspClient::GetServerCapabilities()`); show that clangd is still

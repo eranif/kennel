@@ -174,11 +174,6 @@ public:
   // OnDocumentSymbols()). Says so in the status bar when the file has no
   // language server that can answer.
   void ShowOutline();
-  // "Open Resource": a dialog that searches the symbols of the whole workspace
-  // of the language server of this file; the one chosen is opened (a jump, so
-  // Navigate Back returns). Says so in the status bar when the file has no
-  // language server.
-  void ShowWorkspaceSymbols();
   // Saved before a move of the caret that may be taken back (GotoLine() as the
   // user types), and put back with SetViewState(). That also cancels the
   // centring that GotoLine() has still to do.

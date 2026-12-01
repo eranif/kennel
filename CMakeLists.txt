@@ -298,6 +298,7 @@ add_library(
   src/core/TarGz.cpp
   src/core/ZipArchive.cpp
   src/core/Ripgrep.cpp
+  src/core/FileLister.cpp
   src/core/FindInFiles.cpp
   src/core/RemoteInstaller.cpp
   src/core/TmuxCommands.cpp

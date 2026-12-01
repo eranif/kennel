@@ -193,9 +193,10 @@ public:
   // to the one that the user chooses. CanShowOutline() is for the menu.
   void ShowOutline();
   bool CanShowOutline() const;
-  // Open Resource: searches the symbols of the workspace of the file that is
-  // showing, and goes to the one that the user chooses.
-  // CanShowWorkspaceSymbols() is for the menu.
+  // Open Resource: lists the files and the symbols of the workspace of the
+  // session that is showing (whatever page of it shows), and goes to the one
+  // that the user chooses. CanShowWorkspaceSymbols() is for the menu: true
+  // while a session is there.
   void ShowWorkspaceSymbols();
   bool CanShowWorkspaceSymbols() const;
 

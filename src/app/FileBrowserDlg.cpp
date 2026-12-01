@@ -146,6 +146,7 @@ void FileBrowserDlg::ShowListing(std::vector<FileProvider::File> files) {
     m_dvListCtrl->SelectRow(0);
     CallAfter(&FileBrowserDlg::UpdateSelection, m_dvListCtrl->RowToItem(0));
   }
+  dv::AutoSizeColumns(m_dvListCtrl);
   m_dvListCtrl->CallAfter(&wxDataViewListCtrl::SetFocus);
 }
 

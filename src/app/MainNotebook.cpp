@@ -24,11 +24,14 @@
 #include "app/TabIcon.h"
 #include "app/TabPadding.h"
 #include "app/TmuxMachines.hpp"
+#include "app/WorkspaceSymbolDlg.hpp"
 #include "core/AdapterRegistry.h"
 #include "core/AppManager.h"
 #include "core/ClientAdapter.h"
 #include "core/EventNotifier.hpp"
 #include "core/FileOrigin.h"
+#include "core/Globals.hpp"
+#include "core/IManager.h"
 #include "core/JobLog.h"
 #include "core/Logger.h"
 #include "core/PromptFileRemover.h"
@@ -2430,13 +2433,27 @@ bool MainNotebook::CanShowOutline() const {
 }
 
 void MainNotebook::ShowWorkspaceSymbols() {
-  if (auto *file = dynamic_cast<FilePage *>(GetCurrentPage())) {
-    file->ShowWorkspaceSymbols();
+  IManager *manager = GetKennelManager();
+  const ISession *session = manager ? manager->GetActiveSession() : nullptr;
+  if (session == nullptr) {
+    return;
   }
+  // A copy: the dialog runs events, and the session may be closed meanwhile.
+  const Account account = session->GetAccount();
+  WorkspaceSymbolDlg dlg(GetMainFrame(), session->GetSessionUID());
+  if (dlg.ShowModal() != wxID_OK || dlg.GetChosen() == nullptr) {
+    return;
+  }
+  // A jump: the user can come back to where they were (a file; a session page
+  // has no place). The name of a symbol is selected; a file opens at its top.
+  const LspWorkspaceSymbol &chosen = *dlg.GetChosen();
+  JumpTo(GetCurrentPlace(), account,
+         {chosen.path, chosen.symbol.line, chosen.symbol.column, 0,
+          !chosen.isFile});
 }
 
 bool MainNotebook::CanShowWorkspaceSymbols() const {
-  return dynamic_cast<FilePage *>(GetCurrentPage()) != nullptr;
+  return GetActiveHost() != nullptr;
 }
 
 std::optional<NavigationPlace> MainNotebook::GetCurrentPlace() const {

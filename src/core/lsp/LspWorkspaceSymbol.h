@@ -18,6 +18,9 @@ struct LspWorkspaceSymbol {
   // the account of the editor that asked: a Linux path for WSL and for a remote
   // host).
   wxString path;
+  // Not a symbol: a file of the folder (Open Resource lists them with the
+  // symbols). `symbol` has its name, the kind 1 (a file) and the place 1:1.
+  bool isFile{false};
 };
 
 // The answer of LspClient::GetWorkspaceSymbolsFor(): the symbols that fit the
