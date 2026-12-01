@@ -608,7 +608,7 @@ void LspManager::OnPageAdded(PageViewEvent &event) {
   page.m_machine = event.GetAccount().GetId();
   page.m_workingDir = event.GetWorkingDir();
   page.m_path = event.GetPath();
-  page.m_ref = event.GetRef();
+  page.m_ref = event.GetSessionRef();
   m_pages.push_back(std::move(page));
 }
 
@@ -622,7 +622,7 @@ void LspManager::OnPageRemoved(PageViewEvent &event) {
           return page.m_type == PageType::kFile && page.m_machine == machine &&
                  page.m_path == event.GetPath();
         }
-        return page.m_type != PageType::kFile && page.m_ref == event.GetRef();
+        return page.m_type != PageType::kFile && page.m_ref == event.GetSessionRef();
       });
   if (it != m_pages.end()) {
     m_pages.erase(it);
@@ -654,7 +654,7 @@ void LspManager::OnPageRenamed(PageViewEvent &event) {
   }
   for (Page &page : m_pages) {
     if (page.m_type != PageType::kFile && page.m_ref == event.GetOldRef()) {
-      page.m_ref = event.GetRef();
+      page.m_ref = event.GetSessionRef();
     }
   }
 }
@@ -663,7 +663,7 @@ void LspManager::OnPageMoved(PageViewEvent &event) {
   event.Skip();
   // A terminal went to another folder.
   for (Page &page : m_pages) {
-    if (page.m_type != PageType::kFile && page.m_ref == event.GetRef()) {
+    if (page.m_type != PageType::kFile && page.m_ref == event.GetSessionRef()) {
       page.m_workingDir = event.GetAccount().GetRootDir();
     }
   }

@@ -237,7 +237,7 @@ void ActivityView::OnSelectionChanged(wxDataViewEvent &event) {
 
 void ActivityView::OnSessionPageShown(PageViewEvent &event) {
   event.Skip();
-  m_active = event.GetRef();
+  m_active = event.GetSessionRef();
 }
 
 void ActivityView::OnSessionRenamed(PageViewEvent &event) {
@@ -245,7 +245,7 @@ void ActivityView::OnSessionRenamed(PageViewEvent &event) {
   if (event.GetPageType() == PageType::kFile) {
     return; // A file is not a session
   }
-  RenameSession(event.GetOldRef(), event.GetRef());
+  RenameSession(event.GetOldRef(), event.GetSessionRef());
 }
 
 void ActivityView::OnSessionPageRemoved(PageViewEvent &event) {
@@ -253,15 +253,15 @@ void ActivityView::OnSessionPageRemoved(PageViewEvent &event) {
   if (event.GetPageType() == PageType::kFile) {
     return; // A file is not a session
   }
-  if (m_active == event.GetRef()) {
+  if (m_active == event.GetSessionRef()) {
     m_active.reset(); // The session is gone
   }
-  RemoveRow(event.GetRef());
+  RemoveRow(event.GetSessionRef());
 }
 
 void ActivityView::OnSessionPageActivity(PageViewEvent &event) {
   event.Skip();
-  SetActivity(event.GetRef(), event.GetActivity());
+  SetActivity(event.GetSessionRef(), event.GetActivity());
 }
 
 void ActivityView::OnFileReveal(FileEvent &event) {

@@ -32,7 +32,7 @@ public:
 
   wxEvent *Clone() const override { return new PageViewEvent(*this); }
 
-  const SessionRef &GetRef() const { return m_ref; }
+  const SessionRef &GetSessionRef() const { return m_ref; }
   void SetRef(const SessionRef &ref) { m_ref = ref; }
 
   // A rename: the name the page had (GetRef() is the new one).

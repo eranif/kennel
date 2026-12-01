@@ -380,7 +380,7 @@ void SideView::OnSessionPageAdded(PageViewEvent &event) {
   if (event.GetPageType() == PageType::kFile) {
     return; // A file is not a session
   }
-  AddSession(event.GetRef(), event.GetAccount());
+  AddSession(event.GetSessionRef(), event.GetAccount());
 }
 
 void SideView::OnSessionPageRemoved(PageViewEvent &event) {
@@ -388,7 +388,7 @@ void SideView::OnSessionPageRemoved(PageViewEvent &event) {
   if (event.GetPageType() == PageType::kFile) {
     return;
   }
-  RemoveSession(event.GetRef());
+  RemoveSession(event.GetSessionRef());
 }
 
 void SideView::OnSessionRenamed(PageViewEvent &event) {
@@ -396,12 +396,12 @@ void SideView::OnSessionRenamed(PageViewEvent &event) {
   if (event.GetPageType() == PageType::kFile) {
     return; // A file is not a session
   }
-  RenameSession(event.GetOldRef(), event.GetRef());
+  RenameSession(event.GetOldRef(), event.GetSessionRef());
 }
 
 void SideView::OnSessionPageShown(PageViewEvent &event) {
   event.Skip();
-  m_active = event.GetRef();
+  m_active = event.GetSessionRef();
   if (Context *context = FindContext(*m_active)) {
     ShowContext(*context);
   }
@@ -410,7 +410,7 @@ void SideView::OnSessionPageShown(PageViewEvent &event) {
 // A terminal went to another folder: its tree and its git panel go there.
 void SideView::OnSessionPageMoved(PageViewEvent &event) {
   event.Skip();
-  Context *context = FindContext(event.GetRef());
+  Context *context = FindContext(event.GetSessionRef());
   if (context == nullptr || !context->isTerminal) {
     return;
   }

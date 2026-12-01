@@ -466,7 +466,7 @@ void MainNotebook::SendFilePageEvent(wxEventType type, const FilePage *page,
 void MainNotebook::OnShowSessionRequested(PageViewEvent &event) {
   // The user chose a session in the file explorer or the activity view: show
   // it.
-  auto *page = FindPage(event.GetRef());
+  auto *page = FindPage(event.GetSessionRef());
   if (page != nullptr && page != GetCurrentPage()) {
     ShowPage(page);
   }
@@ -474,7 +474,7 @@ void MainNotebook::OnShowSessionRequested(PageViewEvent &event) {
 
 void MainNotebook::OnSideDirChanged(PageViewEvent &event) {
   event.Skip();
-  const SessionRef &ref = event.GetRef();
+  const SessionRef &ref = event.GetSessionRef();
   if (SessionPage *page = FindSession(ref.groupName, ref.name)) {
     page->GetSession().sideDir = event.GetAccount().GetRootDir();
     SyncWorkspaceSoon();
