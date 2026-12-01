@@ -15,6 +15,7 @@
 #include <wx/aui/auibook.h>
 #include <wx/settings.h>
 #include <wx/sizer.h>
+#include <wx/wupdlock.h>
 
 wxDEFINE_EVENT(wxEVT_SESSIONHOST_PAGE_SHOWN, wxCommandEvent);
 
@@ -145,6 +146,8 @@ void SessionHost::SelectPage(const wxWindow *page) {
 }
 
 void SessionHost::AddFile(FilePage *file) {
+  wxWindowUpdateLocker locker{m_book};
+
   m_book->AddPage(file, file->GetTabLabel(), /*select=*/false);
   UpdateFileTab(file);
   UpdateTabBar();
