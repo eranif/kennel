@@ -250,7 +250,18 @@ stored in `DialogAnswers` and the user takes it back in Settings.
       (wrong after non-ASCII text for a server that counts in UTF-16: Decision 4).
 
 ### Phase 6 - Workspace symbols
-- [ ] `workspace/symbol` in the same dialog (or as a mode of Go to Anything).
+- [x] Step 1, the backend (built, not tried by running): `LspManager::GetWorkspaceSymbolsFor(editor,
+      query)` gives the call to `LspClient::GetWorkspaceSymbolsFor()` (the server of the editor; the
+      text is not sent first, the server answers from its index), and the answer is
+      `wxEVT_LSP_WORKSPACE_SYMBOLS` (`LspWorkspaceSymbolEvent`: `LspWorkspaceSymbol` = an `LspSymbol`
+      plus the file, or the reason in `GetString()`; read by `LspWorkspaceSymbols`: a
+      `SymbolInformation` or `WorkspaceSymbol` list, a location with no range gives 1:1). The
+      client tells the server the 26 kinds (`workspace.symbol.symbolKind`).
+      At most 500 symbols come (`LspWorkspaceSymbols::kMaxSymbols`).
+- [ ] Step 2, the dialog: `workspace/symbol` in the same dialog (or as a mode of Go to Anything).
+      It must: keep the ID of its last request and drop any other answer (a request is never
+      cancelled, `$/cancelRequest` is a later step); decide what an empty query shows; hide the mode
+      when the server has no `workspaceSymbolProvider` (`LspClient::GetServerCapabilities()`).
 
 ### Phase 7 - Find references
 - [ ] `textDocument/references`: results in a new "LSP" tab of the side bar (through `UI.wxcp`),

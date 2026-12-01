@@ -31,6 +31,9 @@ struct LspSymbol {
   // The name of the icon of its kind (an SVG of the assets, without the
   // extension): "symbol-function", "symbol-class"...
   wxString GetIconName() const;
+  // The `symbolKind` that a client tells a server it understands, as JSON text:
+  // all the kinds, 1 to 26. For the outline and for the workspace symbols.
+  static std::string GetKindsCapability();
 };
 
 // The answer of LspClient::GetDocumentSymbolsFor(): the outline of the file.

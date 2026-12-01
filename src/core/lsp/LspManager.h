@@ -124,6 +124,19 @@ public:
   // when the server is not ready, or will never be, or does not have the file.
   std::optional<RequestID> GetDocumentSymbolsFor(IEditor *editor);
 
+  // The editor wants the symbols of the whole workspace of its server that fit
+  // `query` (what the user typed: the server filters and orders them). Like
+  // GetDefinitionFor(), the manager only gives the call to the client of the
+  // server of the file (LspClient::GetWorkspaceSymbolsFor()); the answer comes
+  // as wxEVT_LSP_WORKSPACE_SYMBOLS with the returned ID. Nothing (std::nullopt)
+  // when the server is not ready, or will never be, or the editor has no
+  // server. An answer comes for each call, also for one that was replaced by a
+  // newer query: the caller keeps the last ID and drops the others. What a
+  // server answers to an empty query is up to it (some give nothing, some give
+  // everything, cut at LspWorkspaceSymbols::kMaxSymbols).
+  std::optional<RequestID> GetWorkspaceSymbolsFor(IEditor *editor,
+                                                  const wxString &query);
+
   // The client of the server of `key` when it is ready. Otherwise an error that
   // says why (StatusCode):
   //  - kUnavailable: it is not ready yet (a server that is not known yet is

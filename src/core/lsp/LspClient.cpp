@@ -9,6 +9,7 @@
 #include "core/lsp/LspDocumentSymbol.h"
 #include "core/lsp/LspSemanticTokens.h"
 #include "core/lsp/LspUri.h"
+#include "core/lsp/LspWorkspaceSymbol.h"
 
 #include <atomic>
 #include <iterator>
@@ -60,7 +61,9 @@ std::string LspClient::GetClientCapabilities() const {
        {{"synchronization", {{"didSave", true}}},
         {"semanticTokens", semanticTokens},
         {"documentSymbol",
-         json::parse(LspDocumentSymbols().GetClientCapability())}}}};
+         json::parse(LspDocumentSymbols().GetClientCapability())}}},
+      {"workspace",
+       {{"symbol", json::parse(LspWorkspaceSymbols().GetClientCapability())}}}};
   return capabilities.dump();
 }
 
@@ -286,6 +289,26 @@ StatusOr<int> LspClient::RequestDocumentSymbols(const wxString &path) {
   return SendRequest("textDocument/documentSymbol", params.dump());
 }
 
+std::optional<RequestID>
+LspClient::GetWorkspaceSymbolsFor(IEditor *editor, const wxString &query) {
+  if (editor == nullptr) {
+    return std::nullopt;
+  }
+  const StatusOr<int> sent = RequestWorkspaceSymbols(query);
+  if (!sent.ok()) {
+    KLOG_WARN() << "LSP | workspace symbols '" << query
+                << "': " << sent.status().message();
+    return std::nullopt;
+  }
+  return AddRequest(*sent, editor, RequestKind::kWorkspaceSymbols);
+}
+
+StatusOr<int> LspClient::RequestWorkspaceSymbols(const wxString &query) {
+  const json params = {{"query", query.ToStdString(wxConvUTF8)}};
+  KLOG_DEBUG() << "LSP | workspace symbols '" << query << "'";
+  return SendRequest("workspace/symbol", params.dump());
+}
+
 StatusOr<int> LspClient::RequestDefinition(const wxString &path, int line,
                                            int character) {
   const json params = {
@@ -329,6 +352,8 @@ void LspClient::OnResponse(int id, const std::string &result,
     return OnDefinitionResponse(request, result);
   case RequestKind::kDocumentSymbols:
     return OnDocumentSymbolsResponse(request, result);
+  case RequestKind::kWorkspaceSymbols:
+    return OnWorkspaceSymbolsResponse(request, result);
   }
 }
 
@@ -404,6 +429,31 @@ void LspClient::SendDocumentSymbolsEvent(const Request &request,
   EventNotifier::Get()->ProcessEvent(event);
 }
 
+void LspClient::OnWorkspaceSymbolsResponse(const Request &request,
+                                           const std::string &result) {
+  // The symbols are of the files of the project, not of the text of an editor:
+  // only an editor that is gone has no use for them.
+  if (FindRequestingEditor(request) == nullptr) {
+    return;
+  }
+  const auto symbols = LspWorkspaceSymbols().GetSymbols(result);
+  if (!symbols.ok()) {
+    OnRequestFailed(request, symbols.status().message());
+    return;
+  }
+  SendWorkspaceSymbolsEvent(request, *symbols, wxEmptyString);
+}
+
+void LspClient::SendWorkspaceSymbolsEvent(
+    const Request &request, const std::vector<LspWorkspaceSymbol> &symbols,
+    const wxString &error) {
+  LspWorkspaceSymbolEvent event(wxEVT_LSP_WORKSPACE_SYMBOLS);
+  SetRequestOnEvent(request, &event);
+  event.SetSymbols(symbols);
+  event.SetString(error);
+  EventNotifier::Get()->ProcessEvent(event);
+}
+
 void LspClient::OnRequestFailed(const Request &request, const wxString &error) {
   KLOG_WARN() << "LSP | " << request.path << ": " << error;
   // The user asked for it: it says why nothing happened.
@@ -414,6 +464,8 @@ void LspClient::OnRequestFailed(const Request &request, const wxString &error) {
     SendDefinitionEvent(request, {}, error);
   } else if (request.kind == RequestKind::kDocumentSymbols) {
     SendDocumentSymbolsEvent(request, {}, error);
+  } else if (request.kind == RequestKind::kWorkspaceSymbols) {
+    SendWorkspaceSymbolsEvent(request, {}, error);
   }
 }
 

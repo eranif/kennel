@@ -314,6 +314,7 @@ add_library(
   src/core/lsp/LspServer.cpp
   src/core/lsp/LspServerKey.cpp
   src/core/lsp/LspUri.cpp
+  src/core/lsp/LspWorkspaceSymbol.cpp
   src/core/lsp/Phpantom.cpp
   src/core/lsp/RustAnalyzer.cpp)
 

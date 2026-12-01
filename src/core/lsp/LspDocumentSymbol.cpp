@@ -109,13 +109,18 @@ wxString LspSymbol::GetIconName() const {
                                   : "object");
 }
 
-std::string LspDocumentSymbols::GetClientCapability() const {
+std::string LspSymbol::GetKindsCapability() {
   json kinds = json::array();
   for (int kind = 1; kind <= kKindCount; ++kind) {
     kinds.push_back(kind);
   }
-  const json capability = {{"hierarchicalDocumentSymbolSupport", true},
-                           {"symbolKind", {{"valueSet", kinds}}}};
+  return json{{"valueSet", kinds}}.dump();
+}
+
+std::string LspDocumentSymbols::GetClientCapability() const {
+  const json capability = {
+      {"hierarchicalDocumentSymbolSupport", true},
+      {"symbolKind", json::parse(LspSymbol::GetKindsCapability())}};
   return capability.dump();
 }
 

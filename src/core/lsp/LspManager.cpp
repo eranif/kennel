@@ -570,6 +570,12 @@ std::optional<RequestID> LspManager::GetDocumentSymbolsFor(IEditor *editor) {
   return client ? client->GetDocumentSymbolsFor(editor) : std::nullopt;
 }
 
+std::optional<RequestID>
+LspManager::GetWorkspaceSymbolsFor(IEditor *editor, const wxString &query) {
+  const auto client = GetReadyClientFor(editor);
+  return client ? client->GetWorkspaceSymbolsFor(editor, query) : std::nullopt;
+}
+
 void LspManager::NotifyClosed(IEditor *editor) {
   if (editor == nullptr) {
     return;

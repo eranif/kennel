@@ -10,6 +10,7 @@
 #include "core/lsp/LspSemanticTokens.h"
 #include "core/lsp/LspServer.h"
 #include "core/lsp/LspServerKey.h"
+#include "core/lsp/LspWorkspaceSymbol.h"
 
 #include <map>
 #include <optional>
@@ -82,6 +83,14 @@ public:
   // not be sent.
   std::optional<RequestID> GetDocumentSymbolsFor(IEditor *editor);
 
+  // The editor wants the symbols of the workspace that fit `query` (the server
+  // filters and orders them). Returns the ID of the request:
+  // wxEVT_LSP_WORKSPACE_SYMBOLS comes later with it. Nothing when the request
+  // could not be sent. The file of the editor need not be open on the server,
+  // and the text is not sent first: the server answers from its index.
+  std::optional<RequestID> GetWorkspaceSymbolsFor(IEditor *editor,
+                                                  const wxString &query);
+
   // The file of the editor is closed, or is going to have another name: the
   // server forgets it. Nothing when it was not open here.
   void CloseDocument(IEditor *editor);
@@ -117,6 +126,7 @@ private:
     kSemanticTokens,
     kDefinition,
     kDocumentSymbols,
+    kWorkspaceSymbols,
   };
   // A request that waits for its answer.
   struct Request {
@@ -159,6 +169,8 @@ private:
   // `textDocument/documentSymbol` for the document at `path`: the id of the
   // request of the protocol.
   StatusOr<int> RequestDocumentSymbols(const wxString &path);
+  // `workspace/symbol` for `query`: the id of the request of the protocol.
+  StatusOr<int> RequestWorkspaceSymbols(const wxString &query);
   // Sends the changes of the text of `editor` that the server lacks
   // (didChange). False when the file is not open on the server, or the message
   // failed.
@@ -187,6 +199,13 @@ private:
                                 const wxString &error);
   void OnDocumentSymbolsResponse(const Request &request,
                                  const std::string &result);
+  // Sends wxEVT_LSP_WORKSPACE_SYMBOLS for `request`: with `error` (empty when
+  // it worked) and the `symbols` that the server found.
+  void SendWorkspaceSymbolsEvent(const Request &request,
+                                 const std::vector<LspWorkspaceSymbol> &symbols,
+                                 const wxString &error);
+  void OnWorkspaceSymbolsResponse(const Request &request,
+                                  const std::string &result);
   // The answer to the request `id` of the protocol.
   void OnResponse(int id, const std::string &result, const wxString &error);
   void OnSemanticTokensResponse(const Request &request,
