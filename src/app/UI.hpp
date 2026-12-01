@@ -905,4 +905,20 @@ public:
     virtual ~OutlineDlgBase();
 };
 
+
+class WorkspaceSymbolDlgBase : public wxDialog
+{
+protected:
+    wxSearchCtrl* m_searchCtrl;
+    wxDataViewListCtrl* m_dvListCtrl;
+
+protected:
+
+public:
+    wxSearchCtrl* GetSearchCtrl() { return m_searchCtrl; }
+    wxDataViewListCtrl* GetDvListCtrl() { return m_dvListCtrl; }
+    WorkspaceSymbolDlgBase(wxWindow* parent, wxWindowID id = wxID_ANY, const wxString& title = _("Open Resource"), const wxPoint& pos = wxDefaultPosition, const wxSize& size = wxSize(-1,-1), long style = wxCAPTION);
+    virtual ~WorkspaceSymbolDlgBase();
+};
+
 #endif

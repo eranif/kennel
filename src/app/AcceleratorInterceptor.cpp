@@ -32,7 +32,7 @@ void AcceleratorInterceptor::AddSearchMenuIds() {
                    {wxID_FORWARD, wxID_BACKWARD, XRCID("goto-anything"),
                     wxID_FIND, XRCID("find-next"), XRCID("find-previous"),
                     XRCID("find-in-files"), XRCID("goto-line"),
-                    XRCID("document-outline")});
+                    XRCID("document-outline"), XRCID("open-resource")});
 }
 
 void AcceleratorInterceptor::AddViewAndEditMenuIds() {

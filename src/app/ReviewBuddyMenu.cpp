@@ -42,7 +42,7 @@ void ReviewBuddyMenu::AddTo(wxMenuBar *menuBar, wxMenu *after) {
   m_menu = new wxMenu();
   // The key is handled by AcceleratorInterceptor on Windows and GTK (a terminal
   // would get it otherwise); the text after the tab shows it.
-  m_menu->Append(XRCID(kStartId), _("Start Review Buddy...\tCtrl+Shift+R"),
+  m_menu->Append(XRCID(kStartId), _("Start Review Buddy...\tCtrl+Shift+U"),
                  _("Choose the agent that reviews this session"));
   m_menu->AppendSeparator();
   m_menu->Append(XRCID(kStatusId), _("No review buddy is open"));

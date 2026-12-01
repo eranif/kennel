@@ -2429,6 +2429,16 @@ bool MainNotebook::CanShowOutline() const {
   return dynamic_cast<FilePage *>(GetCurrentPage()) != nullptr;
 }
 
+void MainNotebook::ShowWorkspaceSymbols() {
+  if (auto *file = dynamic_cast<FilePage *>(GetCurrentPage())) {
+    file->ShowWorkspaceSymbols();
+  }
+}
+
+bool MainNotebook::CanShowWorkspaceSymbols() const {
+  return dynamic_cast<FilePage *>(GetCurrentPage()) != nullptr;
+}
+
 std::optional<NavigationPlace> MainNotebook::GetCurrentPlace() const {
   const auto *file = dynamic_cast<FilePage *>(GetCurrentPage());
   return file ? file->GetNavigationPlace() : std::nullopt;

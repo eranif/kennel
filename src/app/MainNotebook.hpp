@@ -193,6 +193,11 @@ public:
   // to the one that the user chooses. CanShowOutline() is for the menu.
   void ShowOutline();
   bool CanShowOutline() const;
+  // Open Resource: searches the symbols of the workspace of the file that is
+  // showing, and goes to the one that the user chooses.
+  // CanShowWorkspaceSymbols() is for the menu.
+  void ShowWorkspaceSymbols();
+  bool CanShowWorkspaceSymbols() const;
 
   // A jump of the user (a Find Definition, a Document Outline): remembers
   // `from`, where the user was when the jump was asked for (nothing when that

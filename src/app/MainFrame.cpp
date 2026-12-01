@@ -594,6 +594,14 @@ void MainFrame::BuildSearchMenu(wxMenuBar *menuBar) {
        XRCID("document-outline"));
   Bind(wxEVT_UPDATE_UI, &MainFrame::OnDocumentOutlineUI, this,
        XRCID("document-outline"));
+  // AcceleratorInterceptor handles the key (a terminal keeps Ctrl+Shift+R while
+  // no file is showing); the text after the tab shows it.
+  searchMenu->Append(
+      XRCID("open-resource"), _("Open Resource...\tCtrl+Shift+R"),
+      _("Search the symbols of the whole workspace and go to one"));
+  Bind(wxEVT_MENU, &MainFrame::OnOpenResource, this, XRCID("open-resource"));
+  Bind(wxEVT_UPDATE_UI, &MainFrame::OnOpenResourceUI, this,
+       XRCID("open-resource"));
   BuildNavigateItems(searchMenu);
   menuBar->Append(searchMenu, _("Search"));
 }
@@ -1491,6 +1499,14 @@ void MainFrame::OnDocumentOutline(wxCommandEvent &) {
 
 void MainFrame::OnDocumentOutlineUI(wxUpdateUIEvent &e) {
   e.Enable(m_mainView->GetSessionsBook()->CanShowOutline());
+}
+
+void MainFrame::OnOpenResource(wxCommandEvent &) {
+  m_mainView->GetSessionsBook()->ShowWorkspaceSymbols();
+}
+
+void MainFrame::OnOpenResourceUI(wxUpdateUIEvent &e) {
+  e.Enable(m_mainView->GetSessionsBook()->CanShowWorkspaceSymbols());
 }
 
 void MainFrame::OnGotoLineUI(wxUpdateUIEvent &e) {

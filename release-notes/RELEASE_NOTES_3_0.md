@@ -41,7 +41,7 @@ Highlights:
   button in its tooltip.
 - A new **Tab Height** setting with four sizes (Short, Small, Medium, Tall), applied live to the
   notebook and to the Side Bar, and available from the context menu of the tab bar.
-- A **Review Buddy menu** and the shortcut **Ctrl+Shift+R** (Cmd+Shift+R on macOS).
+- A **Review Buddy menu** and the shortcut **Ctrl+Shift+U** (Cmd+Shift+U on macOS).
 - **Goto Anything** and the page switcher open at the top of the window.
 - Find starts with the selected text, including in a terminal.
 
@@ -331,7 +331,7 @@ Highlights:
   while an agent session is showing, and not for a terminal or a file. It contains **Start Review
   Buddy...**, the current activity of the review buddy, **Send the Request Again**, **Stop the
   Review**, **Open the Latest Review** and **Close Review Buddy**.
-- **Ctrl+Shift+R** (Cmd+Shift+R on macOS) starts a review buddy, also while the terminal of the
+- **Ctrl+Shift+U** (Cmd+Shift+U on macOS) starts a review buddy, also while the terminal of the
   agent has the focus. On Windows and Linux, where the key cannot be used (a terminal, a scheduled
   job, or a review buddy that is already open), it is passed on to the terminal.
 - **Start Review Buddy...** shows a list of the agents that can review the session, instead of one
@@ -540,7 +540,8 @@ Highlights:
   Short is 4 DIPs, tighter than the 10 of 2.0. Another height can be selected in **Settings → Tab
   Height** or from the context menu of the tab bar.
 - **The Side Bar tabs follow the tab height** of the notebook.
-- **New shortcuts:** Ctrl+Shift+A (Archived Sessions), Ctrl+Shift+R (Start Review Buddy),
+- **New shortcuts:** Ctrl+Shift+A (Archived Sessions), Ctrl+Shift+U (Start Review Buddy),
+  Ctrl+Shift+R (Open Resource: search the symbols of the workspace),
   Ctrl+Shift+F (Find in Files), Ctrl+Shift+F5 (Refresh All Sessions), Ctrl+Shift+B (Broadcast),
   F1 (Output View), and the editor keys Ctrl+F2, F2, Shift+F2 and Ctrl+Shift+F2 (bookmarks).
   Programs in a terminal no longer receive these keys while Kennel handles them.

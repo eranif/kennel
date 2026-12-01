@@ -45,8 +45,8 @@ static void wxCrafterFiTVkcInitBitmapResources()
         else wxFileSystem::AddHandler(new wxMemoryFSHandlerBase);
     }
 
-    XRC_ADD_FILE(wxT("XRC_resource/UI.cpp$_Users_eifrah_devl_kennel_src_app_UI_app_bitmaps.xrc"), xml_res_file_0, xml_res_size_0, wxT("text/xml"));
-    wxXmlResource::Get()->Load(wxT("memory:XRC_resource/UI.cpp$_Users_eifrah_devl_kennel_src_app_UI_app_bitmaps.xrc"));
+    XRC_ADD_FILE(wxT("XRC_resource/UI.cpp$C__msys64_home_eran_devl_kennel_src_app_UI_app_bitmaps.xrc"), xml_res_file_0, xml_res_size_0, wxT("text/xml"));
+    wxXmlResource::Get()->Load(wxT("memory:XRC_resource/UI.cpp$C__msys64_home_eran_devl_kennel_src_app_UI_app_bitmaps.xrc"));
 }
 
 
@@ -2818,4 +2818,52 @@ bool OutlineDlgBase::ProcessLeftDown(wxMouseEvent& event)
 bool OutlineDlgBase::Show(bool show)
 {
     return wxPopupTransientWindow::Show(show);
+}
+WorkspaceSymbolDlgBase::WorkspaceSymbolDlgBase(wxWindow* parent, wxWindowID id, const wxString& title, const wxPoint& pos, const wxSize& size, long style)
+    : wxDialog(parent, id, title, pos, size, style)
+{
+    if ( !bBitmapLoaded ) {
+        // We need to initialise the default bitmap handler
+        wxXmlResource::Get()->AddHandler(new wxBitmapXmlHandler);
+        wxCrafterFiTVkcInitBitmapResources();
+        bBitmapLoaded = true;
+    }
+    
+    wxBoxSizer* symbolSizer = new wxBoxSizer(wxVERTICAL);
+    this->SetSizer(symbolSizer);
+    
+    m_searchCtrl = new wxSearchCtrl(this, wxID_ANY, wxT(""), wxDefaultPosition, wxDLG_UNIT(this, wxSize(-1,-1)), wxTE_PROCESS_ENTER);
+    m_searchCtrl->SetFocus();
+    m_searchCtrl->ShowSearchButton(true);
+    m_searchCtrl->ShowCancelButton(false);
+    
+    symbolSizer->Add(m_searchCtrl, 0, wxALL|wxEXPAND, WXC_FROM_DIP(5));
+    
+    m_dvListCtrl = new wxDataViewListCtrl(this, wxID_ANY, wxDefaultPosition, wxDLG_UNIT(this, wxSize(700,300)), wxDV_NO_HEADER|wxDV_VERT_RULES|wxDV_SINGLE|wxBORDER_NONE);
+    
+    symbolSizer->Add(m_dvListCtrl, 1, wxALL|wxEXPAND, WXC_FROM_DIP(5));
+    
+    m_dvListCtrl->AppendIconTextColumn(_("Symbol"), wxDATAVIEW_CELL_INERT, WXC_FROM_DIP(-2), wxALIGN_LEFT, wxDATAVIEW_COL_RESIZABLE);
+    m_dvListCtrl->AppendTextColumn(_("Kind"), wxDATAVIEW_CELL_INERT, WXC_FROM_DIP(-2), wxALIGN_LEFT, wxDATAVIEW_COL_RESIZABLE);
+    m_dvListCtrl->AppendTextColumn(_("File"), wxDATAVIEW_CELL_INERT, WXC_FROM_DIP(-2), wxALIGN_LEFT, wxDATAVIEW_COL_RESIZABLE);
+    
+    SetName(wxT("WorkspaceSymbolDlgBase"));
+    SetSize(wxDLG_UNIT(this, wxSize(-1,-1)));
+    if (GetSizer()) {
+         GetSizer()->Fit(this);
+    }
+    if(GetParent()) {
+        CentreOnParent(wxBOTH);
+    } else {
+        CentreOnScreen(wxBOTH);
+    }
+    if(!wxPersistenceManager::Get().Find(this)) {
+        wxPersistenceManager::Get().RegisterAndRestore(this);
+    } else {
+        wxPersistenceManager::Get().Restore(this);
+    }
+}
+
+WorkspaceSymbolDlgBase::~WorkspaceSymbolDlgBase()
+{
 }

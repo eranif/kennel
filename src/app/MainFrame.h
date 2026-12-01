@@ -138,6 +138,8 @@ private:
   void OnFindDefinitionUI(wxUpdateUIEvent &e);
   void OnDocumentOutline(wxCommandEvent &e);
   void OnDocumentOutlineUI(wxUpdateUIEvent &e);
+  void OnOpenResource(wxCommandEvent &e);
+  void OnOpenResourceUI(wxUpdateUIEvent &e);
   void OnNavigateBack(wxCommandEvent &e);
   void OnNavigateForward(wxCommandEvent &e);
   void OnNavigateUI(wxUpdateUIEvent &e);

@@ -258,10 +258,19 @@ stored in `DialogAnswers` and the user takes it back in Settings.
       `SymbolInformation` or `WorkspaceSymbol` list, a location with no range gives 1:1). The
       client tells the server the 26 kinds (`workspace.symbol.symbolKind`).
       At most 500 symbols come (`LspWorkspaceSymbols::kMaxSymbols`).
-- [ ] Step 2, the dialog: `workspace/symbol` in the same dialog (or as a mode of Go to Anything).
-      It must: keep the ID of its last request and drop any other answer (a request is never
-      cancelled, `$/cancelRequest` is a later step); decide what an empty query shows; hide the mode
-      when the server has no `workspaceSymbolProvider` (`LspClient::GetServerCapabilities()`).
+- [x] Step 2, the dialog (built, not tried by running): **Search -> Open Resource...** (`Ctrl+Shift+R`;
+      **Start Review Buddy moved to `Ctrl+Shift+U`**), enabled while a file is showing.
+      `WorkspaceSymbolDlg` (`WorkspaceSymbolDlgBase` in `UI.wxcp`, a `wxDialog` like Goto Anything:
+      a popup gets no keyboard on macOS): a `wxSearchCtrl` above a list (icon and name, kind,
+      file), the server is asked 250 ms after the last key, up / down / page keys, Enter jumps
+      (`JumpTo()`, Navigate Back returns). It keeps the ID of its last request and drops the rest.
+      `IEditor` is found by its UID for each query.
+- [ ] Later: the files of the project in the same list, by name, from `rg --files` on a worker
+      (the user's choice).
+- [ ] Still open from step 2: `$/cancelRequest` for a request that was replaced; what an empty
+      query shows (now: nothing, the list is cleared); hide the command when the server has no
+      `workspaceSymbolProvider` (`LspClient::GetServerCapabilities()`); show that clangd is still
+      indexing (`$/progress`): symbols of files it did not parse yet are not found.
 
 ### Phase 7 - Find references
 - [ ] `textDocument/references`: results in a new "LSP" tab of the side bar (through `UI.wxcp`),

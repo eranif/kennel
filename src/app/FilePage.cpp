@@ -9,6 +9,7 @@
 #include "app/SessionHost.hpp"
 #include "app/SessionPage.hpp"
 #include "app/TabIcon.h"
+#include "app/WorkspaceSymbolDlg.hpp"
 #include "core/AppManager.h"
 #include "core/EventNotifier.hpp"
 #include "core/FileOrigin.h"
@@ -455,6 +456,23 @@ void FilePage::ShowOutline() {
     return;
   }
   m_outlineRequestId = *requestId;
+}
+
+void FilePage::ShowWorkspaceSymbols() {
+  if (!GeLspServerKey()) {
+    GetMainFrame()->SetActivityText(
+        _("No language server can search the workspace of this file"));
+    return;
+  }
+  WorkspaceSymbolDlg dlg(GetMainFrame(), m_uid);
+  if (dlg.ShowModal() != wxID_OK || dlg.GetChosen() == nullptr) {
+    return;
+  }
+  // A jump: the notebook remembers where the user was, to come back to it.
+  const LspWorkspaceSymbol &chosen = *dlg.GetChosen();
+  GetMainView()->GetSessionsBook()->JumpTo(
+      GetNavigationPlace(), GetAccount(),
+      {chosen.path, chosen.symbol.line, chosen.symbol.column, 0, true});
 }
 
 void FilePage::OnDocumentSymbols(LspDocumentSymbolEvent &event) {
