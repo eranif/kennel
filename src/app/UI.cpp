@@ -168,7 +168,7 @@ MainViewBase::MainViewBase(wxWindow* parent, wxWindowID id, const wxPoint& pos, 
     
     m_panelOutputView = new wxPanel(this, wxID_ANY, wxDefaultPosition, wxDLG_UNIT(this, wxSize(-1,-1)), wxTAB_TRAVERSAL);
     
-    m_auimgr->AddPane(m_panelOutputView, wxAuiPaneInfo().Name(wxT("OutputView")).Caption(_("Output View")).Direction(wxAUI_DOCK_BOTTOM).Layer(1).Row(0).Position(0).BestSize(-1,250).MinSize(-1,100).CaptionVisible(true).MaximizeButton(false).CloseButton(true).MinimizeButton(false).PinButton(false));
+    m_auimgr->AddPane(m_panelOutputView, wxAuiPaneInfo().Name(wxT("OutputView")).Caption(_("Output View")).Direction(wxAUI_DOCK_BOTTOM).Layer(1).Row(0).Position(0).BestSize(-1,250).MinSize(-1,100).CaptionVisible(false).MaximizeButton(false).CloseButton(true).MinimizeButton(false).PinButton(false));
     m_auimgr->Update();
     
     wxBoxSizer* boxSizerOutputViewPane = new wxBoxSizer(wxVERTICAL);
