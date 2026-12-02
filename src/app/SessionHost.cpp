@@ -23,6 +23,10 @@
 
 wxDEFINE_EVENT(wxEVT_SESSIONHOST_PAGE_SHOWN, wxCommandEvent);
 
+namespace {
+const int kIdCopyNativePath = wxWindow::NewControlId();
+} // namespace
+
 SessionHost::SessionHost(wxWindow *parent) : wxPanel(parent) {
   SetSizer(new wxBoxSizer(wxVERTICAL));
   // The tabs stay at the top; they can be moved, but not dragged out of the
@@ -198,21 +202,34 @@ void SessionHost::OnTabContextMenu(wxAuiNotebookEvent &event) {
 }
 
 void SessionHost::ShowFileMenu(const FilePage &file) {
-  // The ID and the path, not the page: the menu runs events, and the page may
+  // The ID and the paths, not the page: the menu runs events, and the page may
   // be gone.
   const FilePageUID uid = file.GetEditorUID();
-  const wxString path = file.GetPath();
+  const wxString path = file.GetAccountPath();
+  const wxString nativePath = file.GetPath();
   wxMenu menu;
   menu.Append(wxID_CLOSE, _("Close"));
   menu.AppendSeparator();
   menu.Append(wxID_CLOSE_ALL, _("Close All Files"));
   menu.AppendSeparator();
-  menu.Append(wxID_COPY, _("Copy Path"))->Enable(!file.IsUntitled());
-  RunFileMenuChoice(m_book->GetPopupMenuSelectionFromUser(menu), uid, path);
+  AppendCopyItems(menu, file);
+  const int chosen = m_book->GetPopupMenuSelectionFromUser(menu);
+  RunFileMenuChoice(chosen, uid, path, nativePath);
+}
+
+void SessionHost::AppendCopyItems(wxMenu &menu, const FilePage &file) const {
+  const bool hasPath = !file.IsUntitled();
+  menu.Append(wxID_COPY, _("Copy Path"))->Enable(hasPath);
+  // The path of a file of WSL is a Linux path; the share of the distribution
+  // is the path that a Windows program uses.
+  if (file.GetAccount().IsWSL()) {
+    menu.Append(kIdCopyNativePath, _("Copy Windows Path"))->Enable(hasPath);
+  }
 }
 
 void SessionHost::RunFileMenuChoice(int chosen, FilePageUID uid,
-                                    const wxString &path) {
+                                    const wxString &path,
+                                    const wxString &nativePath) {
   IManager *manager = GetKennelManager();
   if (manager == nullptr) {
     return;
@@ -223,6 +240,8 @@ void SessionHost::RunFileMenuChoice(int chosen, FilePageUID uid,
     manager->ScheduleCloseAllEditors();
   } else if (chosen == wxID_COPY) {
     CopyToClipboard(path);
+  } else if (chosen == kIdCopyNativePath) {
+    CopyToClipboard(nativePath);
   }
 }
 

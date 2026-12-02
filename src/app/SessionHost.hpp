@@ -11,6 +11,7 @@ class FilePage;
 class SessionPage;
 class wxAuiNotebook;
 class wxAuiNotebookEvent;
+class wxMenu;
 
 // Sent by a host when the user chooses a tab of its inner notebook. The event
 // object is the page of the tab (a SessionPage or a FilePage). It is processed
@@ -91,10 +92,13 @@ private:
   // A right click on a tab: the menu of a file. The session tab has none here:
   // its menu is the one of the top bar.
   void OnTabContextMenu(wxAuiNotebookEvent &event);
-  // The menu of the tab of `file`: Close, Close All Files, Copy Path.
+  // The menu of the tab of `file`: Close, Close All Files, Copy Path (and Copy
+  // Windows Path for a file of WSL).
   void ShowFileMenu(const FilePage &file);
+  void AppendCopyItems(wxMenu &menu, const FilePage &file) const;
   // Does what the item `chosen` of that menu says (nothing for no item).
-  void RunFileMenuChoice(int chosen, FilePageUID uid, const wxString &path);
+  void RunFileMenuChoice(int chosen, FilePageUID uid, const wxString &path,
+                         const wxString &nativePath);
   // Puts `text` on the clipboard.
   void CopyToClipboard(const wxString &text);
   // The focus went into a page: nothing is done (see the constructor).
