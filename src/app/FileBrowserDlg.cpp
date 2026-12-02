@@ -12,6 +12,24 @@
 
 #include <thread>
 
+namespace {
+void StyleDataViewCtrl(wxDataViewCtrl *ctrl) {
+  if (ctrl->GetWindowStyleFlag() & wxDV_ROW_LINES) {
+    const wxColour bg = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
+    const bool isDark = wxSystemSettings::GetAppearance().IsDark();
+    const auto alternateColour = bg.ChangeLightness(isDark ? 105 : 95);
+    ctrl->SetAlternateRowColour(alternateColour);
+    ctrl->Refresh();
+    // The system colours change with the theme of the application.
+    ctrl->Bind(wxEVT_SYS_COLOUR_CHANGED,
+               [ctrl, alternateColour](wxSysColourChangedEvent &event) {
+                 event.Skip();
+                 ctrl->SetAlternateRowColour(alternateColour);
+               });
+  }
+}
+} // namespace
+
 //===--------------------------------
 // FileBrowserDlg
 //===--------------------------------
@@ -27,11 +45,11 @@ FileBrowserDlg::FileBrowserDlg(wxWindow *parent,
   label << wxString::Format(" (%s)", m_provider->GetName());
   SetLabel(label);
 
+  StyleDataViewCtrl(m_dvListCtrl);
   if (m_provider->IsDirsOnly()) {
     // Hide the preview
     m_panelPreview->Hide();
   }
-  dv::StylePageView(m_dvListCtrl);
   auto &bmps = AppManager::Get().GetBitmaps();
   toolbar::AddTool(m_auibar, wxID_UP, _("Up"), bmps.GetByAlias("up", false));
   toolbar::AddTool(m_auibar, wxID_HOME, _("Home"),

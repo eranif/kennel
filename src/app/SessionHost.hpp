@@ -44,9 +44,9 @@ public:
   static SessionHost *FindHostFrom(const wxWindow *page);
   // Whether the session of this host can have the terminal pane.
   bool CanToggleTerminalPane() const;
-  // The terminal pane, shown or hidden: the first time it creates the terminal
-  // and shows the pane, then it hides it (the terminal goes on running) and
-  // shows it again.
+  // F6: a pane that does not show is shown (the first time its terminal is
+  // made) and gets the focus. A pane that shows gets the focus when it does not
+  // have it, and is hidden when it does (the terminal goes on running).
   void ToggleTerminalPane();
   // The page of the terminal pane (a SessionPage::Clone()), or null.
   SessionPage *GetTerminalPage() const;

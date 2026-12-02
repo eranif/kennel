@@ -353,10 +353,13 @@ void SessionHost::ToggleTerminalPane() {
   if (!CanToggleTerminalPane()) {
     return;
   }
-  // Shown: hide it. Otherwise show it.
-  SetTerminalPane(GetTerminalPage() == nullptr ||
-                      !GetSplitterTerminal()->IsSplit(),
-                  /*focus=*/true);
+  const bool shown =
+      GetTerminalPage() != nullptr && GetSplitterTerminal()->IsSplit();
+  if (shown && FindFocusedTerminalPage() == nullptr) {
+    FocusTerminalPane(true); // In sight, but the focus is elsewhere
+    return;
+  }
+  SetTerminalPane(!shown, /*focus=*/true);
 }
 
 SessionPage *SessionHost::GetTerminalPage() const {
