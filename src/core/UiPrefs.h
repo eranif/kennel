@@ -58,6 +58,12 @@ struct UiPrefs {
   bool highlightIndentLines{false}; // Highlight the indent line of the block
   bool showLineNumbers{true};       // The line numbers of the file editor
   bool highlightWord{true}; // Mark the other places of the selected word
+  // The indentation that a file editor makes is a tab, not spaces. A Makefile
+  // always has tabs, whatever this says.
+  bool indentWithTabs{false};
+  // The width of an indentation step (and of a tab): 2, 4 or 8. 0: none was
+  // chosen, and each language has its own (see Editor::GetDefaultIndentSize()).
+  int indentSize{0};
   bool terminalOptimizedDrawing{false}; // Enable optimized drawing?
   // The theme of the application: "system", "dark", "light", or "terminal" (it
   // looks like the terminal theme). It was always dark before it could be

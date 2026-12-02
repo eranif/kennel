@@ -1,5 +1,6 @@
 #pragma once
 
+#include <initializer_list>
 #include <optional>
 #include <wx/event.h>
 
@@ -16,6 +17,8 @@ class wxMenuBar;
 //   Copy, Paste, Select All, Delete Line, Duplicate Line
 //   Bookmarks: Toggle Bookmark (Ctrl+F2), Next Bookmark (F2),
 //              Previous Bookmark (Shift+F2), Clear All (Ctrl+Shift+F2)
+//   Indentation: (o) Tab, ( ) Spaces; 2, 4 or 8 columns (a Makefile has Tab,
+//   and that choice is disabled)
 //   [x] Wrap Lines, [x] Show Line Numbers, [x] Highlight Word,
 //   [x] Highlight Braces,
 //   [x] Highlight Indent Lines
@@ -56,6 +59,21 @@ private:
   };
   // The action of the item with `id`; none for another item.
   static std::optional<Action> FindActionFromId(int id);
+  // The size (2, 4 or 8) of the item of the Indentation menu with `id`; 0 for
+  // another item.
+  static int GetIndentSizeFromId(int id);
+  // The parts of the menu, in the order they are shown. Each one binds the
+  // events of its items.
+  void AppendFileItems(wxMenu *menu);
+  void AppendEditItems(wxMenu *menu);
+  void AppendBookmarksMenu(wxMenu *menu);
+  // The Indentation menu: Tab or Spaces, and 2, 4 or 8 columns.
+  void AppendIndentMenu(wxMenu *menu);
+  void BindIndentItems();
+  // The options that are on or off (Wrap Lines...).
+  void AppendOptionItems(wxMenu *menu);
+  // Binds the events of the items with these names to OnAction().
+  void BindActions(std::initializer_list<const char *> names);
   // The editor that is showing (IManager::GetActiveEditor()), or null.
   IEditor *GetActiveEditor() const;
   bool CanDo(Action action) const;
@@ -65,6 +83,12 @@ private:
   void OnActionUI(wxUpdateUIEvent &event);
   void OnOption(wxCommandEvent &event);
   void OnOptionUI(wxUpdateUIEvent &event);
+  // The Tab and Spaces items of the Indentation menu.
+  void OnIndent(wxCommandEvent &event);
+  void OnIndentUI(wxUpdateUIEvent &event);
+  // The 2, 4 and 8 columns items of the Indentation menu.
+  void OnIndentSize(wxCommandEvent &event);
+  void OnIndentSizeUI(wxUpdateUIEvent &event);
   // Adds the menu to the bar while a file is showing, and takes it out
   // otherwise.
   void OnIdle(wxIdleEvent &event);

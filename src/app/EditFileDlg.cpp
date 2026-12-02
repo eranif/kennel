@@ -119,6 +119,8 @@ EditorLang EditFileDlg::LangFromPath(const wxString &filepath) {
       {"mak", EditorLang::kMakefile},   {"rs", EditorLang::kRust},
       {"diff", EditorLang::kDiff},      {"patch", EditorLang::kDiff},
       {"go", EditorLang::kGo},          {"php", EditorLang::kPhp},
+      {"html", EditorLang::kHtml},      {"htm", EditorLang::kHtml},
+      {"xhtml", EditorLang::kHtml},     {"css", EditorLang::kCss},
   };
   return find_or(extMap, lowerName.AfterLast('.'), EditorLang::kText);
 }

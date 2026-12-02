@@ -25,6 +25,8 @@ enum class EditorLang {
   kDiff,
   kGo,
   kPhp,
+  kHtml,
+  kCss,
 };
 
 struct EditableLocker {
@@ -49,6 +51,12 @@ public:
 
   void SetEditorLanguage(EditorLang lang);
   EditorLang GetEditorLanguage() const { return m_lang; }
+  // Whether the indentation is a tab and not spaces.
+  bool UsesTabs() const { return m_ctrl->GetUseTabs(); }
+  // The width of an indentation step, in columns.
+  int GetIndentSize() const { return m_ctrl->GetIndent(); }
+  // A Makefile needs tabs: the choice of tab or spaces does not apply to it.
+  bool IsIndentFixed() const { return m_lang == EditorLang::kMakefile; }
   // Puts the caret at `line` and `column`, both from 1 (the column in bytes).
   // Out of range goes to the nearest place that exists. Unfolds the line. With
   // a `length` (more than 0) that many characters from the column are selected
@@ -248,6 +256,24 @@ private:
                                 const wxTerminalTheme &theme);
   static void InitXmlStyle(wxStyledTextCtrl *ctrl,
                            const wxTerminalTheme &theme);
+  // The colours of the tags, the attributes and the values (XML and HTML).
+  static void InitMarkupColours(wxStyledTextCtrl *ctrl,
+                                const wxTerminalTheme &theme);
+  // The values, the comments and the rest of InitMarkupColours().
+  static void InitMarkupValueColours(wxStyledTextCtrl *ctrl,
+                                     const wxTerminalTheme &theme);
+  static void InitHtmlStyle(wxStyledTextCtrl *ctrl,
+                            const wxTerminalTheme &theme);
+  // The colours of the JavaScript inside a script tag of an HTML file.
+  static void InitHtmlScriptColours(wxStyledTextCtrl *ctrl,
+                                    const wxTerminalTheme &theme);
+  static void InitCssStyle(wxStyledTextCtrl *ctrl,
+                           const wxTerminalTheme &theme);
+  // The selectors; the rest of the style sheet is in InitCssValueColours().
+  static void InitCssColours(wxStyledTextCtrl *ctrl,
+                             const wxTerminalTheme &theme);
+  static void InitCssValueColours(wxStyledTextCtrl *ctrl,
+                                  const wxTerminalTheme &theme);
   static void InitRubyStyle(wxStyledTextCtrl *ctrl,
                             const wxTerminalTheme &theme);
   static void InitTypeScriptStyle(wxStyledTextCtrl *ctrl,
@@ -272,6 +298,13 @@ private:
   void OnOptionsChanged(wxCommandEvent &event);
   // Applies the editor options of the preferences (the indent lines).
   static void ApplyOptions(wxStyledTextCtrl *ctrl);
+  // Tab or spaces, and the width of a step, as the preferences say;
+  // `defaultSize` is the width when none was chosen (see
+  // GetDefaultIndentSize()).
+  static void ApplyIndent(wxStyledTextCtrl *ctrl, int defaultSize);
+  // The width of a step that the language has until the user chooses one: 4
+  // for Python, 8 for a Makefile, 2 for the others.
+  static int GetDefaultIndentSize(EditorLang lang);
   // Highlights the brace at the caret (or before it) and its pair, like
   // CodeLite does. A brace without a pair is marked as bad.
   void DoBraceMatching();

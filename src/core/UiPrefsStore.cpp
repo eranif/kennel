@@ -60,6 +60,8 @@ json ToJson(const UiPrefs &p) {
       {"highlightIndentLines", p.highlightIndentLines},
       {"showLineNumbers", p.showLineNumbers},
       {"highlightWord", p.highlightWord},
+      {"indentWithTabs", p.indentWithTabs},
+      {"indentSize", p.indentSize},
       {"terminalLoginShell", ToUtf8(p.terminalLoginShell)},
       {"terminalHomeDir", ToUtf8(p.terminalHomeDir)},
       {"findPattern", ToUtf8(p.findPattern)},
@@ -146,6 +148,11 @@ void ParsePrefs(const json &root, UiPrefs &p) {
       GetBool(root, "highlightIndentLines", p.highlightIndentLines);
   p.showLineNumbers = GetBool(root, "showLineNumbers", p.showLineNumbers);
   p.highlightWord = GetBool(root, "highlightWord", p.highlightWord);
+  p.indentWithTabs = GetBool(root, "indentWithTabs", p.indentWithTabs);
+  p.indentSize = GetInt(root, "indentSize", p.indentSize);
+  if (p.indentSize != 2 && p.indentSize != 4 && p.indentSize != 8) {
+    p.indentSize = 0; // Not one of the sizes of the menu: none was chosen
+  }
   p.checkForUpdatesOnStartup =
       GetBool(root, "checkForUpdatesOnStartup", p.checkForUpdatesOnStartup);
   p.closeReviewBuddyOnDismiss =

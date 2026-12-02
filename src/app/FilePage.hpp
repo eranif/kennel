@@ -142,6 +142,9 @@ public:
   // Loads the file again (asks first when there are unsaved changes).
   void Reload() override;
   // The Edit menu: these act on the text of the editor.
+  bool UsesTabs() const override { return m_editor->UsesTabs(); }
+  int GetIndentSize() const override { return m_editor->GetIndentSize(); }
+  bool IsIndentFixed() const override { return m_editor->IsIndentFixed(); }
   bool CanUndo() const override { return m_editor->GetCtrl()->CanUndo(); }
   bool CanRedo() const override { return m_editor->GetCtrl()->CanRedo(); }
   void Undo() override { m_editor->GetCtrl()->Undo(); }

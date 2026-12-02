@@ -25,13 +25,30 @@ void EditMenu::AddTo(wxMenuBar *menuBar) {
   m_menuBar = menuBar;
   m_position = menuBar->GetMenuCount();
   m_menu = new wxMenu();
-  wxMenu *menu = m_menu;
+  AppendFileItems(m_menu);
+  m_menu->AppendSeparator();
+  AppendEditItems(m_menu);
+  m_menu->AppendSeparator();
+  AppendBookmarksMenu(m_menu);
+  m_menu->AppendSeparator();
+  AppendIndentMenu(m_menu);
+  m_menu->AppendSeparator();
+  AppendOptionItems(m_menu);
+
+  // No file is showing yet: the menu stays out of the bar until one is.
+  m_frame->Bind(wxEVT_IDLE, &EditMenu::OnIdle, this);
+}
+
+void EditMenu::AppendFileItems(wxMenu *menu) {
   menu->Append(XRCID("edit-close-editor"), _("Close Editor\tCtrl+W"),
                _("Close the file that is showing"));
   menu->AppendSeparator();
   menu->Append(XRCID("edit-reload-file"), _("Reload File\tCtrl+R"),
                _("Load the file that is showing again"));
-  menu->AppendSeparator();
+  BindActions({"edit-close-editor", "edit-reload-file"});
+}
+
+void EditMenu::AppendEditItems(wxMenu *menu) {
   menu->Append(XRCID("edit-undo"), _("Undo\tCtrl+Z"));
   menu->Append(XRCID("edit-redo"), _("Redo\tCtrl+Y"));
   menu->AppendSeparator();
@@ -40,9 +57,11 @@ void EditMenu::AddTo(wxMenuBar *menuBar) {
   menu->Append(XRCID("edit-select-all"), _("Select All\tCtrl+A"));
   menu->Append(XRCID("edit-delete-line"), _("Delete Line\tCtrl+L"));
   menu->Append(XRCID("edit-duplicate-line"), _("Duplicate Line\tCtrl+D"));
+  BindActions({"edit-undo", "edit-redo", "edit-copy", "edit-paste",
+               "edit-select-all", "edit-delete-line", "edit-duplicate-line"});
+}
 
-  // "RawCtrl" is the Ctrl key on every system (not Command on macOS).
-  menu->AppendSeparator();
+void EditMenu::AppendBookmarksMenu(wxMenu *menu) {
   auto *bookmarks = new wxMenu();
   bookmarks->Append(XRCID("edit-bookmark-toggle"),
                     _("Toggle Bookmark\tCtrl+F2"));
@@ -52,17 +71,18 @@ void EditMenu::AddTo(wxMenuBar *menuBar) {
   bookmarks->Append(XRCID("edit-bookmark-clear"),
                     _("Clear All\tCtrl+Shift+F2"));
   menu->AppendSubMenu(bookmarks, _("Bookmarks"));
+  BindActions({"edit-bookmark-toggle", "edit-bookmark-next",
+               "edit-bookmark-previous", "edit-bookmark-clear"});
+}
 
-  for (const char *name :
-       {"edit-close-editor", "edit-reload-file", "edit-undo", "edit-redo",
-        "edit-copy", "edit-paste", "edit-select-all", "edit-delete-line",
-        "edit-duplicate-line", "edit-bookmark-toggle", "edit-bookmark-next",
-        "edit-bookmark-previous", "edit-bookmark-clear"}) {
+void EditMenu::BindActions(std::initializer_list<const char *> names) {
+  for (const char *name : names) {
     m_frame->Bind(wxEVT_MENU, &EditMenu::OnAction, this, XRCID(name));
     m_frame->Bind(wxEVT_UPDATE_UI, &EditMenu::OnActionUI, this, XRCID(name));
   }
+}
 
-  menu->AppendSeparator();
+void EditMenu::AppendOptionItems(wxMenu *menu) {
   menu->AppendCheckItem(XRCID("edit-wrap-lines"), _("Wrap Lines"));
   menu->AppendCheckItem(XRCID("edit-line-numbers"), _("Show Line Numbers"));
   menu->AppendCheckItem(XRCID("edit-highlight-word"), _("Highlight Word"));
@@ -75,9 +95,30 @@ void EditMenu::AddTo(wxMenuBar *menuBar) {
     m_frame->Bind(wxEVT_MENU, &EditMenu::OnOption, this, XRCID(name));
     m_frame->Bind(wxEVT_UPDATE_UI, &EditMenu::OnOptionUI, this, XRCID(name));
   }
+}
 
-  // No file is showing yet: the menu stays out of the bar until one is.
-  m_frame->Bind(wxEVT_IDLE, &EditMenu::OnIdle, this);
+void EditMenu::AppendIndentMenu(wxMenu *menu) {
+  auto *indent = new wxMenu();
+  indent->AppendRadioItem(XRCID("edit-indent-tab"), _("Tab"));
+  indent->AppendRadioItem(XRCID("edit-indent-spaces"), _("Spaces"));
+  indent->AppendSeparator(); // The two groups of radio items
+  indent->AppendRadioItem(XRCID("edit-indent-size-2"), _("2 Columns"));
+  indent->AppendRadioItem(XRCID("edit-indent-size-4"), _("4 Columns"));
+  indent->AppendRadioItem(XRCID("edit-indent-size-8"), _("8 Columns"));
+  menu->AppendSubMenu(indent, _("Indentation"));
+  BindIndentItems();
+}
+
+void EditMenu::BindIndentItems() {
+  for (const char *name : {"edit-indent-tab", "edit-indent-spaces"}) {
+    m_frame->Bind(wxEVT_MENU, &EditMenu::OnIndent, this, XRCID(name));
+    m_frame->Bind(wxEVT_UPDATE_UI, &EditMenu::OnIndentUI, this, XRCID(name));
+  }
+  for (const int size : {2, 4, 8}) {
+    const int id = XRCID(wxString::Format("edit-indent-size-%d", size));
+    m_frame->Bind(wxEVT_MENU, &EditMenu::OnIndentSize, this, id);
+    m_frame->Bind(wxEVT_UPDATE_UI, &EditMenu::OnIndentSizeUI, this, id);
+  }
 }
 
 void EditMenu::OnIdle(wxIdleEvent &event) {
@@ -269,4 +310,48 @@ void EditMenu::OnOptionUI(wxUpdateUIEvent &event) {
   } else {
     event.Check(prefs.highlightIndentLines);
   }
+}
+
+void EditMenu::OnIndent(wxCommandEvent &event) {
+  AppManager::Get().GetPrefs().indentWithTabs =
+      event.GetId() == XRCID("edit-indent-tab");
+  EventNotifier::Get()->AddPendingEvent(
+      wxCommandEvent(wxEVT_EDITOR_OPTIONS_CHANGED));
+  if (Status st = AppManager::Get().SavePrefs(); !st.ok()) {
+    KLOG_WARN() << "Could not save the indentation: " << st.message();
+  }
+}
+
+void EditMenu::OnIndentUI(wxUpdateUIEvent &event) {
+  // What the editor that is showing does, not what the option says: a
+  // Makefile has tabs, and the choice is not for it.
+  const IEditor *editor = GetActiveEditor();
+  event.Enable(editor != nullptr && !editor->IsIndentFixed());
+  const bool tabs = editor != nullptr && editor->UsesTabs();
+  event.Check(event.GetId() == XRCID("edit-indent-tab") ? tabs : !tabs);
+}
+
+int EditMenu::GetIndentSizeFromId(int id) {
+  for (const int size : {2, 4, 8}) {
+    if (id == XRCID(wxString::Format("edit-indent-size-%d", size))) {
+      return size;
+    }
+  }
+  return 0;
+}
+
+void EditMenu::OnIndentSize(wxCommandEvent &event) {
+  AppManager::Get().GetPrefs().indentSize = GetIndentSizeFromId(event.GetId());
+  EventNotifier::Get()->AddPendingEvent(
+      wxCommandEvent(wxEVT_EDITOR_OPTIONS_CHANGED));
+  if (Status st = AppManager::Get().SavePrefs(); !st.ok()) {
+    KLOG_WARN() << "Could not save the indentation: " << st.message();
+  }
+}
+
+void EditMenu::OnIndentSizeUI(wxUpdateUIEvent &event) {
+  const IEditor *editor = GetActiveEditor();
+  event.Enable(editor != nullptr);
+  event.Check(editor != nullptr &&
+              editor->GetIndentSize() == GetIndentSizeFromId(event.GetId()));
 }

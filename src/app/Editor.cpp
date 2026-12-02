@@ -130,9 +130,7 @@ void Editor::InitEditor(wxStyledTextCtrl *ctrl, EditorLang lang,
   ctrl->SetCaretForeground(theme.fg);
 
   // Indentation
-  ctrl->SetUseTabs(false);
-  ctrl->SetTabWidth(2);
-  ctrl->SetIndent(2);
+  ApplyIndent(ctrl, GetDefaultIndentSize(lang));
   ApplyOptions(ctrl);
   ctrl->FoldDisplayTextSetStyle(wxSTC_FOLDDISPLAYTEXT_BOXED);
 
@@ -238,6 +236,12 @@ void Editor::InitEditor(wxStyledTextCtrl *ctrl, EditorLang lang,
     break;
   case EditorLang::kPhp:
     InitPhpStyle(ctrl, theme);
+    break;
+  case EditorLang::kHtml:
+    InitHtmlStyle(ctrl, theme);
+    break;
+  case EditorLang::kCss:
+    InitCssStyle(ctrl, theme);
     break;
   }
   // Only the guide of the caret's indent is visible: it is the highlight guide
@@ -501,13 +505,22 @@ void Editor::InitMarkdownStyle(wxStyledTextCtrl *ctrl,
 void Editor::InitXmlStyle(wxStyledTextCtrl *ctrl,
                           const wxTerminalTheme &theme) {
   ctrl->SetLexer(wxSTC_LEX_XML);
+  InitMarkupColours(ctrl, theme);
+}
 
+void Editor::InitMarkupColours(wxStyledTextCtrl *ctrl,
+                               const wxTerminalTheme &theme) {
   AddProperty(ctrl, wxSTC_H_DEFAULT, theme.bg, theme.fg);
   AddProperty(ctrl, wxSTC_H_TAG, theme.bg, theme.blue);
   AddProperty(ctrl, wxSTC_H_TAGEND, theme.bg, theme.blue);
   AddProperty(ctrl, wxSTC_H_TAGUNKNOWN, theme.bg, theme.red);
   AddProperty(ctrl, wxSTC_H_ATTRIBUTE, theme.bg, theme.cyan);
   AddProperty(ctrl, wxSTC_H_ATTRIBUTEUNKNOWN, theme.bg, theme.red);
+  InitMarkupValueColours(ctrl, theme);
+}
+
+void Editor::InitMarkupValueColours(wxStyledTextCtrl *ctrl,
+                                    const wxTerminalTheme &theme) {
   AddProperty(ctrl, wxSTC_H_NUMBER, theme.bg, theme.green);
   AddProperty(ctrl, wxSTC_H_DOUBLESTRING, theme.bg, theme.yellow);
   AddProperty(ctrl, wxSTC_H_SINGLESTRING, theme.bg, theme.yellow);
@@ -519,6 +532,143 @@ void Editor::InitXmlStyle(wxStyledTextCtrl *ctrl,
   AddProperty(ctrl, wxSTC_H_XMLSTART, theme.bg, theme.magenta);
   AddProperty(ctrl, wxSTC_H_XMLEND, theme.bg, theme.magenta);
   AddProperty(ctrl, wxSTC_H_CDATA, theme.bg, theme.yellow);
+  AddProperty(ctrl, wxSTC_STYLE_LINENUMBER, theme.bg, LineNumberColour(theme));
+  AddProperty(ctrl, wxSTC_STYLE_INDENTGUIDE, theme.bg, theme.black);
+}
+
+void Editor::InitHtmlStyle(wxStyledTextCtrl *ctrl,
+                           const wxTerminalTheme &theme) {
+  ctrl->SetLexer(wxSTC_LEX_HTML);
+  // The tags and the attributes are not listed: every one is known (a custom
+  // element is a tag too), so they have the colours of the known ones.
+  ctrl->SetKeyWords(1, kJavaScriptKeywords);
+  InitMarkupColours(ctrl, theme);
+  AddProperty(ctrl, wxSTC_H_TAGUNKNOWN, theme.bg, theme.blue);
+  AddProperty(ctrl, wxSTC_H_ATTRIBUTEUNKNOWN, theme.bg, theme.cyan);
+  AddProperty(ctrl, wxSTC_H_SGML_DEFAULT, theme.bg, theme.magenta);
+  AddProperty(ctrl, wxSTC_H_SGML_COMMAND, theme.bg, theme.magenta);
+  AddProperty(ctrl, wxSTC_H_SGML_1ST_PARAM, theme.bg, theme.magenta);
+  AddProperty(ctrl, wxSTC_H_SGML_DOUBLESTRING, theme.bg, theme.yellow);
+  AddProperty(ctrl, wxSTC_H_SGML_SIMPLESTRING, theme.bg, theme.yellow);
+  AddProperty(ctrl, wxSTC_H_SGML_COMMENT, theme.bg, CommentColour(theme));
+  InitHtmlScriptColours(ctrl, theme);
+}
+
+void Editor::InitHtmlScriptColours(wxStyledTextCtrl *ctrl,
+                                   const wxTerminalTheme &theme) {
+  AddProperty(ctrl, wxSTC_HJ_START, theme.bg, theme.fg);
+  AddProperty(ctrl, wxSTC_HJ_DEFAULT, theme.bg, theme.fg);
+  AddProperty(ctrl, wxSTC_HJ_COMMENT, theme.bg, CommentColour(theme));
+  AddProperty(ctrl, wxSTC_HJ_COMMENTLINE, theme.bg, CommentColour(theme));
+  AddProperty(ctrl, wxSTC_HJ_COMMENTDOC, theme.bg, CommentColour(theme));
+  AddProperty(ctrl, wxSTC_HJ_NUMBER, theme.bg, theme.green);
+  AddProperty(ctrl, wxSTC_HJ_WORD, theme.bg, theme.fg);
+  AddProperty(ctrl, wxSTC_HJ_KEYWORD, theme.bg, theme.magenta);
+  AddProperty(ctrl, wxSTC_HJ_DOUBLESTRING, theme.bg, theme.yellow);
+  AddProperty(ctrl, wxSTC_HJ_SINGLESTRING, theme.bg, theme.yellow);
+  AddProperty(ctrl, wxSTC_HJ_SYMBOLS, theme.bg, theme.fg);
+  AddProperty(ctrl, wxSTC_HJ_STRINGEOL, theme.bg, theme.red);
+  AddProperty(ctrl, wxSTC_HJ_REGEX, theme.bg, theme.red);
+  AddProperty(ctrl, wxSTC_HJ_TEMPLATELITERAL, theme.bg, theme.yellow);
+}
+
+namespace {
+const char *kCssProperties =
+    "align-content align-items align-self animation animation-delay "
+    "animation-direction animation-duration animation-fill-mode "
+    "animation-iteration-count animation-name animation-play-state "
+    "animation-timing-function appearance aspect-ratio backdrop-filter "
+    "background background-attachment background-blend-mode "
+    "background-clip background-color background-image background-origin "
+    "background-position background-repeat background-size border "
+    "border-bottom border-bottom-color border-bottom-left-radius "
+    "border-bottom-right-radius border-bottom-style border-bottom-width "
+    "border-collapse border-color border-image border-left "
+    "border-left-color border-left-style border-left-width border-radius "
+    "border-right border-right-color border-right-style "
+    "border-right-width border-spacing border-style border-top "
+    "border-top-color border-top-left-radius border-top-right-radius "
+    "border-top-style border-top-width border-width bottom box-shadow "
+    "box-sizing caption-side caret-color clear clip clip-path color "
+    "column-count column-gap column-rule columns content counter-increment "
+    "counter-reset cursor direction display empty-cells filter flex "
+    "flex-basis flex-direction flex-flow flex-grow flex-shrink flex-wrap "
+    "float font font-family font-feature-settings font-kerning font-size "
+    "font-size-adjust font-stretch font-style font-variant font-weight "
+    "gap grid grid-area grid-auto-columns grid-auto-flow grid-auto-rows "
+    "grid-column grid-column-end grid-column-start grid-gap grid-row "
+    "grid-row-end grid-row-start grid-template grid-template-areas "
+    "grid-template-columns grid-template-rows height hyphens "
+    "image-rendering inset isolation justify-content justify-items "
+    "justify-self left letter-spacing line-height list-style "
+    "list-style-image list-style-position list-style-type margin "
+    "margin-bottom margin-left margin-right margin-top mask max-height "
+    "max-width min-height min-width mix-blend-mode object-fit "
+    "object-position opacity order orphans outline outline-color "
+    "outline-offset outline-style outline-width overflow overflow-wrap "
+    "overflow-x overflow-y padding padding-bottom padding-left "
+    "padding-right padding-top page-break-after page-break-before "
+    "page-break-inside perspective place-content place-items place-self "
+    "pointer-events position quotes resize right rotate row-gap scale "
+    "scroll-behavior scroll-snap-type table-layout text-align "
+    "text-decoration text-decoration-color text-decoration-line "
+    "text-decoration-style text-indent text-overflow text-shadow "
+    "text-transform top transform transform-origin transition "
+    "transition-delay transition-duration transition-property "
+    "transition-timing-function translate unicode-bidi user-select "
+    "vertical-align visibility white-space widows width will-change "
+    "word-break word-spacing word-wrap writing-mode z-index";
+const char *kCssPseudoClasses =
+    "active any-link checked default disabled empty enabled first "
+    "first-child first-of-type focus focus-visible focus-within fullscreen "
+    "has host hover in-range indeterminate invalid is lang last-child "
+    "last-of-type left link not nth-child nth-last-child "
+    "nth-last-of-type nth-of-type only-child only-of-type optional "
+    "out-of-range read-only read-write required right root scope target "
+    "valid visited where";
+const char *kCssPseudoElements =
+    "after backdrop before cue first-letter first-line marker "
+    "placeholder selection slotted";
+} // namespace
+
+void Editor::InitCssStyle(wxStyledTextCtrl *ctrl,
+                          const wxTerminalTheme &theme) {
+  ctrl->SetLexer(wxSTC_LEX_CSS);
+  // The properties, the pseudo-classes and the pseudo-elements. The ones that
+  // are not here are coloured like the known ones (see InitCssColours()).
+  ctrl->SetKeyWords(0, kCssProperties);
+  ctrl->SetKeyWords(1, kCssPseudoClasses);
+  ctrl->SetKeyWords(4, kCssPseudoElements);
+  InitCssColours(ctrl, theme);
+}
+
+void Editor::InitCssColours(wxStyledTextCtrl *ctrl,
+                            const wxTerminalTheme &theme) {
+  AddProperty(ctrl, wxSTC_CSS_DEFAULT, theme.bg, theme.fg);
+  AddProperty(ctrl, wxSTC_CSS_TAG, theme.bg, theme.blue);
+  AddProperty(ctrl, wxSTC_CSS_CLASS, theme.bg, theme.green);
+  AddProperty(ctrl, wxSTC_CSS_ID, theme.bg, theme.green);
+  AddProperty(ctrl, wxSTC_CSS_PSEUDOCLASS, theme.bg, theme.cyan);
+  AddProperty(ctrl, wxSTC_CSS_UNKNOWN_PSEUDOCLASS, theme.bg, theme.cyan);
+  AddProperty(ctrl, wxSTC_CSS_PSEUDOELEMENT, theme.bg, theme.cyan);
+  InitCssValueColours(ctrl, theme);
+}
+
+void Editor::InitCssValueColours(wxStyledTextCtrl *ctrl,
+                                 const wxTerminalTheme &theme) {
+  AddProperty(ctrl, wxSTC_CSS_OPERATOR, theme.bg, theme.fg);
+  AddProperty(ctrl, wxSTC_CSS_IDENTIFIER, theme.bg, theme.cyan);
+  AddProperty(ctrl, wxSTC_CSS_UNKNOWN_IDENTIFIER, theme.bg, theme.cyan);
+  AddProperty(ctrl, wxSTC_CSS_VALUE, theme.bg, theme.yellow);
+  AddProperty(ctrl, wxSTC_CSS_COMMENT, theme.bg, CommentColour(theme));
+  AddProperty(ctrl, wxSTC_CSS_IMPORTANT, theme.bg, theme.red);
+  AddProperty(ctrl, wxSTC_CSS_DIRECTIVE, theme.bg, theme.magenta);
+  AddProperty(ctrl, wxSTC_CSS_DOUBLESTRING, theme.bg, theme.yellow);
+  AddProperty(ctrl, wxSTC_CSS_SINGLESTRING, theme.bg, theme.yellow);
+  AddProperty(ctrl, wxSTC_CSS_ATTRIBUTE, theme.bg, theme.cyan);
+  AddProperty(ctrl, wxSTC_CSS_VARIABLE, theme.bg, theme.magenta);
+  AddProperty(ctrl, wxSTC_CSS_GROUP_RULE, theme.bg, theme.magenta);
+  AddProperty(ctrl, wxSTC_STYLE_DEFAULT, theme.bg, theme.fg);
   AddProperty(ctrl, wxSTC_STYLE_LINENUMBER, theme.bg, LineNumberColour(theme));
   AddProperty(ctrl, wxSTC_STYLE_INDENTGUIDE, theme.bg, theme.black);
 }
@@ -571,10 +721,6 @@ void Editor::InitPythonStyle(wxStyledTextCtrl *ctrl,
                              const wxTerminalTheme &theme) {
   ctrl->SetLexer(wxSTC_LEX_PYTHON);
 
-  // 4 spaces is the Python convention (PEP 8).
-  ctrl->SetTabWidth(4);
-  ctrl->SetIndent(4);
-
   // 0: keywords, 1: builtins / highlighted identifiers.
   ctrl->SetKeyWords(
       0, "False None True and as assert async await break class continue def "
@@ -616,8 +762,6 @@ void Editor::InitMakefileStyle(wxStyledTextCtrl *ctrl,
 
   // Recipe lines must start with a tab, so Tab inserts a real one here.
   ctrl->SetUseTabs(true);
-  ctrl->SetTabWidth(8);
-  ctrl->SetIndent(8);
 
   AddProperty(ctrl, wxSTC_MAKE_DEFAULT, theme.bg, theme.fg);
   AddProperty(ctrl, wxSTC_MAKE_COMMENT, theme.bg, CommentColour(theme));
@@ -1052,9 +1196,33 @@ void Editor::ApplyOptions(wxStyledTextCtrl *ctrl) {
                                  : wxSTC_IV_NONE);
 }
 
+int Editor::GetDefaultIndentSize(EditorLang lang) {
+  switch (lang) {
+  case EditorLang::kPython:
+    return 4; // PEP 8
+  case EditorLang::kMakefile:
+    return 8; // The width that a tab has in a terminal
+  default:
+    return 2;
+  }
+}
+
+void Editor::ApplyIndent(wxStyledTextCtrl *ctrl, int defaultSize) {
+  const auto &prefs = AppManager::Get().GetPrefs();
+  // No size chosen yet (0): the one of the language.
+  const int size = prefs.indentSize != 0 ? prefs.indentSize : defaultSize;
+  ctrl->SetUseTabs(prefs.indentWithTabs);
+  ctrl->SetTabWidth(size);
+  ctrl->SetIndent(size);
+}
+
 void Editor::OnOptionsChanged(wxCommandEvent &event) {
   event.Skip();
   ApplyOptions(m_ctrl);
+  ApplyIndent(m_ctrl, GetDefaultIndentSize(m_lang));
+  if (IsIndentFixed()) {
+    m_ctrl->SetUseTabs(true);
+  }
   UpdateLineNumbers(); // Show Line Numbers
   m_wordsDirty = true; // Highlight Word
   // Show the highlights again, or take them off.
