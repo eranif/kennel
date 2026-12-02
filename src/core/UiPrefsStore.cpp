@@ -58,6 +58,7 @@ json ToJson(const UiPrefs &p) {
       {"gitSignoff", p.gitSignoff},
       {"highlightBraces", p.highlightBraces},
       {"highlightIndentLines", p.highlightIndentLines},
+      {"showIndentWhitespace", p.showIndentWhitespace},
       {"showLineNumbers", p.showLineNumbers},
       {"highlightWord", p.highlightWord},
       {"indentWithTabs", p.indentWithTabs},
@@ -146,6 +147,8 @@ void ParsePrefs(const json &root, UiPrefs &p) {
   p.highlightBraces = GetBool(root, "highlightBraces", p.highlightBraces);
   p.highlightIndentLines =
       GetBool(root, "highlightIndentLines", p.highlightIndentLines);
+  p.showIndentWhitespace =
+      GetBool(root, "showIndentWhitespace", p.showIndentWhitespace);
   p.showLineNumbers = GetBool(root, "showLineNumbers", p.showLineNumbers);
   p.highlightWord = GetBool(root, "highlightWord", p.highlightWord);
   p.indentWithTabs = GetBool(root, "indentWithTabs", p.indentWithTabs);

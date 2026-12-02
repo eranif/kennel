@@ -2,6 +2,7 @@
 #include "MainFrame.h"
 #include "core/AppManager.h"
 #include "core/EventNotifier.hpp"
+#include "core/IndentDetector.h"
 #include "wx/sizer.h"
 
 #include <algorithm>
@@ -131,7 +132,7 @@ void Editor::InitEditor(wxStyledTextCtrl *ctrl, EditorLang lang,
   ctrl->SetCaretForeground(theme.fg);
 
   // Indentation
-  ApplyIndent(ctrl, GetDefaultIndentSize(lang));
+  ApplyIndent(ctrl, lang);
   ApplyOptions(ctrl);
   ctrl->FoldDisplayTextSetStyle(wxSTC_FOLDDISPLAYTEXT_BOXED);
 
@@ -139,18 +140,17 @@ void Editor::InitEditor(wxStyledTextCtrl *ctrl, EditorLang lang,
   ctrl->SetBufferedDraw(true);
   ctrl->SetTechnology(wxSTC_TECHNOLOGY_DIRECTWRITE);
 #endif
+  ctrl->SetWhitespaceForeground(
+      true, theme.bg.ChangeLightness(theme.IsDark() ? 130 : 70));
 
   // The matched braces: only the text colour changes, the background stays
   // (also for the highlighted indent guide, which uses this style). Bright
   // yellow on a dark theme, cyan on a light one.
   ctrl->StyleSetBold(wxSTC_STYLE_BRACELIGHT, true);
-  ctrl->StyleSetBackground(wxSTC_STYLE_BRACELIGHT, theme.bg);
-  ctrl->StyleSetForeground(wxSTC_STYLE_BRACELIGHT, IsDarkColour(theme.bg)
-                                                       ? theme.brightYellow
-                                                       : theme.cyan);
+  ctrl->StyleSetForeground(wxSTC_STYLE_BRACELIGHT,
+                           theme.IsDark() ? theme.brightYellow : theme.cyan);
   // A brace without a pair: red text.
   ctrl->StyleSetBold(wxSTC_STYLE_BRACEBAD, true);
-  ctrl->StyleSetBackground(wxSTC_STYLE_BRACEBAD, theme.bg);
   ctrl->StyleSetForeground(wxSTC_STYLE_BRACEBAD, theme.red);
   ctrl->SetLayoutCache(wxSTC_CACHE_PAGE);
   ctrl->SetWrapMode(prefs.wrapLines ? wxSTC_WRAP_WORD : wxSTC_WRAP_NONE);
@@ -1190,11 +1190,15 @@ void Editor::InitDiffStyle(wxStyledTextCtrl *ctrl,
 }
 
 void Editor::ApplyOptions(wxStyledTextCtrl *ctrl) {
+  const auto &prefs = AppManager::Get().GetPrefs();
   // The guides are drawn only when the option is on. All of them have the
   // colour of the background, but the highlighted one (see DoBraceMatching()).
-  ctrl->SetIndentationGuides(AppManager::Get().GetPrefs().highlightIndentLines
-                                 ? wxSTC_IV_LOOKBOTH
-                                 : wxSTC_IV_NONE);
+  ctrl->SetIndentationGuides(prefs.highlightIndentLines ? wxSTC_IV_LOOKBOTH
+                                                        : wxSTC_IV_NONE);
+  // The whitespace of the indentation only: not the spaces between words.
+  ctrl->SetViewWhiteSpace(prefs.showIndentWhitespace
+                              ? wxSTC_WS_VISIBLEONLYININDENT
+                              : wxSTC_WS_INVISIBLE);
 }
 
 int Editor::GetDefaultIndentSize(EditorLang lang) {
@@ -1208,22 +1212,35 @@ int Editor::GetDefaultIndentSize(EditorLang lang) {
   }
 }
 
-void Editor::ApplyIndent(wxStyledTextCtrl *ctrl, int defaultSize) {
+void Editor::ApplyIndent(wxStyledTextCtrl *ctrl, EditorLang lang) {
+  // What the text does; the preferences when it says nothing (a new file, a
+  // file without an indented line, the width of a tab).
+  const auto detected = IndentDetector().Detect(GetIndentSample(ctrl));
   const auto &prefs = AppManager::Get().GetPrefs();
-  // No size chosen yet (0): the one of the language.
-  const int size = prefs.indentSize != 0 ? prefs.indentSize : defaultSize;
-  ctrl->SetUseTabs(prefs.indentWithTabs);
+  int size = detected ? detected->size : 0;
+  if (size == 0) {
+    // No size chosen yet (0): the one of the language.
+    size =
+        prefs.indentSize != 0 ? prefs.indentSize : GetDefaultIndentSize(lang);
+  }
+  // Recipe lines of a Makefile must start with a tab.
+  ctrl->SetUseTabs(lang == EditorLang::kMakefile ||
+                   (detected ? detected->useTabs : prefs.indentWithTabs));
   ctrl->SetTabWidth(size);
   ctrl->SetIndent(size);
+}
+
+wxString Editor::GetIndentSample(wxStyledTextCtrl *ctrl) {
+  // The start of the file tells enough, and a big file is not read whole.
+  constexpr int kSampleLines = 2000;
+  const int lines = std::min(ctrl->GetLineCount(), kSampleLines);
+  return ctrl->GetTextRange(0, ctrl->PositionFromLine(lines));
 }
 
 void Editor::OnOptionsChanged(wxCommandEvent &event) {
   event.Skip();
   ApplyOptions(m_ctrl);
-  ApplyIndent(m_ctrl, GetDefaultIndentSize(m_lang));
-  if (IsIndentFixed()) {
-    m_ctrl->SetUseTabs(true);
-  }
+  ApplyIndent(m_ctrl, m_lang);
   UpdateLineNumbers(); // Show Line Numbers
   m_wordsDirty = true; // Highlight Word
   // Show the highlights again, or take them off.

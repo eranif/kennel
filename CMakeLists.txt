@@ -300,6 +300,7 @@ add_library(
   src/core/Ripgrep.cpp
   src/core/FileLineReader.cpp
   src/core/FileLister.cpp
+  src/core/IndentDetector.cpp
   src/core/FindInFiles.cpp
   src/core/RemoteInstaller.cpp
   src/core/TmuxCommands.cpp

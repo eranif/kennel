@@ -101,6 +101,7 @@ public:
     m_ctrl->SetModified(false);
     m_ctrl->EmptyUndoBuffer(); // Undo must not go back to an empty file
     m_filepath = filePath;
+    ApplyIndent(m_ctrl, m_lang); // As the file is indented
     return true;
   }
 
@@ -110,6 +111,7 @@ public:
     m_ctrl->EmptyUndoBuffer();
     m_ctrl->SetModified(false);
     m_ctrl->SetSavePoint();
+    ApplyIndent(m_ctrl, m_lang); // As the text is indented
   }
 
   bool IsModified() const { return m_ctrl->IsModified(); }
@@ -305,12 +307,15 @@ private:
   // ends with `{`, or with `:` in Python.
   bool OpensBlock(int line) const;
   void OnOptionsChanged(wxCommandEvent &event);
-  // Applies the editor options of the preferences (the indent lines).
+  // Applies the editor options of the preferences (the indent lines, the
+  // whitespace of the indentation).
   static void ApplyOptions(wxStyledTextCtrl *ctrl);
-  // Tab or spaces, and the width of a step, as the preferences say;
-  // `defaultSize` is the width when none was chosen (see
-  // GetDefaultIndentSize()).
-  static void ApplyIndent(wxStyledTextCtrl *ctrl, int defaultSize);
+  // Tab or spaces, and the width of a step: what the text of `ctrl` does
+  // (IndentDetector), else what the preferences say, else the width of the
+  // language (GetDefaultIndentSize()). A Makefile always has tabs.
+  static void ApplyIndent(wxStyledTextCtrl *ctrl, EditorLang lang);
+  // The lines of the start of the text that IndentDetector reads.
+  static wxString GetIndentSample(wxStyledTextCtrl *ctrl);
   // The width of a step that the language has until the user chooses one: 4
   // for Python, 8 for a Makefile, 2 for the others.
   static int GetDefaultIndentSize(EditorLang lang);

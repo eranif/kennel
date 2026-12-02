@@ -56,10 +56,13 @@ struct UiPrefs {
   bool gitSignoff{false};      // The "Signoff" box of the commit dialog
   bool highlightBraces{false}; // Highlight the brace at the caret and its pair
   bool highlightIndentLines{false}; // Highlight the indent line of the block
-  bool showLineNumbers{true};       // The line numbers of the file editor
-  bool highlightWord{true}; // Mark the other places of the selected word
-  // The indentation that a file editor makes is a tab, not spaces. A Makefile
-  // always has tabs, whatever this says.
+  // The spaces and the tabs of the indentation are drawn (dots and arrows).
+  bool showIndentWhitespace{true};
+  bool showLineNumbers{true}; // The line numbers of the file editor
+  bool highlightWord{true};   // Mark the other places of the selected word
+  // The defaults of the indentation of a file editor, for a file whose text
+  // does not tell (a new file; see IndentDetector). The indentation is a tab,
+  // not spaces. A Makefile always has tabs, whatever this says.
   bool indentWithTabs{false};
   // The width of an indentation step (and of a tab): 2, 4 or 8. 0: none was
   // chosen, and each language has its own (see Editor::GetDefaultIndentSize()).

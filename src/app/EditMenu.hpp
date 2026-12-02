@@ -17,11 +17,13 @@ class wxMenuBar;
 //   Copy, Paste, Select All, Delete Line, Duplicate Line
 //   Bookmarks: Toggle Bookmark (Ctrl+F2), Next Bookmark (F2),
 //              Previous Bookmark (Shift+F2), Clear All (Ctrl+Shift+F2)
-//   Indentation: (o) Tab, ( ) Spaces; 2, 4 or 8 columns (a Makefile has Tab,
-//   and that choice is disabled)
+//   Indentation: (o) Tab, ( ) Spaces; 2, 4 or 8 columns. The checks show what
+//   the file that is showing does (detected from its text); a choice sets the
+//   default, for the files whose text does not tell. A Makefile has Tab, and
+//   that choice is disabled.
 //   [x] Wrap Lines, [x] Show Line Numbers, [x] Highlight Word,
 //   [x] Highlight Braces,
-//   [x] Highlight Indent Lines
+//   [x] Highlight Indent Lines, [x] Show Indentation Whitespace
 //
 // The menu is in the menu bar only while a file is showing, so its keys
 // (Ctrl+W, Ctrl+R, Ctrl+Z, Ctrl+C, Ctrl+D...) are free for a terminal the rest
@@ -83,6 +85,9 @@ private:
   void OnActionUI(wxUpdateUIEvent &event);
   void OnOption(wxCommandEvent &event);
   void OnOptionUI(wxUpdateUIEvent &event);
+  // The option of the preferences that the item with `id` turns on or off;
+  // null for another item.
+  bool *FindOptionFromId(int id) const;
   // The Tab and Spaces items of the Indentation menu.
   void OnIndent(wxCommandEvent &event);
   void OnIndentUI(wxUpdateUIEvent &event);

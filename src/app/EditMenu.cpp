@@ -8,9 +8,23 @@
 #include "core/IManager.h"
 #include "core/Logger.h"
 
+#include <utility>
 #include <wx/frame.h>
 #include <wx/menu.h>
 #include <wx/xrc/xmlres.h>
+
+namespace {
+// The items of the options that are on or off, and the option of the
+// preferences that each one sets.
+const std::pair<const char *, bool UiPrefs::*> kOptions[] = {
+    {"edit-wrap-lines", &UiPrefs::wrapLines},
+    {"edit-line-numbers", &UiPrefs::showLineNumbers},
+    {"edit-highlight-word", &UiPrefs::highlightWord},
+    {"edit-highlight-braces", &UiPrefs::highlightBraces},
+    {"edit-highlight-indent", &UiPrefs::highlightIndentLines},
+    {"edit-indent-whitespace", &UiPrefs::showIndentWhitespace},
+};
+} // namespace
 
 EditMenu::EditMenu(wxFrame *frame) : m_frame{frame} {}
 
@@ -89,11 +103,12 @@ void EditMenu::AppendOptionItems(wxMenu *menu) {
   menu->AppendCheckItem(XRCID("edit-highlight-braces"), _("Highlight Braces"));
   menu->AppendCheckItem(XRCID("edit-highlight-indent"),
                         _("Highlight Indent Lines"));
-  for (const char *name :
-       {"edit-wrap-lines", "edit-line-numbers", "edit-highlight-word",
-        "edit-highlight-braces", "edit-highlight-indent"}) {
-    m_frame->Bind(wxEVT_MENU, &EditMenu::OnOption, this, XRCID(name));
-    m_frame->Bind(wxEVT_UPDATE_UI, &EditMenu::OnOptionUI, this, XRCID(name));
+  menu->AppendCheckItem(XRCID("edit-indent-whitespace"),
+                        _("Show Indentation Whitespace"));
+  for (const auto &option : kOptions) {
+    m_frame->Bind(wxEVT_MENU, &EditMenu::OnOption, this, XRCID(option.first));
+    m_frame->Bind(wxEVT_UPDATE_UI, &EditMenu::OnOptionUI, this,
+                  XRCID(option.first));
   }
 }
 
@@ -271,45 +286,33 @@ void EditMenu::OnActionUI(wxUpdateUIEvent &event) {
 }
 
 void EditMenu::OnOption(wxCommandEvent &event) {
-  auto &prefs = AppManager::Get().GetPrefs();
-  const int id = event.GetId();
-  if (id == XRCID("edit-wrap-lines")) {
-    prefs.wrapLines = !prefs.wrapLines;
-    // The file pages follow, and so does the Wrap Lines tool of their toolbar.
-    EventNotifier::Get()->AddPendingEvent(
-        wxCommandEvent(wxEVT_WRAP_LINES_CHANGED));
-  } else {
-    if (id == XRCID("edit-highlight-word")) {
-      prefs.highlightWord = !prefs.highlightWord;
-    } else if (id == XRCID("edit-line-numbers")) {
-      prefs.showLineNumbers = !prefs.showLineNumbers;
-    } else if (id == XRCID("edit-highlight-braces")) {
-      prefs.highlightBraces = !prefs.highlightBraces;
-    } else {
-      prefs.highlightIndentLines = !prefs.highlightIndentLines;
-    }
-    EventNotifier::Get()->AddPendingEvent(
-        wxCommandEvent(wxEVT_EDITOR_OPTIONS_CHANGED));
+  bool *option = FindOptionFromId(event.GetId());
+  if (option == nullptr) {
+    return;
   }
+  *option = !*option;
+  // The file pages follow; for Wrap Lines, the tool of their toolbar too.
+  const bool wrap = event.GetId() == XRCID("edit-wrap-lines");
+  EventNotifier::Get()->AddPendingEvent(wxCommandEvent(
+      wrap ? wxEVT_WRAP_LINES_CHANGED : wxEVT_EDITOR_OPTIONS_CHANGED));
   if (Status st = AppManager::Get().SavePrefs(); !st.ok()) {
     KLOG_WARN() << "Could not save the editor option: " << st.message();
   }
 }
 
 void EditMenu::OnOptionUI(wxUpdateUIEvent &event) {
-  const auto &prefs = AppManager::Get().GetPrefs();
-  const int id = event.GetId();
-  if (id == XRCID("edit-wrap-lines")) {
-    event.Check(prefs.wrapLines);
-  } else if (id == XRCID("edit-highlight-word")) {
-    event.Check(prefs.highlightWord);
-  } else if (id == XRCID("edit-line-numbers")) {
-    event.Check(prefs.showLineNumbers);
-  } else if (id == XRCID("edit-highlight-braces")) {
-    event.Check(prefs.highlightBraces);
-  } else {
-    event.Check(prefs.highlightIndentLines);
+  const bool *option = FindOptionFromId(event.GetId());
+  event.Check(option != nullptr && *option);
+}
+
+bool *EditMenu::FindOptionFromId(int id) const {
+  UiPrefs &prefs = AppManager::Get().GetPrefs();
+  for (const auto &[name, member] : kOptions) {
+    if (id == XRCID(name)) {
+      return &(prefs.*member);
+    }
   }
+  return nullptr;
 }
 
 void EditMenu::OnIndent(wxCommandEvent &event) {
@@ -323,8 +326,9 @@ void EditMenu::OnIndent(wxCommandEvent &event) {
 }
 
 void EditMenu::OnIndentUI(wxUpdateUIEvent &event) {
-  // What the editor that is showing does, not what the option says: a
-  // Makefile has tabs, and the choice is not for it.
+  // What the editor that is showing does (detected from its text, else the
+  // default), not what the default says: a Makefile has tabs, and the choice
+  // is not for it.
   const IEditor *editor = GetActiveEditor();
   event.Enable(editor != nullptr && !editor->IsIndentFixed());
   const bool tabs = editor != nullptr && editor->UsesTabs();
