@@ -61,6 +61,9 @@ public:
   // Adds `file` (made with GetPageParent()) as a tab that is not selected, and
   // shows the tab bar.
   void AddFile(FilePage *file);
+  // Like AddFile(), at the place `index` among the tabs (the end when it is
+  // past them).
+  void InsertFile(FilePage *file, size_t index);
   // Gives the tab of `file` its text, its icon and its tooltip again.
   void UpdateFileTab(const FilePage *file);
   // Removes the tab of `file` and destroys the page. The session shows in its

@@ -14,6 +14,7 @@
 #include "core/Globals.hpp"
 #include "core/IManager.h"
 
+#include <algorithm>
 #include <wx/aui/auibook.h>
 #include <wx/clipbrd.h>
 #include <wx/menu.h>
@@ -156,9 +157,14 @@ void SessionHost::SelectPage(const wxWindow *page) {
 }
 
 void SessionHost::AddFile(FilePage *file) {
+  InsertFile(file, m_book->GetPageCount());
+}
+
+void SessionHost::InsertFile(FilePage *file, size_t index) {
   wxWindowUpdateLocker locker{m_book};
 
-  m_book->AddPage(file, file->GetTabLabel(), /*select=*/false);
+  index = std::min(index, m_book->GetPageCount());
+  m_book->InsertPage(index, file, file->GetTabLabel(), /*select=*/false);
   UpdateFileTab(file);
   UpdateTabBar();
 }

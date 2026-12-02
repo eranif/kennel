@@ -130,6 +130,13 @@ struct SessionFile {
                        // the host.
   wxString remoteHost; // Empty for a local file
   wxString remoteUser; // Empty: the ssh default
+  // The session that holds the file (a file is a page of a session). Empty for
+  // the file of an archived session: it belongs to that one.
+  SessionRef owner;
+  // Not saved. The file is restored at the start of the application: it takes
+  // the place it had among the tabs of its session (Workspace::tabOrder).
+  // Without it the file goes after the tabs that the session has.
+  bool atStartup{false};
 };
 
 // A session that was archived: closed, but kept so it can be restored
@@ -138,6 +145,8 @@ struct ArchivedSession {
   Session session;
   // When it was archived, local time as "YYYY-MM-DD HH:MM:SS" (sorts by time).
   wxString archivedAt;
+  // The files it had open (their `owner` is empty): they open again with it.
+  std::vector<SessionFile> files;
 };
 
 // The single implicit workspace and its sessions.

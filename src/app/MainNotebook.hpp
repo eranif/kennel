@@ -230,9 +230,8 @@ public:
   void NewFile();
 
   // Opens a local file in an editor page (or reselects it if it is already
-  // open). `restoring` (the file was open in the last run) keeps it in the
-  // background and only logs a failure.
-  void OpenLocalFile(const wxString &path, bool restoring = false);
+  // open).
+  void OpenLocalFile(const wxString &path);
   // Whether a file can be opened: it is a page of a session, so there has to be
   // one.
   bool CanOpenFile() const;
@@ -273,10 +272,14 @@ public:
   // `reload` is for a page that asked for the new copy: it replaces unsaved
   // edits too (the user agreed), and the page is not selected.
   // `restoring` (the file was open in the last run) does not select the page
-  // either.
+  // either, and is dropped when its session is gone. `pending` is the entry of
+  // the file in m_restoringFiles, when it has one: its owner (the session that
+  // the file was saved in) gets the page when it is there. Without one the page
+  // goes to the best fit.
   void ShowRemoteFile(const RemoteHostDetails &remoteHost, const wxString &path,
                       const wxString &text, bool editable, bool reload = false,
-                      bool restoring = false);
+                      bool restoring = false,
+                      const std::optional<SessionFile> &pending = std::nullopt);
 
   // Fetches `path` again from `remoteHost` and replaces the text of its open
   // page with it, edits included. The caller has asked the user already. False
@@ -399,9 +402,11 @@ private:
                              const RemoteHostDetails &remote,
                              const wxString &text);
   // Makes the page of a remote file in `host`, with the text that was fetched.
+  // `atStartup`: see AddFilePage().
   FilePage *MakeRemoteFilePage(SessionHost &host, const wxString &path,
                                const RemoteHostDetails &remoteHost,
-                               const wxString &text, bool editable);
+                               const wxString &text, bool editable,
+                               bool atStartup);
   // The index of the tab of the session `ref` names (a file is no tab of the
   // book), or wxNOT_FOUND.
   int FindSessionTabIndex(const SessionRef &ref) const;
@@ -617,12 +622,39 @@ private:
   // The parts of RestoreSessions().
   void PrepareTmuxMachines(const std::vector<Session> &sessions);
   void RestorePages(const std::vector<Session> &sessions);
-  void RestoreFiles(const std::vector<SessionFile> &files);
+  // `atStartup`: the files come back with the application, and take the place
+  // they had among the tabs (SessionFile::atStartup).
+  void RestoreFiles(const std::vector<SessionFile> &files, bool atStartup);
+  // One file of the last run: in its session (a local file at once, a remote
+  // one when it arrives). Nothing when its session is gone, or when the file is
+  // open or on its way already.
+  void RestoreFile(const SessionFile &file);
+  void RestoreLocalFile(SessionHost &host, const wxString &path,
+                        bool atStartup);
+  // The files of an archived session, opened in the session `owner` that was
+  // restored from it.
+  void RestoreFilesOfArchived(const ArchivedSession &archived,
+                              const SessionRef &owner);
   void ShowLastUsedPage(const std::vector<SessionRef> &recent);
   // Whether a file can be opened; says so in the status bar when it can not.
   bool EnsureCanOpenFile() const;
-  // Adds `page` (made with host->GetPageParent()) as a tab of `host`.
-  void AddFilePage(SessionHost *host, FilePage *page);
+  // Adds `page` (made with host->GetPageParent()) as a tab of `host`. A file
+  // that is `atStartup` takes the place it had among the tabs of the host (see
+  // GetRestoredTabIndex()); any other goes last.
+  void AddFilePage(SessionHost *host, FilePage *page, bool atStartup = false);
+  // The files of `host` as they are saved, with `owner` as their session.
+  std::vector<SessionFile> GetSessionFiles(const SessionHost &host,
+                                           const SessionRef &owner) const;
+  // The host of the session that `ref` names; null when there is none.
+  SessionHost *FindHostByRef(const SessionRef &ref) const;
+  // The place of `page` among the tabs of `host` in the last run (see
+  // Workspace::tabOrder): the number of pages of the host that came before it.
+  // A page that was not in the last run is at the end, so it comes after those
+  // that were.
+  size_t GetRestoredTabIndex(SessionHost &host, wxWindow *page) const;
+  // The place of `page` in the saved tab order; past the end when it is not
+  // there.
+  size_t GetStartupTabRank(wxWindow *page) const;
   // Removes `page` and destroys it. If it was the active page, another one is
   // shown first. A session tab is deleted later (CallAfter), once the other
   // page shows; until then its host is marked as closing, and no query
@@ -696,8 +728,7 @@ private:
   void OnFileModifiedChanged(FileEvent &e);
   void OnFilePathChanged(FileEvent &e);
   // Puts the tabs in the order of the last run (the workspace). The pages that
-  // are not in it stay after the others. Called again when a remote file comes
-  // back.
+  // are not in it stay after the others.
   void ApplyTabOrder();
   // Puts the tab of `page` in the tab group named like the group of the page
   // (the group of the session, "Files" for a file). The tab group is made when
@@ -716,8 +747,9 @@ private:
   // A reload of a remote file did not give a text (a failed read, a binary
   // file): its page drops the state it kept for the text that did not come.
   void CancelReload(const wxString &key);
-  // Takes the file out of m_restoringFiles. Whether it was there.
-  bool TakeRestoringFile(const wxString &key);
+  // Takes the file out of m_restoringFiles and gives it; nothing when it was
+  // not there.
+  std::optional<SessionFile> TakeRestoringFile(const wxString &key);
   bool IsRestoringFile(const wxString &key) const;
 
   void SavePrefs();
@@ -745,8 +777,7 @@ private:
   std::vector<SessionRef> m_recent;
   bool m_syncPending{false};
   // The files of the last run that are not pages yet: the remote ones that are
-  // being fetched again, and all of them when no session came back (they wait
-  // for the next run, and are forgotten by DeleteAll()). They stay in
+  // being fetched again (they are forgotten by DeleteAll()). They stay in
   // workspace.json until the fetch is over, so a quit in between loses none.
   std::vector<SessionFile> m_restoringFiles;
   // The archive (see ArchiveSession()); loaded from workspace.json.

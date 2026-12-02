@@ -1048,17 +1048,33 @@ void MainNotebook::KeepCurrentDir(const SessionPage &page,
 }
 
 void MainNotebook::FillWorkspaceFiles(Workspace &ws) const {
-  for (auto *file : GetFiles()) {
-    if (file->IsTransient() || file->IsUntitled()) {
-      continue; // Not a file (yet)
+  for (SessionHost *host : GetSessionHosts()) {
+    const auto owner = RefOf(host->GetSessionPage());
+    if (!owner) {
+      continue;
     }
-    const auto &host = file->GetRemoteHostDetails();
-    ws.files.push_back(SessionFile{file->GetPath(), host.host, host.user});
+    const auto files = GetSessionFiles(*host, *owner);
+    ws.files.insert(ws.files.end(), files.begin(), files.end());
   }
   // The remote files that are still coming back from the last run.
   ws.files.insert(ws.files.end(), m_restoringFiles.begin(),
                   m_restoringFiles.end());
   SortFilesByLastRun(&ws.files);
+}
+
+std::vector<SessionFile>
+MainNotebook::GetSessionFiles(const SessionHost &host,
+                              const SessionRef &owner) const {
+  std::vector<SessionFile> files;
+  for (const FilePage *file : host.GetFiles()) {
+    if (file->IsTransient() || file->IsUntitled()) {
+      continue; // Not a file (yet)
+    }
+    const auto &remote = file->GetRemoteHostDetails();
+    files.push_back(
+        SessionFile{file->GetPath(), remote.host, remote.user, owner});
+  }
+  return files;
 }
 
 void MainNotebook::SortFilesByLastRun(std::vector<SessionFile> *files) const {
@@ -1290,8 +1306,13 @@ SessionPage *MainNotebook::AddSessionPage(const Session &session, bool resume) {
   return page;
 }
 
-void MainNotebook::AddFilePage(SessionHost *host, FilePage *page) {
-  host->AddFile(page);
+void MainNotebook::AddFilePage(SessionHost *host, FilePage *page,
+                               bool atStartup) {
+  if (atStartup) {
+    host->InsertFile(page, GetRestoredTabIndex(*host, page));
+  } else {
+    host->AddFile(page);
+  }
   SendFilePageEvent(wxEVT_PAGE_ADDED, page);
   SyncWorkspaceSoon();
 }
@@ -1467,10 +1488,17 @@ bool MainNotebook::IsRestoringFile(const wxString &key) const {
       [&key](const SessionFile &file) { return KeyOfFile(file) == key; });
 }
 
-bool MainNotebook::TakeRestoringFile(const wxString &key) {
-  return std::erase_if(m_restoringFiles, [&](const SessionFile &f) {
-           return KeyOfFile(f) == key;
-         }) != 0;
+std::optional<SessionFile>
+MainNotebook::TakeRestoringFile(const wxString &key) {
+  const auto it = std::find_if(
+      m_restoringFiles.begin(), m_restoringFiles.end(),
+      [&key](const SessionFile &file) { return KeyOfFile(file) == key; });
+  if (it == m_restoringFiles.end()) {
+    return std::nullopt;
+  }
+  const SessionFile taken = *it;
+  m_restoringFiles.erase(it);
+  return taken;
 }
 
 void MainNotebook::OnRemoteFileRead(const RemoteReadResult &result) {
@@ -1487,8 +1515,8 @@ void MainNotebook::OnRemoteFileRead(const RemoteReadResult &result) {
   }
   // A restore that the user asked for in the meantime is a plain open.
   const bool wanted = m_selectWhenRestored.erase(fetchKey) != 0;
-  const bool taken = TakeRestoringFile(fetchKey);
-  const bool restoring = taken && !wanted;
+  const auto taken = TakeRestoringFile(fetchKey);
+  const bool restoring = taken.has_value() && !wanted;
 
   if (!result.ok) {
     KLOG_WARN() << "Remote open failed for '" << result.clickedPath
@@ -1530,7 +1558,8 @@ void MainNotebook::OnRemoteFileRead(const RemoteReadResult &result) {
     text = wxString::From8BitData(result.content.data(), result.content.size());
     editable = false;
   }
-  ShowRemoteFile(result.remoteHost, path, text, editable, reload, restoring);
+  ShowRemoteFile(result.remoteHost, path, text, editable, reload, restoring,
+                 taken);
   if (target) {
     if (auto *page = FindFile(FileEvent::MakeKey(path, result.remoteHost))) {
       page->GotoLocation(*target);
@@ -1538,24 +1567,19 @@ void MainNotebook::OnRemoteFileRead(const RemoteReadResult &result) {
   }
 }
 
-void MainNotebook::OpenLocalFile(const wxString &path, bool restoring) {
+void MainNotebook::OpenLocalFile(const wxString &path) {
   const wxString key = wxFileName(path).GetFullPath();
   if (auto *existing = FindFile(key)) {
-    if (!restoring) {
-      ShowPage(existing);
-    }
+    ShowPage(existing);
     return;
   }
-  SessionHost *host =
-      restoring || EnsureCanOpenFile() ? GetHostToOpen(key, {}) : nullptr;
-  FilePage *page = host ? MakeLocalFilePage(*host, key, restoring) : nullptr;
+  SessionHost *host = EnsureCanOpenFile() ? GetHostToOpen(key, {}) : nullptr;
+  FilePage *page = host ? MakeLocalFilePage(*host, key, false) : nullptr;
   if (page == nullptr) {
     return;
   }
   AddFilePage(host, page);
-  if (!restoring) {
-    ShowPage(page);
-  }
+  ShowPage(page);
 }
 
 FilePage *MainNotebook::MakeLocalFilePage(SessionHost &host,
@@ -1675,20 +1699,26 @@ void MainNotebook::OpenFileAt(const FileLocation &where) {
 
 void MainNotebook::ShowRemoteFile(const RemoteHostDetails &remoteHost,
                                   const wxString &path, const wxString &text,
-                                  bool editable, bool reload, bool restoring) {
+                                  bool editable, bool reload, bool restoring,
+                                  const std::optional<SessionFile> &pending) {
   wxWindowUpdateLocker locker{this};
   if (auto *open = FindFile(FileEvent::MakeKey(path, remoteHost))) {
     RefreshRemotePage(open, text, editable, reload, restoring);
     return;
   }
-  SessionHost *host = GetHostToOpen(path, remoteHost);
-  if (host == nullptr) { // The sessions went while the file was fetched
+  // A file that comes back goes to its session, also when the user asked for
+  // it in the meantime. Another one goes to the best fit.
+  SessionHost *host = pending ? FindHostByRef(pending->owner) : nullptr;
+  if (host == nullptr && !restoring) {
+    host = GetHostToOpen(path, remoteHost);
+  }
+  if (host == nullptr) { // The session went while the file was fetched
     return;
   }
-  FilePage *page = MakeRemoteFilePage(*host, path, remoteHost, text, editable);
-  if (restoring) {
-    ApplyTabOrder(); // It comes back after the others
-  } else {
+  const bool atStartup = restoring && pending->atStartup;
+  FilePage *page =
+      MakeRemoteFilePage(*host, path, remoteHost, text, editable, atStartup);
+  if (!restoring) {
     ShowPage(page);
   }
 }
@@ -1696,12 +1726,12 @@ void MainNotebook::ShowRemoteFile(const RemoteHostDetails &remoteHost,
 FilePage *MainNotebook::MakeRemoteFilePage(SessionHost &host,
                                            const wxString &path,
                                            const RemoteHostDetails &remoteHost,
-                                           const wxString &text,
-                                           bool editable) {
+                                           const wxString &text, bool editable,
+                                           bool atStartup) {
   auto *page =
       new FilePage(host.GetPageParent(), path, GetFileTheme(), remoteHost);
   page->LoadRemote(text, editable);
-  AddFilePage(&host, page);
+  AddFilePage(&host, page, atStartup);
   return page;
 }
 
@@ -2137,7 +2167,7 @@ void MainNotebook::RestoreSessions() {
   }
   PrepareTmuxMachines(initial.sessions);
   RestorePages(initial.sessions);
-  RestoreFiles(initial.files);
+  RestoreFiles(initial.files, /*atStartup=*/true);
   ApplyTabOrder();
   ShowLastUsedPage(initial.recentSessions);
   // Anything that failed to restore into the UI (e.g. its agent no longer
@@ -2174,23 +2204,74 @@ void MainNotebook::RestorePages(const std::vector<Session> &sessions) {
   KLOG_INFO() << "Restored " << restored << " session(s)";
 }
 
-void MainNotebook::RestoreFiles(const std::vector<SessionFile> &files) {
-  // A file is a page of a session. With no session (none came back: its agent
-  // is gone, say) the files stay in the workspace for the next run, as the
-  // remote files that are coming back do (m_restoringFiles), and are not lost.
-  if (!CanOpenFile()) {
-    m_restoringFiles.insert(m_restoringFiles.end(), files.begin(), files.end());
+void MainNotebook::RestoreFiles(const std::vector<SessionFile> &files,
+                                bool atStartup) {
+  // A file is a page of its session: when the session did not come back (its
+  // agent is gone, say) the file is not restored (see RestoreFile()).
+  // In the background: the page used last is shown after.
+  for (SessionFile file : files) {
+    file.atStartup = atStartup;
+    RestoreFile(file);
+  }
+}
+
+void MainNotebook::RestoreFile(const SessionFile &file) {
+  const wxString key = KeyOfFile(file);
+  if (FindFile(key) != nullptr || IsRestoringFile(key)) {
+    return; // It is open, or on its way, in another session
+  }
+  SessionHost *host = FindHostByRef(file.owner);
+  if (host == nullptr) {
+    KLOG_WARN() << "The session of " << file.path << " is gone: not restored";
     return;
   }
-  // In the background: the page used last is shown after.
-  for (const SessionFile &file : files) {
-    if (file.remoteHost.empty()) {
-      OpenLocalFile(file.path, /*restoring=*/true);
-    } else {
-      m_restoringFiles.push_back(file);
-      OpenRemoteFile({file.remoteHost, file.remoteUser}, file.path, {});
-    }
+  if (file.remoteHost.empty()) {
+    RestoreLocalFile(*host, file.path, file.atStartup);
+  } else {
+    m_restoringFiles.push_back(file);
+    OpenRemoteFile({file.remoteHost, file.remoteUser}, file.path, {});
   }
+}
+
+void MainNotebook::RestoreLocalFile(SessionHost &host, const wxString &path,
+                                    bool atStartup) {
+  const wxString key = wxFileName(path).GetFullPath();
+  if (FilePage *page = MakeLocalFilePage(host, key, /*restoring=*/true)) {
+    AddFilePage(&host, page, atStartup);
+  }
+}
+
+void MainNotebook::RestoreFilesOfArchived(const ArchivedSession &archived,
+                                          const SessionRef &owner) {
+  std::vector<SessionFile> files = archived.files;
+  for (SessionFile &file : files) {
+    file.owner = owner;
+  }
+  RestoreFiles(files, /*atStartup=*/false);
+}
+
+SessionHost *MainNotebook::FindHostByRef(const SessionRef &ref) const {
+  const SessionPage *session = FindSession(ref.groupName, ref.name);
+  return session != nullptr ? session->GetHost() : nullptr;
+}
+
+size_t MainNotebook::GetStartupTabRank(wxWindow *page) const {
+  const auto &order = AppManager::Get().InitialWorkspace().tabOrder;
+  const auto ref = RefOf(page);
+  const auto it =
+      ref ? std::find(order.begin(), order.end(), *ref) : order.end();
+  return static_cast<size_t>(it - order.begin());
+}
+
+size_t MainNotebook::GetRestoredTabIndex(SessionHost &host,
+                                         wxWindow *page) const {
+  // The place that the page had in the last run, among the pages of its host.
+  const size_t mine = GetStartupTabRank(page);
+  const std::vector<wxWindow *> pages = host.GetPages();
+  return static_cast<size_t>(
+      std::count_if(pages.begin(), pages.end(), [&](wxWindow *other) {
+        return GetStartupTabRank(other) <= mine;
+      }));
 }
 
 void MainNotebook::ShowLastUsedPage(const std::vector<SessionRef> &recent) {
@@ -2944,13 +3025,17 @@ void MainNotebook::ArchiveSession(const wxString &groupName,
                                   const wxString &sessionName) {
   auto *page = FindSession(groupName, sessionName);
   CHECK_NOT_NULL_RETURN(page);
+  // Its files are closed (IsReadyToArchive()): they open again at the restore.
+  auto files = page->CanArchive() ? GetSessionFiles(*page->GetHost(), {})
+                                  : std::vector<SessionFile>{};
   if (!page->CanArchive() || !IsReadyToArchive(groupName, sessionName)) {
     return; // Only agent sessions are archived
   }
   page = FindSession(groupName, sessionName); // The dialogs ran events
   CHECK_NOT_NULL_RETURN(page);
   m_archived.push_back(ArchivedSession{
-      page->GetSession(), wxDateTime::Now().Format("%Y-%m-%d %H:%M:%S")});
+      page->GetSession(), wxDateTime::Now().Format("%Y-%m-%d %H:%M:%S"),
+      std::move(files)});
   RemovePage(page); // The session is out of the workspace at once
   SyncWorkspaceToDisk();
 }
@@ -3000,6 +3085,8 @@ bool MainNotebook::RestoreArchived(size_t index) {
   if (!LaunchSession(req)) {
     return false;
   }
+  RestoreFilesOfArchived(m_archived[index],
+                         SessionRef{req.groupName, req.name});
   m_archived.erase(m_archived.begin() + index);
   SyncWorkspaceToDisk();
   return true;

@@ -45,6 +45,33 @@ json SessionToJson(const Session &s) {
   return entry;
 }
 
+json SessionRefToJson(const SessionRef &r) {
+  return json{
+      {"groupName", ToUtf8(r.groupName)},
+      {"name", ToUtf8(r.name)},
+  };
+}
+
+json FileToJson(const SessionFile &f) {
+  json entry = {{"path", ToUtf8(f.path)}};
+  if (!f.remoteHost.empty()) {
+    entry["remoteHost"] = ToUtf8(f.remoteHost);
+    entry["remoteUser"] = ToUtf8(f.remoteUser);
+  }
+  if (!f.owner.name.empty()) {
+    entry["owner"] = SessionRefToJson(f.owner);
+  }
+  return entry;
+}
+
+json FilesToJson(const std::vector<SessionFile> &files) {
+  json array = json::array();
+  for (const SessionFile &f : files) {
+    array.push_back(FileToJson(f));
+  }
+  return array;
+}
+
 json ToJson(const Workspace &ws) {
   json sessions = json::array();
   for (const Session &s : ws.sessions) {
@@ -57,36 +84,24 @@ json ToJson(const Workspace &ws) {
   for (const ArchivedSession &a : ws.archived) {
     json entry = SessionToJson(a.session);
     entry["archivedAt"] = ToUtf8(a.archivedAt);
-    archived.push_back(std::move(entry));
-  }
-  json files = json::array();
-  for (const SessionFile &f : ws.files) {
-    json entry = {{"path", ToUtf8(f.path)}};
-    if (!f.remoteHost.empty()) {
-      entry["remoteHost"] = ToUtf8(f.remoteHost);
-      entry["remoteUser"] = ToUtf8(f.remoteUser);
+    if (!a.files.empty()) {
+      entry["files"] = FilesToJson(a.files);
     }
-    files.push_back(std::move(entry));
+    archived.push_back(std::move(entry));
   }
   json recent = json::array();
   for (const SessionRef &r : ws.recentSessions) {
-    recent.push_back({
-        {"groupName", ToUtf8(r.groupName)},
-        {"name", ToUtf8(r.name)},
-    });
+    recent.push_back(SessionRefToJson(r));
   }
   json tabOrder = json::array();
   for (const SessionRef &r : ws.tabOrder) {
-    tabOrder.push_back({
-        {"groupName", ToUtf8(r.groupName)},
-        {"name", ToUtf8(r.name)},
-    });
+    tabOrder.push_back(SessionRefToJson(r));
   }
   return json{
       {"version", ws.version},
       {"workspace",
        {{"sessions", sessions},
-        {"files", files},
+        {"files", FilesToJson(ws.files)},
         {"recent", recent},
         {"tabOrder", tabOrder},
         {"archived", archived}}},
@@ -129,7 +144,24 @@ SessionFile ParseSessionFile(const json &j) {
   f.path = GetStr(j, "path");
   f.remoteHost = GetStr(j, "remoteHost");
   f.remoteUser = GetStr(j, "remoteUser");
+  if (auto it = j.find("owner"); it != j.end() && it->is_object()) {
+    f.owner = ParseSessionRef(*it);
+  }
   return f;
+}
+
+std::vector<SessionFile> ParseSessionFiles(const json &array) {
+  std::vector<SessionFile> files;
+  if (!array.is_array()) {
+    return files;
+  }
+  for (const auto &f : array) {
+    SessionFile file = f.is_object() ? ParseSessionFile(f) : SessionFile{};
+    if (!file.path.empty()) {
+      files.push_back(std::move(file));
+    }
+  }
+  return files;
 }
 
 Workspace ParseWorkspace(const json &root) {
@@ -149,21 +181,13 @@ Workspace ParseWorkspace(const json &root) {
         aIt != wsIt->end() && aIt->is_array()) {
       for (const auto &a : *aIt) {
         if (a.is_object()) {
-          ws.archived.push_back(
-              ArchivedSession{ParseSession(a), GetStr(a, "archivedAt")});
+          ws.archived.push_back(ArchivedSession{
+              ParseSession(a), GetStr(a, "archivedAt"),
+              ParseSessionFiles(a.value("files", json::array()))});
         }
       }
     }
-    if (auto fIt = wsIt->find("files"); fIt != wsIt->end() && fIt->is_array()) {
-      for (const auto &f : *fIt) {
-        if (f.is_object()) {
-          SessionFile file = ParseSessionFile(f);
-          if (!file.path.empty()) {
-            ws.files.push_back(std::move(file));
-          }
-        }
-      }
-    }
+    ws.files = ParseSessionFiles(wsIt->value("files", json::array()));
     if (auto rIt = wsIt->find("recent");
         rIt != wsIt->end() && rIt->is_array()) {
       for (const auto &r : *rIt) {
