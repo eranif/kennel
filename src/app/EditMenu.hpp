@@ -3,7 +3,7 @@
 #include <optional>
 #include <wx/event.h>
 
-class MainNotebook;
+class IEditor;
 class wxFrame;
 class wxMenu;
 class wxMenuBar;
@@ -24,14 +24,14 @@ class wxMenuBar;
 // (Ctrl+W, Ctrl+R, Ctrl+Z, Ctrl+C, Ctrl+D...) are free for a terminal the rest
 // of the time. The actions act on the editor of that file and need its focus
 // (the text boxes of the page keep their keys); Close Editor and Reload File
-// do not. The three
-// options are in the preferences; a change is saved and sent to the open
-// editors.
+// do not. The options are in the preferences; a change is saved and sent to
+// the open editors. The editor is found through the manager
+// (IManager::GetActiveEditor()) and acted on through IEditor.
 class EditMenu : public wxEvtHandler {
 public:
-  // `frame` gets the events of the items; `book` has the pages. Both must stay
-  // alive as long as this object.
-  EditMenu(wxFrame *frame, MainNotebook *book);
+  // `frame` gets the events of the items. It must stay alive as long as this
+  // object.
+  explicit EditMenu(wxFrame *frame);
   ~EditMenu() override;
 
   // Makes the menu and remembers where it goes: at the end of `menuBar` now.
@@ -56,6 +56,8 @@ private:
   };
   // The action of the item with `id`; none for another item.
   static std::optional<Action> FindActionFromId(int id);
+  // The editor that is showing (IManager::GetActiveEditor()), or null.
+  IEditor *GetActiveEditor() const;
   bool CanDo(Action action) const;
   void Do(Action action);
 
@@ -68,7 +70,6 @@ private:
   void OnIdle(wxIdleEvent &event);
 
   wxFrame *m_frame;
-  MainNotebook *m_book;
   wxMenuBar *m_menuBar{nullptr};
   wxMenu *m_menu{nullptr}; // The bar owns it while it is in the bar
   size_t m_position{0};    // Where the menu is in the bar

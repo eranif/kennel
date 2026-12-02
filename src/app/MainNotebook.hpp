@@ -285,6 +285,9 @@ public:
                         const wxString &path);
 
   void CloseFileByKey(const wxString &key);
+  // Closes the file of the editor with this ID (asks first when there are
+  // unsaved changes); nothing when it is gone.
+  void CloseEditorByUID(FilePageUID uid);
   // Closes `page` (offering to save unsaved changes) and removes it.
   void CloseFile(FilePage *page);
 

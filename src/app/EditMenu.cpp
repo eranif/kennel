@@ -2,22 +2,22 @@
 
 #include "app/Editor.h"
 #include "app/FilePage.hpp"
-#include "app/MainNotebook.hpp"
 #include "core/AppManager.h"
 #include "core/EventNotifier.hpp"
+#include "core/Globals.hpp"
+#include "core/IManager.h"
 #include "core/Logger.h"
 
 #include <wx/frame.h>
 #include <wx/menu.h>
 #include <wx/xrc/xmlres.h>
 
-EditMenu::EditMenu(wxFrame *frame, MainNotebook *book)
-    : m_frame{frame}, m_book{book} {}
+EditMenu::EditMenu(wxFrame *frame) : m_frame{frame} {}
 
 EditMenu::~EditMenu() {
   // Not in the bar: nobody else owns it.
   if (!m_inBar) {
-    delete m_menu;
+    wxDELETE(m_menu);
   }
 }
 
@@ -82,7 +82,7 @@ void EditMenu::AddTo(wxMenuBar *menuBar) {
 
 void EditMenu::OnIdle(wxIdleEvent &event) {
   event.Skip();
-  const bool wanted = m_book->GetActiveFilePage() != nullptr;
+  const bool wanted = GetActiveEditor() != nullptr;
   if (wanted == m_inBar) {
     return;
   }
@@ -92,6 +92,11 @@ void EditMenu::OnIdle(wxIdleEvent &event) {
     m_menuBar->Remove(m_position);
   }
   m_inBar = wanted;
+}
+
+IEditor *EditMenu::GetActiveEditor() const {
+  IManager *manager = GetKennelManager();
+  return manager ? manager->GetActiveEditor() : nullptr;
 }
 
 std::optional<EditMenu::Action> EditMenu::FindActionFromId(int id) {
@@ -138,8 +143,8 @@ std::optional<EditMenu::Action> EditMenu::FindActionFromId(int id) {
 }
 
 bool EditMenu::CanDo(Action action) const {
-  const FilePage *file = m_book->GetActiveFilePage();
-  if (file == nullptr) {
+  const IEditor *editor = GetActiveEditor();
+  if (editor == nullptr) {
     return false;
   }
   if (action == Action::kReload || action == Action::kClose) {
@@ -147,68 +152,68 @@ bool EditMenu::CanDo(Action action) const {
   }
   // The rest only while the editor has the focus: the text boxes of the page
   // (the search bar) keep Ctrl+C, Ctrl+V...
-  if (!file->EditorHasFocus()) {
+  if (!editor->EditorHasFocus()) {
     return false;
   }
   switch (action) {
   case Action::kUndo:
-    return file->CanUndo();
+    return editor->CanUndo();
   case Action::kRedo:
-    return file->CanRedo();
+    return editor->CanRedo();
   case Action::kNextBookmark:
   case Action::kPreviousBookmark:
   case Action::kClearBookmarks:
-    return file->HasBookmarks();
+    return editor->HasBookmarks();
   default:
     return true;
   }
 }
 
 void EditMenu::Do(Action action) {
-  FilePage *file = m_book->GetActiveFilePage();
-  if (file == nullptr) {
+  IEditor *editor = GetActiveEditor();
+  if (editor == nullptr) {
     return;
   }
   switch (action) {
   case Action::kClose:
     // After this event: the page is destroyed, and it may ask a question.
-    m_book->CallAfter(&MainNotebook::CloseFileByKey, file->GetKey());
+    GetKennelManager()->ScheduleEditorClose(editor->GetEditorUID());
     break;
   case Action::kReload:
-    file->Reload();
+    editor->Reload();
     break;
   case Action::kUndo:
-    file->Undo();
+    editor->Undo();
     break;
   case Action::kRedo:
-    file->Redo();
+    editor->Redo();
     break;
   case Action::kCopy:
-    file->Copy();
+    editor->Copy();
     break;
   case Action::kPaste:
-    file->Paste();
+    editor->Paste();
     break;
   case Action::kSelectAll:
-    file->SelectAll();
+    editor->SelectAll();
     break;
   case Action::kDeleteLine:
-    file->DeleteLine();
+    editor->DeleteLine();
     break;
   case Action::kDuplicateLine:
-    file->DuplicateLine();
+    editor->DuplicateLine();
     break;
   case Action::kToggleBookmark:
-    file->ToggleBookmark();
+    editor->ToggleBookmark();
     break;
   case Action::kNextBookmark:
-    file->GotoBookmark(/*forward=*/true);
+    editor->GotoBookmark(/*forward=*/true);
     break;
   case Action::kPreviousBookmark:
-    file->GotoBookmark(/*forward=*/false);
+    editor->GotoBookmark(/*forward=*/false);
     break;
   case Action::kClearBookmarks:
-    file->ClearBookmarks();
+    editor->ClearBookmarks();
     break;
   }
 }

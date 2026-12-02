@@ -136,19 +136,21 @@ public:
   // Gives the toolbar the style of the theme of the application.
   void ApplyToolBarStyle();
   void FocusEditor();
-  bool EditorHasFocus() const { return m_editor->GetCtrl()->HasFocus(); }
+  bool EditorHasFocus() const override {
+    return m_editor->GetCtrl()->HasFocus();
+  }
   // Loads the file again (asks first when there are unsaved changes).
-  void Reload();
+  void Reload() override;
   // The Edit menu: these act on the text of the editor.
-  bool CanUndo() const { return m_editor->GetCtrl()->CanUndo(); }
-  bool CanRedo() const { return m_editor->GetCtrl()->CanRedo(); }
-  void Undo() { m_editor->GetCtrl()->Undo(); }
-  void Redo() { m_editor->GetCtrl()->Redo(); }
-  void Copy() { m_editor->GetCtrl()->Copy(); }
-  void Paste() { m_editor->GetCtrl()->Paste(); }
-  void SelectAll() { m_editor->GetCtrl()->SelectAll(); }
-  void DeleteLine() { m_editor->GetCtrl()->LineDelete(); }
-  void DuplicateLine() { m_editor->GetCtrl()->LineDuplicate(); }
+  bool CanUndo() const override { return m_editor->GetCtrl()->CanUndo(); }
+  bool CanRedo() const override { return m_editor->GetCtrl()->CanRedo(); }
+  void Undo() override { m_editor->GetCtrl()->Undo(); }
+  void Redo() override { m_editor->GetCtrl()->Redo(); }
+  void Copy() override { m_editor->GetCtrl()->Copy(); }
+  void Paste() override { m_editor->GetCtrl()->Paste(); }
+  void SelectAll() override { m_editor->GetCtrl()->SelectAll(); }
+  void DeleteLine() override { m_editor->GetCtrl()->LineDelete(); }
+  void DuplicateLine() override { m_editor->GetCtrl()->LineDuplicate(); }
   // Puts the caret at `line` and `column` (both from 1; the column is a byte
   // offset in the line, as compilers count it) and shows that line in the
   // middle of the editor. A line or a column out of range goes to the nearest
@@ -206,12 +208,12 @@ public:
 
   // ---- Bookmarks (the Bookmarks menu of Edit and the toolbar) -----------
   // On the line of the caret.
-  void ToggleBookmark();
+  void ToggleBookmark() override;
   // From the line of the caret, wrapping around; says so when there is none.
-  void GotoBookmark(bool forward);
-  void ClearBookmarks();
+  void GotoBookmark(bool forward) override;
+  void ClearBookmarks() override;
   // Whether the file has a bookmark: Next, Previous and Clear All need one.
-  bool HasBookmarks() const { return m_editor->HasBookmarks(); }
+  bool HasBookmarks() const override { return m_editor->HasBookmarks(); }
 
 private:
   void InitDone();

@@ -22,6 +22,10 @@ public:
   // The editor with this ID (see IEditor::GetEditorUID()), or null when it is
   // not open.
   virtual IEditor *FindEditorByUID(FilePageUID uid) const = 0;
+  // Closes the editor with this ID after the event that is being handled: the
+  // editor is destroyed, and it may ask a question first (unsaved changes).
+  // Nothing when it is not open any more.
+  virtual void ScheduleEditorClose(FilePageUID uid) = 0;
 
   // The session of the tab of the top bar that is showing, whichever of its
   // pages (the session or one of its files) is selected. When no tab is

@@ -51,6 +51,29 @@ public:
   // from GetLanguageId()
   std::optional<LspServerKey> GeLspServerKey() const;
 
+  // The Edit menu acts on the editor that is showing. Whether the text of the
+  // editor has the keyboard (the text boxes of the page, like the search bar,
+  // keep their keys then).
+  virtual bool EditorHasFocus() const = 0;
+  virtual bool CanUndo() const = 0;
+  virtual bool CanRedo() const = 0;
+  // Whether the file has a bookmark: Next, Previous and Clear All need one.
+  virtual bool HasBookmarks() const = 0;
+  // Loads the file again (asks first when there are unsaved changes).
+  virtual void Reload() = 0;
+  virtual void Undo() = 0;
+  virtual void Redo() = 0;
+  virtual void Copy() = 0;
+  virtual void Paste() = 0;
+  virtual void SelectAll() = 0;
+  virtual void DeleteLine() = 0;
+  virtual void DuplicateLine() = 0;
+  // The bookmark of the line of the caret goes on or off.
+  virtual void ToggleBookmark() = 0;
+  // From the line of the caret, wrapping around.
+  virtual void GotoBookmark(bool forward) = 0;
+  virtual void ClearBookmarks() = 0;
+
 private:
   // The server that serves the language of the file, if there is one.
   std::optional<LspKind> GetServerKind() const;

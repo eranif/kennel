@@ -1754,6 +1754,15 @@ void MainNotebook::CloseFile(FilePage *page) {
   SyncWorkspaceSoon();
 }
 
+void MainNotebook::CloseEditorByUID(FilePageUID uid) {
+  for (FilePage *page : GetFiles()) {
+    if (page->GetEditorUID() == uid) {
+      CloseFile(page);
+      return;
+    }
+  }
+}
+
 void MainNotebook::CloseFileByKey(const wxString &key) {
   if (auto *page = FindFile(key)) {
     CloseFile(page);

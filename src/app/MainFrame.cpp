@@ -1119,7 +1119,7 @@ void MainFrame::OnSideBarPositionUI(wxUpdateUIEvent &e) {
 
 void MainFrame::BuildEditMenu(wxMenuBar *menuBar) {
   // The menu is in the bar only while a file is showing.
-  m_editMenu = std::make_unique<EditMenu>(this, m_mainView->GetSessionsBook());
+  m_editMenu = std::make_unique<EditMenu>(this);
   m_editMenu->AddTo(menuBar);
 }
 
