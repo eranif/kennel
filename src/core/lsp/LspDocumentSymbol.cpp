@@ -129,6 +129,16 @@ bool LspSymbol::HoldsLine(int line) const {
                        : this->line == line;
 }
 
+bool LspSymbol::Matches(const wxArrayString &patterns) const {
+  const wxString text = (name + " " + detail + " " + GetKindName()).Lower();
+  for (const wxString &pattern : patterns) {
+    if (!text.Contains(pattern)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 wxString LspSymbol::GetKindName() const {
   return kind >= 1 && kind <= kKindCount ? wxString(kKindNames[kind - 1])
                                          : wxString();

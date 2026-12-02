@@ -5,6 +5,7 @@
 
 #include <string>
 #include <vector>
+#include <wx/arrstr.h>
 #include <wx/string.h>
 
 // A symbol of the outline of a file (a class, a function, a field...) that a
@@ -32,6 +33,10 @@ struct LspSymbol {
 
   // Whether the symbol holds `line` (from 1): its body is around it.
   bool HoldsLine(int line) const;
+
+  // Whether each of `patterns` (in lower case) is in its name, its detail or
+  // the name of its kind, whatever the case. True when there is no pattern.
+  bool Matches(const wxArrayString &patterns) const;
 
   // The name of its kind, for the user: "Function", "Class"...
   wxString GetKindName() const;

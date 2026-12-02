@@ -964,19 +964,19 @@ public:
   virtual ~BroadcastDlgBase();
 };
 
-class OutlineDlgBase : public wxPopupTransientWindow {
+class OutlineDlgBase : public wxDialog {
 protected:
+  wxSearchCtrl *m_searchCtrl;
   wxDataViewListCtrl *m_dvListCtrl;
 
 protected:
 public:
+  wxSearchCtrl *GetSearchCtrl() { return m_searchCtrl; }
   wxDataViewListCtrl *GetDvListCtrl() { return m_dvListCtrl; }
-
-  virtual void Popup(wxWindow *focus = nullptr) override;
-  virtual void OnDismiss() override;
-  virtual bool ProcessLeftDown(wxMouseEvent &event) override;
-  virtual bool Show(bool show = true) override;
-  OutlineDlgBase(wxWindow *parent, long style = wxPU_CONTAINS_CONTROLS);
+  OutlineDlgBase(wxWindow *parent, wxWindowID id = wxID_ANY,
+                 const wxString &title = _("Document Outline"),
+                 const wxPoint &pos = wxDefaultPosition,
+                 const wxSize &size = wxSize(-1, -1), long style = wxCAPTION);
   virtual ~OutlineDlgBase();
 };
 

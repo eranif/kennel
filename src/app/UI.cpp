@@ -3618,8 +3618,10 @@ BroadcastDlgBase::~BroadcastDlgBase() {
   m_buttonSend->Unbind(wxEVT_UPDATE_UI, &BroadcastDlgBase::OnSendUI, this);
 }
 
-OutlineDlgBase::OutlineDlgBase(wxWindow *parent, long style)
-    : wxPopupTransientWindow(parent, style) {
+OutlineDlgBase::OutlineDlgBase(wxWindow *parent, wxWindowID id,
+                               const wxString &title, const wxPoint &pos,
+                               const wxSize &size, long style)
+    : wxDialog(parent, id, title, pos, size, style) {
   if (!bBitmapLoaded) {
     // We need to initialise the default bitmap handler
     wxXmlResource::Get()->AddHandler(new wxBitmapXmlHandler);
@@ -3629,6 +3631,15 @@ OutlineDlgBase::OutlineDlgBase(wxWindow *parent, long style)
 
   wxBoxSizer *outlineSizer = new wxBoxSizer(wxVERTICAL);
   this->SetSizer(outlineSizer);
+
+  m_searchCtrl =
+      new wxSearchCtrl(this, wxID_ANY, wxT(""), wxDefaultPosition,
+                       wxDLG_UNIT(this, wxSize(-1, -1)), wxTE_PROCESS_ENTER);
+  m_searchCtrl->SetFocus();
+  m_searchCtrl->ShowSearchButton(true);
+  m_searchCtrl->ShowCancelButton(false);
+
+  outlineSizer->Add(m_searchCtrl, 0, wxALL | wxEXPAND, WXC_FROM_DIP(5));
 
   m_dvListCtrl = new wxDataViewListCtrl(
       this, wxID_ANY, wxDefaultPosition, wxDLG_UNIT(this, wxSize(500, 200)),
@@ -3651,23 +3662,15 @@ OutlineDlgBase::OutlineDlgBase(wxWindow *parent, long style)
   if (GetSizer()) {
     GetSizer()->Fit(this);
   }
+  if (GetParent()) {
+    CentreOnParent(wxBOTH);
+  } else {
+    CentreOnScreen(wxBOTH);
+  }
 }
 
 OutlineDlgBase::~OutlineDlgBase() {}
 
-void OutlineDlgBase::Popup(wxWindow *focus) {
-  wxPopupTransientWindow::Popup(focus);
-}
-
-void OutlineDlgBase::OnDismiss() { wxPopupTransientWindow::OnDismiss(); }
-
-bool OutlineDlgBase::ProcessLeftDown(wxMouseEvent &event) {
-  return wxPopupTransientWindow::ProcessLeftDown(event);
-}
-
-bool OutlineDlgBase::Show(bool show) {
-  return wxPopupTransientWindow::Show(show);
-}
 CompletionPopupBase::CompletionPopupBase(wxWindow *parent, long style)
     : wxPopupWindow(parent, style) {
   if (!bBitmapLoaded) {

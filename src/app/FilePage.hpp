@@ -281,7 +281,7 @@ private:
   // outline dialog, and the status bar says when there are none or the request
   // failed. Only for the last request of this page (m_outlineRequestId).
   void OnDocumentSymbols(LspDocumentSymbolEvent &event);
-  // The user chose a symbol in the outline popup (or none: GetInt() is 0): it
+  // The user chose a symbol in the outline dialog (or none: GetInt() is 0): it
   // is shown, and the place the user was at is kept to come back to (see
   // NavigationHistory).
   void OnOutlineDone(wxCommandEvent &event);

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <wx/dataview.h>
 #include <wx/image.h>
+#include <wx/tokenzr.h>
 #include <wx/wupdlock.h>
 
 wxDEFINE_EVENT(wxEVT_OUTLINE_DONE, wxCommandEvent);
@@ -16,29 +17,44 @@ namespace {
 constexpr int kPageSize = 10;
 // The space in front of the icon for each level of the outline, in DIP.
 constexpr int kIndentDip = 12;
+#ifdef __WXMAC__
+constexpr long kDialogStyle = 0;
+#else
+constexpr long kDialogStyle = wxCAPTION;
+#endif
 } // namespace
 
 OutlineDlg::OutlineDlg(wxWindow *parent, wxEvtHandler *sink,
                        std::vector<LspSymbol> symbols, int caretLine)
-    : OutlineDlgBase(parent), m_symbols(std::move(symbols)), m_sink(sink) {
-  m_chosen.line = 0;
+    : OutlineDlgBase(parent, wxID_ANY, _("Document Outline"), wxDefaultPosition,
+                     wxDefaultSize, kDialogStyle),
+      m_symbols(std::move(symbols)), m_sink(sink) {
+  StyleControls();
+  BindEvents();
+  FillList();
+  ShowRow(FindRowAtLine(caretLine));
+  PlaceOver(parent);
+  Show();
+  // A shadow and rounded corners (macOS, Windows), after it is shown.
+  StylePopupWindow(this);
+  m_searchCtrl->SetFocus();
+}
+
+void OutlineDlg::StyleControls() {
   dv::StylePageView(m_dvListCtrl);
+  m_searchCtrl->SetDescriptiveText(_("Type to search..."));
+}
+
+void OutlineDlg::BindEvents() {
   m_dvListCtrl->Bind(wxEVT_SIZE, &OutlineDlg::OnListSize, this);
   m_dvListCtrl->Bind(wxEVT_DATAVIEW_ITEM_ACTIVATED, &OutlineDlg::OnActivated,
                      this);
-  // A symbol is found anywhere in its name or its kind.
-  m_typeHelper = std::make_unique<DataViewTypeHelper>(
-      m_dvListCtrl, DataViewTypeHelper::SearchMethod::kContains);
-  Populate(caretLine);
-  wxEvtHandler::AddFilter(this);
-
-  PlaceOver(parent);
-  Popup(m_dvListCtrl);
-  // A shadow and rounded corners (macOS, Windows), after the window exists.
-  StylePopupWindow(this);
+  m_searchCtrl->Bind(wxEVT_TEXT, &OutlineDlg::OnText, this);
+  // The keys of the search box: the dialog has no buttons to take them.
+  Bind(wxEVT_CHAR_HOOK, &OutlineDlg::OnCharHook, this);
+  Bind(wxEVT_ACTIVATE, &OutlineDlg::OnActivate, this);
+  Bind(wxEVT_CLOSE_WINDOW, &OutlineDlg::OnClose, this);
 }
-
-OutlineDlg::~OutlineDlg() { wxEvtHandler::RemoveFilter(this); }
 
 void OutlineDlg::PlaceOver(const wxWindow *parent) {
   const wxRect parentRect(parent->ClientToScreen(wxPoint(0, 0)),
@@ -77,9 +93,9 @@ wxBitmapBundle OutlineDlg::GetSymbolIcon(const LspSymbol &symbol, int depth) {
   return found->second;
 }
 
-void OutlineDlg::AppendSymbol(size_t index) {
+void OutlineDlg::AppendSymbol(size_t index, int depth) {
   const LspSymbol &symbol = m_symbols[index];
-  const wxBitmapBundle icon = GetSymbolIcon(symbol, symbol.depth);
+  const wxBitmapBundle icon = GetSymbolIcon(symbol, depth);
   wxVector<wxVariant> row;
   row.push_back(wxVariant(wxDataViewIconText(symbol.name, icon)));
   // A detail can have more than one line (a signature): one row each.
@@ -90,18 +106,30 @@ void OutlineDlg::AppendSymbol(size_t index) {
   m_dvListCtrl->AppendItem(row, static_cast<wxUIntPtr>(index));
 }
 
-void OutlineDlg::Populate(int caretLine) {
+wxArrayString OutlineDlg::GetPatterns() const {
+  return wxStringTokenize(m_searchCtrl->GetValue().Lower(), " ",
+                          wxTOKEN_STRTOK);
+}
+
+void OutlineDlg::FillList() {
+  const wxArrayString patterns = GetPatterns();
   wxWindowUpdateLocker locker{m_dvListCtrl};
   m_dvListCtrl->DeleteAllItems();
   for (size_t i = 0; i < m_symbols.size(); ++i) {
-    AppendSymbol(i);
+    if (m_symbols[i].Matches(patterns)) {
+      // A search gives a flat list: the parents of a row may not be in it.
+      AppendSymbol(i, patterns.empty() ? m_symbols[i].depth : 0);
+    }
   }
   dv::AutoSizeColumns(m_dvListCtrl);
-  if (m_dvListCtrl->GetItemCount() > 0) {
-    const int row = FindRowAtLine(caretLine);
-    m_dvListCtrl->SelectRow(row);
-    m_dvListCtrl->EnsureVisible(m_dvListCtrl->RowToItem(row));
+}
+
+void OutlineDlg::ShowRow(int row) {
+  if (row < 0 || row >= static_cast<int>(m_dvListCtrl->GetItemCount())) {
+    return;
   }
+  m_dvListCtrl->SelectRow(row);
+  m_dvListCtrl->EnsureVisible(m_dvListCtrl->RowToItem(row));
 }
 
 int OutlineDlg::FindRowAtLine(int line) const {
@@ -133,14 +161,17 @@ void OutlineDlg::MoveSelection(int delta) {
   if (count == 0) {
     return;
   }
-  int row = m_dvListCtrl->GetSelectedRow();
-  row = row == wxNOT_FOUND ? 0 : row + delta;
-  row = std::clamp(row, 0, count - 1);
-  m_dvListCtrl->SelectRow(row);
-  m_dvListCtrl->EnsureVisible(m_dvListCtrl->RowToItem(row));
+  const int row = m_dvListCtrl->GetSelectedRow();
+  ShowRow(std::clamp(row == wxNOT_FOUND ? 0 : row + delta, 0, count - 1));
 }
 
-void OutlineDlg::OnActivated(wxDataViewEvent &) { Finish(true); }
+void OutlineDlg::AcceptSelection() {
+  if (GetSelectedSymbol() != nullptr) {
+    Finish(true);
+  }
+}
+
+void OutlineDlg::OnActivated(wxDataViewEvent &) { AcceptSelection(); }
 
 void OutlineDlg::OnListSize(wxSizeEvent &event) {
   event.Skip();
@@ -169,7 +200,7 @@ bool OutlineDlg::HandleKey(const wxKeyEvent &key) {
     return true;
   }
   if (code == WXK_RETURN || code == WXK_NUMPAD_ENTER) {
-    Finish(true);
+    AcceptSelection();
     return true;
   }
   const int delta = GetMoveDelta(code);
@@ -180,57 +211,47 @@ bool OutlineDlg::HandleKey(const wxKeyEvent &key) {
   return true;
 }
 
-bool OutlineDlg::TypeSearch(const wxKeyEvent &key) {
-  const wxChar ch = key.GetUnicodeKey();
-  if (ch == WXK_NONE || key.HasModifiers() || wxIscntrl(ch)) {
-    return false;
-  }
-  // The type search listens to the keys of the list.
-  wxKeyEvent down(wxEVT_KEY_DOWN, key);
-  down.SetEventObject(m_dvListCtrl);
-  m_dvListCtrl->GetEventHandler()->ProcessEvent(down);
-  return true;
+void OutlineDlg::OnText(wxCommandEvent &event) {
+  event.Skip();
+  FillList();
+  ShowRow(0);
 }
 
-int OutlineDlg::FilterEvent(wxEvent &event) {
-  if (m_done || event.GetEventType() != wxEVT_CHAR_HOOK) {
-    return Event_Skip;
+void OutlineDlg::OnCharHook(wxKeyEvent &event) {
+  if (!HandleKey(event)) {
+    event.Skip(); // It is typed in the search box
   }
-  const auto &key = static_cast<wxKeyEvent &>(event);
-  // A character is never typed into the editor under the popup.
-  return HandleKey(key) || TypeSearch(key) ? Event_Processed : Event_Skip;
 }
+
+void OutlineDlg::OnActivate(wxActivateEvent &event) {
+  event.Skip();
+  if (!event.GetActive()) {
+    // After the event: the focus is still on its way to the other window.
+    CallAfter(&OutlineDlg::Finish, false);
+  }
+}
+
+void OutlineDlg::OnClose(wxCloseEvent &) { Finish(false); }
 
 void OutlineDlg::Finish(bool accept) {
   if (m_done) {
     return;
   }
   m_done = true;
-  if (const LspSymbol *symbol = accept ? GetSelectedSymbol() : nullptr) {
-    m_chosen = *symbol;
-  }
-  // Hides the popup and calls OnDismiss(), which reports the result.
-  DismissAndNotify();
+  Report(accept ? GetSelectedSymbol() : nullptr);
+  Hide();
+  Destroy(); // Deferred: we may be inside one of our own event handlers
 }
 
-void OutlineDlg::OnDismiss() {
-  // Also called for a click outside of the popup: Finish() was not called then,
-  // and nothing was chosen. Only the first call reports and ends the popup.
-  m_done = true;
-  if (m_reported) {
+void OutlineDlg::Report(const LspSymbol *chosen) {
+  if (m_sink == nullptr) {
     return;
   }
-  m_reported = true;
-  if (m_sink != nullptr) {
-    wxCommandEvent event(wxEVT_OUTLINE_DONE);
-    event.SetInt(m_chosen.line);
-    event.SetExtraLong(m_chosen.column);
-    event.SetString(m_chosen.name);
-    m_sink->QueueEvent(event.Clone());
+  wxCommandEvent event(wxEVT_OUTLINE_DONE);
+  event.SetInt(chosen != nullptr ? chosen->line : 0);
+  if (chosen != nullptr) {
+    event.SetExtraLong(chosen->column);
+    event.SetString(chosen->name);
   }
-  // Destroy later: we may be inside one of our own event handlers. The event
-  // above is queued first.
-  CallAfter(&OutlineDlg::DestroyPopup);
+  m_sink->QueueEvent(event.Clone());
 }
-
-void OutlineDlg::DestroyPopup() { Destroy(); }

@@ -277,8 +277,8 @@ Highlights:
   places that use a symbol in the **References** tab of the Output View, grouped by file, with the
   text of each line and the word marked. A click opens the place.
 - **Document Outline** (Ctrl+Shift+O, also on the file toolbar) lists the symbols of the file in a
-  popup, with their kinds and details, and the symbol at the caret selected. Type to find a symbol
-  and press Enter to jump to it.
+  dialog, with their kinds and details, and the symbol at the caret selected. Type in its search box
+  to keep the symbols that hold each word, and press Enter to jump to one.
 - **Open Resource** (Ctrl+Shift+R, on any page of a session, also a terminal) searches the files of
   the folder of the session and the symbols of the workspace as you type. The files are listed with
   ripgrep, so it must be installed on the machine (Find in Files installs it); files that git
