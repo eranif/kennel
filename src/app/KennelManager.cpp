@@ -43,11 +43,13 @@ void KennelManager::ScheduleEditorClose(FilePageUID uid) {
   book->CallAfter(&MainNotebook::CloseEditorByUID, uid);
 }
 
-void KennelManager::ScheduleCloseAllEditors() {
+void KennelManager::ScheduleCloseSessionEditors(SessionUID session,
+                                                FilePageUID kept) {
   if (GetMainFrame() == nullptr) {
     return; // No window while the application starts and ends
   }
-  GetMainView()->GetSessionsBook()->CallAfter(&MainNotebook::CloseAllFiles);
+  MainNotebook *book = GetMainView()->GetSessionsBook();
+  book->CallAfter(&MainNotebook::CloseSessionFiles, session, kept);
 }
 
 ISession *KennelManager::GetActiveSession() const {

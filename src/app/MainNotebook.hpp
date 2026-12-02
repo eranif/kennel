@@ -12,6 +12,7 @@
 #include "core/Job.h"
 #include "core/NavigationHistory.h"
 #include "core/PageViewEvent.hpp"
+#include "core/SessionUID.h"
 #include "core/Spinner.h"
 #include "core/TmuxCommands.h"
 #include "core/UiPrefs.h"
@@ -291,9 +292,11 @@ public:
   // Closes the file of the editor with this ID (asks first when there are
   // unsaved changes); nothing when it is gone.
   void CloseEditorByUID(FilePageUID uid);
-  // Closes every file, one after the other, each offering to save its unsaved
-  // changes; the user can cancel.
-  void CloseAllFiles();
+  // Closes the files of the session `session`, one after the other, each
+  // offering to save its unsaved changes; the user can cancel. The file of the
+  // editor `kept` stays (0: none is kept), and shows in place of a file that
+  // was showing.
+  void CloseSessionFiles(SessionUID session, FilePageUID kept);
   // Closes `page` (offering to save unsaved changes) and removes it.
   void CloseFile(FilePage *page);
 
@@ -577,6 +580,15 @@ private:
   // one is still open: the user said Cancel, or it is being uploaded. The
   // session of a host is closed only after this.
   bool CloseFilesOf(SessionHost *host);
+  // The keys of the files of the session `session`, but for the one of the
+  // editor `kept`.
+  std::vector<wxString> GetFileKeysToClose(SessionUID session,
+                                           FilePageUID kept) const;
+  // The file of the editor with this ID, or null when it is not open.
+  FilePage *FindFileByUID(FilePageUID uid) const;
+  // Closes the files `keys` as one step: the views that follow the page that
+  // shows wait for the end of it.
+  void CloseFiles(const std::vector<wxString> &keys);
   bool CloseFilesOfSessions(const std::vector<SessionPage *> &sessions);
   // Closes the file `key` names, showing it first when it has changes (the
   // question is about it). Whether it is closed.

@@ -99,9 +99,16 @@ private:
   // A right click on a tab: the menu of a file. The session tab has none here:
   // its menu is the one of the top bar.
   void OnTabContextMenu(wxAuiNotebookEvent &event);
-  // The menu of the tab of `file`: Close, Close All Files, Copy Path (and Copy
+  // The menu of the tab of `file`: the close items, Copy Path (and Copy
   // Windows Path for a file of WSL).
   void ShowFileMenu(const FilePage &file);
+  // Close, Close Other Files and Close All Files: the last two act on the
+  // files of this session only.
+  void AppendCloseItems(wxMenu &menu) const;
+  // Does what a close item says, for the file of the editor `uid` (nothing for
+  // another item).
+  void RunCloseChoice(int chosen, FilePageUID uid) const;
+  // Copy Path, and Copy Windows Path for a file of WSL.
   void AppendCopyItems(wxMenu &menu, const FilePage &file) const;
   // Does what the item `chosen` of that menu says (nothing for no item).
   void RunFileMenuChoice(int chosen, FilePageUID uid, const wxString &path,

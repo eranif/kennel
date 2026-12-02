@@ -1847,11 +1847,37 @@ void MainNotebook::OnAppClosing(wxCloseEvent &event) {
   SyncWorkspaceToDisk();
 }
 
-void MainNotebook::CloseAllFiles() {
-  std::vector<wxString> keys;
-  for (auto *page : GetFiles()) {
-    keys.push_back(page->GetKey());
+void MainNotebook::CloseSessionFiles(SessionUID session, FilePageUID kept) {
+  const bool fileWasShowing = GetActiveFilePage() != nullptr;
+  CloseFiles(GetFileKeysToClose(session, kept));
+  if (FilePage *page = FindFileByUID(kept); page && fileWasShowing) {
+    ShowPage(page);
   }
+}
+
+std::vector<wxString> MainNotebook::GetFileKeysToClose(SessionUID session,
+                                                       FilePageUID kept) const {
+  std::vector<wxString> keys;
+  for (const FilePage *file : GetFiles()) {
+    const ISession *owner = file->GetSession();
+    if (owner != nullptr && owner->GetSessionUID() == session &&
+        file->GetEditorUID() != kept) {
+      keys.push_back(file->GetKey());
+    }
+  }
+  return keys;
+}
+
+FilePage *MainNotebook::FindFileByUID(FilePageUID uid) const {
+  for (FilePage *page : GetFiles()) {
+    if (page->GetEditorUID() == uid) {
+      return page;
+    }
+  }
+  return nullptr;
+}
+
+void MainNotebook::CloseFiles(const std::vector<wxString> &keys) {
   // Each file that closes shows another page: the views that follow the page
   // that is showing are told to wait for the end.
   wxCommandEvent started(wxEVT_CLOSE_ALL_FILES_STARTED, GetId());

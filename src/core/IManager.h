@@ -26,9 +26,11 @@ public:
   // editor is destroyed, and it may ask a question first (unsaved changes).
   // Nothing when it is not open any more.
   virtual void ScheduleEditorClose(FilePageUID uid) = 0;
-  // Closes every editor, one after the other, after the event that is being
-  // handled: each may ask about its unsaved changes, and the user can cancel.
-  virtual void ScheduleCloseAllEditors() = 0;
+  // Closes the editors of the session `session`, but for the editor `kept` (0:
+  // none is kept), one after the other, after the event that is being handled:
+  // each may ask about its unsaved changes, and the user can cancel.
+  virtual void ScheduleCloseSessionEditors(SessionUID session,
+                                           FilePageUID kept) = 0;
 
   // The session of the tab of the top bar that is showing, whichever of its
   // pages (the session or one of its files) is selected. When no tab is
@@ -39,7 +41,8 @@ public:
   // The session with this ID (see ISession::GetSessionUID()), or null when it
   // is not open.
   virtual ISession *FindSessionByUID(SessionUID uid) const = 0;
-  
-  // Return the selected text, regardless of its source (it can be from a terminal, editor etc).
+
+  // Return the selected text, regardless of its source (it can be from a
+  // terminal, editor etc).
   virtual std::optional<wxString> GetSelectedText() const = 0;
 };

@@ -155,8 +155,9 @@ Highlights:
   the session.
 - **Saved with the session.** At the next start, each file opens again in its session, in its place
   among the tabs. **Archive** keeps the list of the files, and **Restore** opens them again.
-- **The menu of a file tab** has **Close**, **Close All Files** and **Copy Path**, in the notation
-  of the machine of the file. For a file in WSL it also has **Copy Windows Path**.
+- **The menu of a file tab** has **Close**, **Close Other Files** and **Close All Files**, which
+  act on the files of that session only, and **Copy Path**, in the notation of the machine of the
+  file. For a file in WSL it also has **Copy Windows Path**.
 - **The Side Bar follows the session** of the page that is showing, also when it is a file.
 
 ### Find in Files

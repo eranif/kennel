@@ -26,6 +26,7 @@ wxDEFINE_EVENT(wxEVT_SESSIONHOST_PAGE_SHOWN, wxCommandEvent);
 
 namespace {
 const int kIdCopyNativePath = wxWindow::NewControlId();
+const int kIdCloseOtherFiles = wxWindow::NewControlId();
 } // namespace
 
 SessionHost::SessionHost(wxWindow *parent) : wxPanel(parent) {
@@ -214,13 +215,19 @@ void SessionHost::ShowFileMenu(const FilePage &file) {
   const wxString path = file.GetAccountPath();
   const wxString nativePath = file.GetPath();
   wxMenu menu;
-  menu.Append(wxID_CLOSE, _("Close"));
-  menu.AppendSeparator();
-  menu.Append(wxID_CLOSE_ALL, _("Close All Files"));
+  AppendCloseItems(menu);
   menu.AppendSeparator();
   AppendCopyItems(menu, file);
   const int chosen = m_book->GetPopupMenuSelectionFromUser(menu);
   RunFileMenuChoice(chosen, uid, path, nativePath);
+}
+
+void SessionHost::AppendCloseItems(wxMenu &menu) const {
+  menu.Append(wxID_CLOSE, _("Close"));
+  menu.AppendSeparator();
+  menu.Append(kIdCloseOtherFiles, _("Close Other Files"))
+      ->Enable(GetFiles().size() > 1);
+  menu.Append(wxID_CLOSE_ALL, _("Close All Files"));
 }
 
 void SessionHost::AppendCopyItems(wxMenu &menu, const FilePage &file) const {
@@ -236,18 +243,27 @@ void SessionHost::AppendCopyItems(wxMenu &menu, const FilePage &file) const {
 void SessionHost::RunFileMenuChoice(int chosen, FilePageUID uid,
                                     const wxString &path,
                                     const wxString &nativePath) {
+  if (chosen == wxID_COPY) {
+    CopyToClipboard(path);
+  } else if (chosen == kIdCopyNativePath) {
+    CopyToClipboard(nativePath);
+  } else {
+    RunCloseChoice(chosen, uid);
+  }
+}
+
+void SessionHost::RunCloseChoice(int chosen, FilePageUID uid) const {
   IManager *manager = GetKennelManager();
-  if (manager == nullptr) {
+  const SessionPage *session = GetSessionPage();
+  if (manager == nullptr || session == nullptr) {
     return;
   }
   if (chosen == wxID_CLOSE) {
     manager->ScheduleEditorClose(uid);
   } else if (chosen == wxID_CLOSE_ALL) {
-    manager->ScheduleCloseAllEditors();
-  } else if (chosen == wxID_COPY) {
-    CopyToClipboard(path);
-  } else if (chosen == kIdCopyNativePath) {
-    CopyToClipboard(nativePath);
+    manager->ScheduleCloseSessionEditors(session->GetSessionUID(), 0);
+  } else if (chosen == kIdCloseOtherFiles) {
+    manager->ScheduleCloseSessionEditors(session->GetSessionUID(), uid);
   }
 }
 
