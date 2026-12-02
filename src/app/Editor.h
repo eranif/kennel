@@ -295,6 +295,15 @@ private:
   static void UpdateLineNumberMargin(wxStyledTextCtrl *ctrl);
   void OnModified(wxStyledTextEvent &event);
   void OnUpdateUI(wxStyledTextEvent &event);
+  // A new line (Enter) is indented: see IndentNewLine().
+  void OnCharAdded(wxStyledTextEvent &event);
+  // Gives the line of the caret the indentation of the line above it, one step
+  // more when that line opens a block (OpensBlock()), and puts the caret after
+  // it.
+  void IndentNewLine();
+  // Whether `line` opens a block: its text (without the spaces at its end)
+  // ends with `{`, or with `:` in Python.
+  bool OpensBlock(int line) const;
   void OnOptionsChanged(wxCommandEvent &event);
   // Applies the editor options of the preferences (the indent lines).
   static void ApplyOptions(wxStyledTextCtrl *ctrl);

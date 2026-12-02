@@ -70,6 +70,7 @@ Editor::Editor(wxWindow *parent, EditorLang lang, const wxTerminalTheme &theme)
   Layout();
   m_ctrl->Bind(wxEVT_STC_MODIFIED, &Editor::OnModified, this);
   m_ctrl->Bind(wxEVT_STC_UPDATEUI, &Editor::OnUpdateUI, this);
+  m_ctrl->Bind(wxEVT_STC_CHARADDED, &Editor::OnCharAdded, this);
   m_ctrl->Bind(wxEVT_IDLE, &Editor::OnIdle, this);
   EventNotifier::Get()->Bind(wxEVT_EDITOR_OPTIONS_CHANGED,
                              &Editor::OnOptionsChanged, this);
@@ -1395,4 +1396,36 @@ void Editor::HighlightWords() {
     }
     from = found + length;
   }
+}
+
+void Editor::OnCharAdded(wxStyledTextEvent &event) {
+  event.Skip();
+  // Enter adds "\n", or "\r" alone when the lines end with CR only.
+  const int ch = event.GetKey();
+  if (ch == '\n' || (ch == '\r' && m_ctrl->GetEOLMode() == wxSTC_EOL_CR)) {
+    IndentNewLine();
+  }
+}
+
+void Editor::IndentNewLine() {
+  const int line = m_ctrl->GetCurrentLine();
+  if (line == 0) {
+    return;
+  }
+  int indent = m_ctrl->GetLineIndentation(line - 1);
+  if (OpensBlock(line - 1)) {
+    // A step is the width of a tab when the indent is not set (0).
+    const int step = m_ctrl->GetIndent();
+    indent += step > 0 ? step : m_ctrl->GetTabWidth();
+  }
+  m_ctrl->SetLineIndentation(line, indent);
+  m_ctrl->GotoPos(m_ctrl->GetLineIndentPosition(line));
+}
+
+bool Editor::OpensBlock(int line) const {
+  wxString text = m_ctrl->GetLine(line);
+  text.Trim(); // The end of the line and the spaces before it
+  // A block of Python starts after `:` (def, if, for, class...).
+  return text.EndsWith("{") ||
+         (m_lang == EditorLang::kPython && text.EndsWith(":"));
 }
