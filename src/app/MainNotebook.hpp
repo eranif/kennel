@@ -337,6 +337,8 @@ public:
   void ShowPage(wxWindow *page, bool updateRecent = true);
 
   // ---- Find ----------------------------------------------------------------
+  // The page of the terminal pane of the active host while the focus is in it.
+  SessionPage *FindFocusedTerminalPage() const;
   // The page that is showing, when it can be searched (a session, a file), or
   // the terminal pane while the focus is in it.
   SearchablePage *GetSearchablePage() const;
@@ -598,8 +600,6 @@ private:
   // Open Resource: jumps to the file or the symbol that the user chose, in a
   // file of `account`.
   void JumpToSymbol(const Account &account, const LspWorkspaceSymbol &chosen);
-  // The page of the terminal pane of the active host while the focus is in it.
-  SessionPage *FindFocusedTerminalPage() const;
   // The file that the commands of a file act on (Go to Line...): the one that
   // shows, unless the focus is in the terminal pane below it.
   FilePage *FindCommandFile() const;

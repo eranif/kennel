@@ -17,6 +17,9 @@ public:
   // The editor that the user works in, or null when the page that is showing is
   // not an editor.
   virtual IEditor *GetActiveEditor() const = 0;
+  // Whether the focus is in the terminal pane below the page that is showing:
+  // the keys are then the ones of the terminal.
+  virtual bool IsTerminalPaneFocused() const = 0;
   // Every editor that is open.
   virtual std::vector<IEditor *> GetAllEditors() const = 0;
   // The editor with this ID (see IEditor::GetEditorUID()), or null when it is

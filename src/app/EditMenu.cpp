@@ -142,7 +142,7 @@ void EditMenu::BindIndentItems() {
 
 void EditMenu::OnIdle(wxIdleEvent &event) {
   event.Skip();
-  const bool wanted = GetActiveEditor() != nullptr;
+  const bool wanted = IsWanted();
   if (wanted == m_inBar) {
     return;
   }
@@ -152,6 +152,19 @@ void EditMenu::OnIdle(wxIdleEvent &event) {
     m_menuBar->Remove(m_position);
   }
   m_inBar = wanted;
+}
+
+bool EditMenu::IsWanted() const {
+  const IManager *manager = GetKennelManager();
+  if (manager == nullptr || manager->GetActiveEditor() == nullptr) {
+    return false;
+  }
+  // No window of the application has the focus (another one is active): where
+  // it was is not known, so the bar stays as it is.
+  if (wxWindow::FindFocus() == nullptr) {
+    return m_inBar;
+  }
+  return !manager->IsTerminalPaneFocused();
 }
 
 IEditor *EditMenu::GetActiveEditor() const {

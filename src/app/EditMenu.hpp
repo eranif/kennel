@@ -27,13 +27,14 @@ class wxMenuBar;
 //   [x] Highlight Braces,
 //   [x] Highlight Indent Lines, [x] Show Indentation Whitespace
 //
-// The menu is in the menu bar only while a file is showing, so its keys
-// (Ctrl+W, Ctrl+R, Ctrl+Z, Ctrl+C, Ctrl+D...) are free for a terminal the rest
-// of the time. The actions act on the editor of that file and need its focus
-// (the text boxes of the page keep their keys); Close Editor and Reload File
-// do not. The options are in the preferences; a change is saved and sent to
-// the open editors. The editor is found through the manager
-// (IManager::GetActiveEditor()) and acted on through IEditor.
+// The menu is in the menu bar only while a file is showing and the focus is not
+// in the terminal pane below it, so its keys (Ctrl+W, Ctrl+R, Ctrl+Z, Ctrl+C,
+// Ctrl+D...) are free for a terminal the rest of the time. The actions act on
+// the editor of that file and need its focus (the text boxes of the page keep
+// their keys); Close Editor and Reload File do not. The options are in the
+// preferences; a change is saved and sent to the open editors. The editor is
+// found through the manager (IManager::GetActiveEditor()) and acted on through
+// IEditor.
 class EditMenu : public wxEvtHandler {
 public:
   // `frame` gets the events of the items. It must stay alive as long as this
@@ -98,9 +99,12 @@ private:
   // The 2, 4 and 8 columns items of the Default Indentation menu.
   void OnIndentSize(wxCommandEvent &event);
   void OnIndentSizeUI(wxUpdateUIEvent &event);
-  // Adds the menu to the bar while a file is showing, and takes it out
+  // Adds the menu to the bar while it is wanted (IsWanted()), and takes it out
   // otherwise.
   void OnIdle(wxIdleEvent &event);
+  // A file is showing, and the focus is not in the terminal pane. While the
+  // application has no focus, a file that shows leaves the bar as it is.
+  bool IsWanted() const;
 
   wxFrame *m_frame;
   wxMenuBar *m_menuBar{nullptr};

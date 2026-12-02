@@ -347,7 +347,8 @@ Highlights:
   its agent and in its folder. The session and its files share it: it stays below while a file
   shows, and F6 works there too: it shows the terminal, moves the focus to it when the focus is
   elsewhere, and hides it when the focus is in it. While the focus is in it, Find searches that
-  terminal.
+  terminal, and the Edit menu leaves the menu bar, so that its keys (Ctrl+R, Ctrl+W...) are the
+  ones of the terminal.
 - **Duplicate with Summary...** in the menu of a session tab. The agent of the session writes a
   summary of its work on its machine, and a new session starts with it: the **Start Agent** dialog
   opens, the summary is written into the folder of the new session (never over a file that is

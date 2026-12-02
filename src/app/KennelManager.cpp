@@ -15,6 +15,11 @@ IEditor *KennelManager::GetActiveEditor() const {
   return GetMainView()->GetSessionsBook()->GetActiveFilePage();
 }
 
+bool KennelManager::IsTerminalPaneFocused() const {
+  return GetMainFrame() != nullptr &&
+         GetMainView()->GetSessionsBook()->FindFocusedTerminalPage() != nullptr;
+}
+
 std::vector<IEditor *> KennelManager::GetAllEditors() const {
   std::vector<IEditor *> editors;
   if (GetMainFrame() == nullptr) {

@@ -43,6 +43,15 @@ protected:
   void JumpToTypeAhead(const wxString &prefix);
 
 private:
+  // The steps of the constructor.
+  void SetTitleLabel();
+  void BuildToolBar();
+  // A list with row lines gets the colour of its alternate rows, and keeps it
+  // in step with the system colours.
+  void StyleFileList();
+  void ApplyAlternateRowColour();
+  void OnSysColourChanged(wxSysColourChangedEvent &event);
+
   // Shared with the worker thread that lists: the dialog may close before it
   // is done, and the provider lives until then.
   std::shared_ptr<FileProvider> m_provider;

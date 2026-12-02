@@ -12,30 +12,25 @@
 
 #include <thread>
 
-namespace {
-void StyleDataViewCtrl(wxDataViewCtrl *ctrl) {
-  if (ctrl->GetWindowStyleFlag() & wxDV_ROW_LINES) {
-    const wxColour bg = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
-    const bool isDark = wxSystemSettings::GetAppearance().IsDark();
-    const auto alternateColour = bg.ChangeLightness(isDark ? 105 : 95);
-    ctrl->SetAlternateRowColour(alternateColour);
-    ctrl->Refresh();
-    // The system colours change with the theme of the application.
-    ctrl->Bind(wxEVT_SYS_COLOUR_CHANGED,
-               [ctrl, alternateColour](wxSysColourChangedEvent &event) {
-                 event.Skip();
-                 ctrl->SetAlternateRowColour(alternateColour);
-               });
-  }
-}
-} // namespace
-
 //===--------------------------------
 // FileBrowserDlg
 //===--------------------------------
 FileBrowserDlg::FileBrowserDlg(wxWindow *parent,
                                std::unique_ptr<FileProvider> provider)
     : FileBrowserDlgBase(parent), m_provider{std::move(provider)} {
+  SetTitleLabel();
+  StyleFileList();
+  if (m_provider->IsDirsOnly()) {
+    // Hide the preview
+    m_panelPreview->Hide();
+  }
+  BuildToolBar();
+  CallAfter(&FileBrowserDlg::PopulateView, m_provider->GetCurrentWorkingDir());
+  CenterOnParent();
+  GetSizer()->Layout();
+}
+
+void FileBrowserDlg::SetTitleLabel() {
   wxString label;
   if (m_provider->IsDirsOnly()) {
     label << _("Choose a directory");
@@ -44,24 +39,38 @@ FileBrowserDlg::FileBrowserDlg(wxWindow *parent,
   }
   label << wxString::Format(" (%s)", m_provider->GetName());
   SetLabel(label);
+}
 
-  StyleDataViewCtrl(m_dvListCtrl);
-  if (m_provider->IsDirsOnly()) {
-    // Hide the preview
-    m_panelPreview->Hide();
+void FileBrowserDlg::StyleFileList() {
+  if ((m_dvListCtrl->GetWindowStyleFlag() & wxDV_ROW_LINES) == 0) {
+    return;
   }
+  ApplyAlternateRowColour();
+  // The system colours change with the theme of the application.
+  m_dvListCtrl->Bind(wxEVT_SYS_COLOUR_CHANGED,
+                     &FileBrowserDlg::OnSysColourChanged, this);
+}
+
+void FileBrowserDlg::ApplyAlternateRowColour() {
+  const wxColour bg = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
+  const bool isDark = wxSystemSettings::GetAppearance().IsDark();
+  m_dvListCtrl->SetAlternateRowColour(bg.ChangeLightness(isDark ? 105 : 95));
+  m_dvListCtrl->Refresh();
+}
+
+void FileBrowserDlg::OnSysColourChanged(wxSysColourChangedEvent &event) {
+  event.Skip();
+  ApplyAlternateRowColour();
+}
+
+void FileBrowserDlg::BuildToolBar() {
   auto &bmps = AppManager::Get().GetBitmaps();
   toolbar::AddTool(m_auibar, wxID_UP, _("Up"), bmps.GetByAlias("up", false));
   toolbar::AddTool(m_auibar, wxID_HOME, _("Home"),
                    bmps.GetByAlias("home", false));
   m_auibar->Realize();
-
   Bind(wxEVT_TOOL, &FileBrowserDlg::OnUp, this, wxID_UP);
   Bind(wxEVT_TOOL, &FileBrowserDlg::OnHome, this, wxID_HOME);
-
-  CallAfter(&FileBrowserDlg::PopulateView, m_provider->GetCurrentWorkingDir());
-  CenterOnParent();
-  GetSizer()->Layout();
 }
 
 FileBrowserDlg::~FileBrowserDlg() { m_alive->store(false); }
