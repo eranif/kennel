@@ -120,7 +120,7 @@ public:
     m_ctrl->SetModified(false);
     m_ctrl->EmptyUndoBuffer(); // Undo must not go back to an empty file
     m_filepath = filePath;
-    ApplyIndent(m_ctrl, m_lang); // As the file is indented
+    AdoptTextFormat();
     return true;
   }
 
@@ -130,7 +130,7 @@ public:
     m_ctrl->EmptyUndoBuffer();
     m_ctrl->SetModified(false);
     m_ctrl->SetSavePoint();
-    ApplyIndent(m_ctrl, m_lang); // As the text is indented
+    AdoptTextFormat();
   }
 
   bool IsModified() const { return m_ctrl->IsModified(); }
@@ -353,6 +353,12 @@ private:
   // The line endings of the first line of the text; those that the editor
   // makes when the text has a single line.
   int GetEolModeFromText() const;
+  // After a load: the editor makes the line endings (a new line, a paste) and
+  // the indentation of the text.
+  void AdoptTextFormat() {
+    m_ctrl->SetEOLMode(GetEolModeFromText());
+    ApplyIndent(m_ctrl, m_lang);
+  }
   // Gives each line the indentation of `to`, at the same level, and makes the
   // editor indent with it.
   void Reindent(const IndentStyle &to);

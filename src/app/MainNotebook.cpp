@@ -629,7 +629,7 @@ void MainNotebook::GroupPage(wxWindow *page) {
     return;
   }
   m_book->AddPageToNewGroup(static_cast<size_t>(index), ref->groupName,
-                            GetGroupColourFrom(ref->groupName));
+                            GetFreeGroupColour());
 }
 
 int MainNotebook::FindGroupId(const wxString &groupName) const {
@@ -641,14 +641,20 @@ int MainNotebook::FindGroupId(const wxString &groupName) const {
   return wxNOT_FOUND;
 }
 
-wxColour MainNotebook::GetGroupColourFrom(const wxString &groupName) const {
-  // The same name gets the same colour in every run.
-  const auto &colours = GlyphBook::GetGroupColours();
-  size_t sum = 0;
-  for (const wxUniChar c : groupName) {
-    sum = sum * 31 + static_cast<size_t>(c.GetValue());
+wxColour MainNotebook::GetFreeGroupColour() const {
+  std::vector<wxColour> used; // One entry for each group of the book
+  for (const int group : m_book->GetGroups()) {
+    used.push_back(m_book->GetGroupColour(group));
   }
-  return colours[sum % colours.size()].colour;
+  const auto &colours = GlyphBook::GetGroupColours();
+  return std::min_element(
+             colours.begin(), colours.end(),
+             [&used](const GlyphBook::GroupColour &a,
+                     const GlyphBook::GroupColour &b) {
+               return std::count(used.begin(), used.end(), a.colour) <
+                      std::count(used.begin(), used.end(), b.colour);
+             })
+      ->colour;
 }
 
 void MainNotebook::ApplyTabGrouping() {
@@ -2378,8 +2384,7 @@ void MainNotebook::OnThemeApplied(wxCommandEvent &event) {
   // the book makes it again when the system colours change.
   m_book->SetBackgroundColour(theme.bg);
   m_book->SetTheme(
-      theme, SettingsDlg::GetTabOutlineColourOf(theme, prefs.tabOutlineColour),
-      GlyphTabPainter::Style::Browser);
+      theme, SettingsDlg::GetTabOutlineColourOf(theme, prefs.tabOutlineColour));
 
   auto flags = m_book->GetWindowStyleFlag();
   if (prefs.tabHasCloseButton) {

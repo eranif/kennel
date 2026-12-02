@@ -177,7 +177,7 @@ void SideView::ApplyPrefs() {
           : wxTerminalTheme::MakeLightTheme());
   // The art does not follow the theme by itself: a new one for each change. The
   // notebook takes it and owns it.
-  auto *art = new GlyphTabArt(theme, GlyphTabPainter::Style::Browser);
+  auto *art = new GlyphTabArt(theme);
   art->SetOutlineColour(
       SettingsDlg::GetTabOutlineColourOf(theme, prefs.tabOutlineColour));
   art->SetPaddingY(TabPaddingOf(prefs.tabHeight));

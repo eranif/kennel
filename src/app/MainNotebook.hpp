@@ -736,8 +736,9 @@ private:
   void GroupPage(wxWindow *page);
   // The id of the tab group called `groupName`, or wxNOT_FOUND.
   int FindGroupId(const wxString &groupName) const;
-  // The colour of a tab group: the same name gets the same one in every run.
-  wxColour GetGroupColourFrom(const wxString &groupName) const;
+  // The colour for a new tab group: the first one that no group has; when all
+  // are taken, the one that the fewest groups have.
+  wxColour GetFreeGroupColour() const;
   // Makes the tab groups, or takes them away, as the preferences say.
   void ApplyTabGrouping();
   // Gives the tabs of the files their text again (FilePage::GetTabLabel()):

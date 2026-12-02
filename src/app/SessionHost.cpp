@@ -293,7 +293,7 @@ void SessionHost::ApplyPrefs(TabHeight height) {
       wxSystemSettings::GetAppearance().IsDark()
           ? wxTerminalTheme::MakeDarkTheme()
           : wxTerminalTheme::MakeLightTheme());
-  auto *art = new GlyphTabArt(theme, GlyphTabPainter::Style::Browser);
+  auto *art = new GlyphTabArt(theme);
   art->SetOutlineColour(
       SettingsDlg::GetTabOutlineColourOf(theme, prefs.tabOutlineColour));
   art->SetPaddingY(TabPaddingOf(height));

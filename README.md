@@ -81,14 +81,15 @@ messages between them. You can follow the review and stop it at any time.
 
 Read, review and fix the code your agents write, in an editor made for it. Its features include,
 among many others, syntax highlighting for the popular languages, multiple carets, bookmarks, word
-and brace highlighting, indentation guides, configurable indentation, and search and replace.
+and brace highlighting, indentation guides, indentation that is detected from each file, a converter
+for line endings and indentation, and search and replace.
 
 ### 🧠 Code intelligence in every workspace
 
 Kennel connects each session to a language server on the machine where the code lives, for features
-such as semantic highlighting, **Go to Definition**, **Find References**, a **Document Outline** and a
-search of every symbol in the workspace. It works the same on your computer, in WSL and on remote
-machines.
+such as **code completion**, semantic highlighting, **Find Definition**, **Find References**, a
+**Document Outline** and a search of every symbol in the workspace. It works on your computer, in
+WSL and on remote machines.
 
 ### 🔎 Find anything, in any workspace
 
@@ -149,7 +150,8 @@ and tune the editor to your style.
 | Goto Anything | `Ctrl`+`Shift`+`P` |
 | Open Resource | `Ctrl`+`Shift`+`R` |
 | Find in Files | `Ctrl`+`Shift`+`F` |
-| Go to Definition | `F12` |
+| Code completion | `Ctrl`+`Space` (the `Ctrl` key, also on macOS) |
+| Find Definition | `F12` |
 | Find References | `Shift`+`F12` |
 | Document Outline | `Ctrl`+`Shift`+`O` |
 | Switch pages, most recently used first | `Ctrl`+`Tab` (the `Ctrl` key, also on macOS) |
