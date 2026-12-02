@@ -2,6 +2,7 @@
 
 #include "app/AcceleratorInterceptor.h"
 #include "app/Editor.h"
+#include "app/EditorCompletion.hpp"
 #include "app/EditorState.hpp"
 #include "app/FileViewState.hpp"
 #include "app/SearchablePage.hpp"
@@ -281,10 +282,17 @@ private:
   // is shown, and the place the user was at is kept to come back to (see
   // NavigationHistory).
   void OnOutlineDone(wxCommandEvent &event);
+  // The column (from 1, in bytes) of the name `name` on `line` (from 1): a
+  // server may count the column of a symbol in UTF-16 (see LspSymbol), so the
+  // name is looked for in the line when it is not at `column`. `column` when
+  // the line does not hold the name.
+  int FindNameColumn(int line, int column, const wxString &name) const;
   // The context menu of the editor: Find Definition, and the edit commands.
   void BindEditorMenu();
-  // The tools Navigate Back and Navigate Forward, after the bookmarks.
+  // The tools Document Outline, Navigate Back and Navigate Forward, after the
+  // bookmarks.
   void AddNavigationTools();
+  void OnOutlineTool(wxCommandEvent &event);
   void OnNavigateTool(wxCommandEvent &event);
   // They are enabled when MainNotebook has a place to go to.
   void OnNavigateUI(wxUpdateUIEvent &event);
@@ -399,4 +407,7 @@ private:
   // Lets Ctrl+Tab (and the other global shortcuts) work while the
   // editor has focus.
   std::unique_ptr<AcceleratorInterceptor> m_acceleratorInterceptor;
+  // The completion of words from the language server (Ctrl+Space, trigger
+  // characters, a pause in typing).
+  std::unique_ptr<EditorCompletion> m_completion;
 };

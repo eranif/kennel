@@ -64,7 +64,33 @@ private:
     symbol->name = wxString::FromUTF8(item["name"].get<std::string>());
     symbol->kind = item["kind"].get<int>();
     symbol->detail = ReadDetail(item);
+    ReadRange(item, symbol);
     return ReadStart(item, symbol);
+  }
+
+  // The lines of the whole symbol: `range` of a DocumentSymbol, the `range` of
+  // the `location` of a SymbolInformation. Nothing when there is none.
+  void ReadRange(const json &item, LspSymbol *symbol) const {
+    for (const char *path : {"/range", "/location/range"}) {
+      const json::json_pointer range{path};
+      const int first = ReadLine(item, range / "start");
+      const int last = ReadLine(item, range / "end");
+      if (first > 0 && last >= first) {
+        symbol->firstLine = first;
+        symbol->lastLine = last;
+        return;
+      }
+    }
+  }
+
+  // The line (from 1) of the position at `pointer`; 0 when there is none.
+  int ReadLine(const json &item, const json::json_pointer &pointer) const {
+    if (!item.contains(pointer) || !item[pointer].is_object() ||
+        !item[pointer].contains("line") ||
+        !item[pointer]["line"].is_number_integer()) {
+      return 0;
+    }
+    return item[pointer]["line"].get<int>() + 1;
   }
 
   // `detail` of a DocumentSymbol, `containerName` of a SymbolInformation.
@@ -97,6 +123,11 @@ private:
   }
 };
 } // namespace
+
+bool LspSymbol::HoldsLine(int line) const {
+  return firstLine > 0 ? firstLine <= line && line <= lastLine
+                       : this->line == line;
+}
 
 wxString LspSymbol::GetKindName() const {
   return kind >= 1 && kind <= kKindCount ? wxString(kKindNames[kind - 1])

@@ -132,6 +132,22 @@ public:
   std::optional<RequestID> GetReferencesFor(IEditor *editor, int line,
                                             int character);
 
+  // The editor wants the words that complete its text at a place (`line` and
+  // `character` as for GetDefinitionFor()). `triggerCharacter` is the character
+  // that was typed when it is one of GetCompletionTriggers(); empty when the
+  // user asked. Like GetDefinitionFor(), the manager only gives the call to the
+  // client of the server of the file (LspClient::GetCompletionsFor()); the
+  // answer comes as wxEVT_LSP_COMPLETION with the returned ID. Nothing
+  // (std::nullopt) when the server is not ready, or will never be, or does not
+  // have the file.
+  std::optional<RequestID> GetCompletionsFor(IEditor *editor, int line,
+                                             int character,
+                                             const wxString &triggerCharacter);
+  // The characters after which the server of the file of `editor` offers words
+  // by itself (`.`, `>`, `:`...). Empty when it has no server that runs: no
+  // server is started for it.
+  wxString GetCompletionTriggers(const IEditor &editor) const;
+
   // The editor wants the symbols of the whole workspace of its server that fit
   // `query` (what the user typed: the server filters and orders them). Like
   // GetDefinitionFor(), the manager only gives the call to the client of the

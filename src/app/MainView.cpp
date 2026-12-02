@@ -391,7 +391,7 @@ void MainView::LoadBitmaps() {
   for (const char *name :
        {"line-numbers", "highlight-word", "bookmark-toggle", "bookmark-next",
         "bookmark-previous", "bookmark-clear", "navigate-back",
-        "navigate-forward"}) {
+        "navigate-forward", "outline"}) {
     bmps.Load(wxString(name) + ".svg");
     bmps.AddAlias(wxString(name) + ".svg", name);
   }

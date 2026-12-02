@@ -61,7 +61,8 @@ std::string LspClient::GetClientCapabilities() const {
        {{"synchronization", {{"didSave", true}}},
         {"semanticTokens", semanticTokens},
         {"documentSymbol",
-         json::parse(LspDocumentSymbols().GetClientCapability())}}},
+         json::parse(LspDocumentSymbols().GetClientCapability())},
+        {"completion", json::parse(LspCompletions().GetClientCapability())}}},
       {"workspace",
        {{"symbol", json::parse(LspWorkspaceSymbols().GetClientCapability())}}}};
   return capabilities.dump();
@@ -324,6 +325,70 @@ std::optional<RequestID> LspClient::GetReferencesFor(IEditor *editor, int line,
   return AddRequest(*sent, editor, RequestKind::kReferences);
 }
 
+std::optional<RequestID>
+LspClient::GetCompletionsFor(IEditor *editor, int line, int character,
+                             const wxString &triggerCharacter) {
+  if (!SendPendingChanges(editor)) {
+    return std::nullopt;
+  }
+  const StatusOr<int> sent = RequestCompletion(editor->GetFilePath(), line,
+                                               character, triggerCharacter);
+  if (!sent.ok()) {
+    KLOG_WARN() << "LSP | completion " << editor->GetFilePath() << ": "
+                << sent.status().message();
+    return std::nullopt;
+  }
+  return AddRequest(*sent, editor, RequestKind::kCompletion);
+}
+
+wxString LspClient::GetCompletionTriggers() const {
+  return LspCompletions().GetTriggerCharacters(m_serverCapabilities);
+}
+
+StatusOr<int> LspClient::RequestCompletion(const wxString &path, int line,
+                                           int character,
+                                           const wxString &triggerCharacter) {
+  // The kind of the trigger: 1 the user asked, 2 a trigger character.
+  json context = {{"triggerKind", triggerCharacter.empty() ? 1 : 2}};
+  if (!triggerCharacter.empty()) {
+    context["triggerCharacter"] = triggerCharacter.ToStdString(wxConvUTF8);
+  }
+  const json params = {
+      {"textDocument",
+       {{"uri", LspUri(path).GetUri().ToStdString(wxConvUTF8)}}},
+      {"position", {{"line", line}, {"character", character}}},
+      {"context", context}};
+  KLOG_DEBUG() << "LSP | completion " << path << " " << line << ":"
+               << character;
+  return SendRequest("textDocument/completion", params.dump());
+}
+
+void LspClient::OnCompletionResponse(const Request &request,
+                                     const std::string &result) {
+  // The text may have changed since (the user goes on typing): the editor
+  // decides whether the words still fit. Only an editor that is gone has no
+  // use for them.
+  if (FindRequestingEditor(request) == nullptr) {
+    return;
+  }
+  const auto items = LspCompletions().GetItems(result);
+  if (!items.ok()) {
+    OnRequestFailed(request, items.status().message());
+    return;
+  }
+  SendCompletionEvent(request, *items, wxEmptyString);
+}
+
+void LspClient::SendCompletionEvent(const Request &request,
+                                    const std::vector<LspCompletionItem> &items,
+                                    const wxString &error) {
+  LspCompletionEvent event(wxEVT_LSP_COMPLETION);
+  SetRequestOnEvent(request, &event);
+  event.SetItems(items);
+  event.SetString(error);
+  EventNotifier::Get()->ProcessEvent(event);
+}
+
 StatusOr<int> LspClient::RequestReferences(const wxString &path, int line,
                                            int character) {
   const json params = {
@@ -383,6 +448,8 @@ void LspClient::OnResponse(int id, const std::string &result,
     return OnWorkspaceSymbolsResponse(request, result);
   case RequestKind::kReferences:
     return OnReferencesResponse(request, result);
+  case RequestKind::kCompletion:
+    return OnCompletionResponse(request, result);
   }
 }
 
@@ -523,6 +590,8 @@ void LspClient::OnRequestFailed(const Request &request, const wxString &error) {
     SendWorkspaceSymbolsEvent(request, {}, error);
   } else if (request.kind == RequestKind::kReferences) {
     SendReferencesEvent(request, {}, error);
+  } else if (request.kind == RequestKind::kCompletion) {
+    SendCompletionEvent(request, {}, error);
   }
 }
 

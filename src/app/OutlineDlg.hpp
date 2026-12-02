@@ -12,14 +12,17 @@
 #include <wx/weakref.h>
 
 // Sent to the sink when the outline is done. GetInt() is the line of the symbol
-// that the user chose (from 1) and GetExtraLong() its column (from 1, in
-// bytes), or 0 for the line if the user cancelled (Escape, or a click outside
-// of the popup). The popup destroys itself right after the event was queued.
+// that the user chose (from 1), GetExtraLong() its column (from 1, in bytes)
+// and GetString() its name, or 0 for the line if the user cancelled (Escape, or
+// a click outside of the popup). The popup destroys itself right after the
+// event was queued.
 wxDECLARE_EVENT(wxEVT_OUTLINE_DONE, wxCommandEvent);
 
 // The outline of a file, as a popup at the top of its editor (as the page
 // switcher is at the top of the main window): the list of its symbols
-// (classes, functions...), each with its kind. What is typed selects the next
+// (classes, functions...), each with what the server says of it (its detail:
+// a signature, a type) and its kind. The symbol that holds the caret is
+// selected when it opens. What is typed selects the next
 // row that holds it (DataViewTypeHelper); Up / Down / Page Up / Page Down move
 // in the list, Enter chooses and Esc closes. It has no buttons.
 //
@@ -31,9 +34,10 @@ class OutlineDlg : public OutlineDlgBase, public wxEventFilter {
 public:
   // `parent` is the editor: the popup is placed over its client area. The
   // answer is sent to `sink` (see wxEVT_OUTLINE_DONE); nothing is sent when
-  // `sink` is gone.
+  // `sink` is gone. `caretLine` (from 1) is the line of the caret in the
+  // editor: the symbol that holds it is selected.
   OutlineDlg(wxWindow *parent, wxEvtHandler *sink,
-             std::vector<LspSymbol> symbols);
+             std::vector<LspSymbol> symbols, int caretLine);
   ~OutlineDlg() override;
 
   // wxEventFilter: sees the keys of the whole application, so the list moves
@@ -48,8 +52,11 @@ private:
   // At the top of the client area of `parent` (the editor), centred
   // horizontally, half of its width and half of its height.
   void PlaceOver(const wxWindow *parent);
-  // Fills the list with the symbols.
-  void Populate();
+  // Fills the list with the symbols, and selects the one at `caretLine`.
+  void Populate(int caretLine);
+  // The row of the innermost symbol that holds `line`; else the row of the
+  // last symbol before it; else the first row.
+  int FindRowAtLine(int line) const;
   // The icon of the kind of `symbol`, with space in front of it for `depth` in
   // the outline (from m_indentedIcons).
   wxBitmapBundle GetSymbolIcon(const LspSymbol &symbol, int depth);

@@ -3,6 +3,7 @@
 #include "core/IEditor.h"
 #include "core/Status.h"
 #include "core/lsp/JsonRpcFramer.h"
+#include "core/lsp/LspCompletion.h"
 #include "core/lsp/LspDefinition.h"
 #include "core/lsp/LspDocumentSymbol.h"
 #include "core/lsp/LspEvent.h"
@@ -93,6 +94,21 @@ public:
   std::optional<RequestID> GetReferencesFor(IEditor *editor, int line,
                                             int character);
 
+  // The editor wants the words that complete its text at a place. `line` and
+  // `character` are as for GetDefinitionFor() (the place of the caret), and the
+  // changes of the text are sent first, as for GetSemanticHighlightsFor().
+  // `triggerCharacter` is the character that was typed when it is one of
+  // GetCompletionTriggers(); empty when the user asked. Returns the ID of the
+  // request: wxEVT_LSP_COMPLETION comes later with it. Nothing when the file is
+  // not open on the server or the request could not be sent.
+  std::optional<RequestID> GetCompletionsFor(IEditor *editor, int line,
+                                             int character,
+                                             const wxString &triggerCharacter);
+  // The characters after which the server offers words by itself (see
+  // LspCompletions::GetTriggerCharacters()). Empty until
+  // wxEVT_LSP_CLIENT_READY.
+  wxString GetCompletionTriggers() const;
+
   // The editor wants the symbols of the workspace that fit `query` (the server
   // filters and orders them). Returns the ID of the request:
   // wxEVT_LSP_WORKSPACE_SYMBOLS comes later with it. Nothing when the request
@@ -138,6 +154,7 @@ private:
     kDocumentSymbols,
     kWorkspaceSymbols,
     kReferences,
+    kCompletion,
   };
   // A request that waits for its answer.
   struct Request {
@@ -186,6 +203,17 @@ private:
   // and `character` (from 0): the id of the request of the protocol.
   StatusOr<int> RequestReferences(const wxString &path, int line,
                                   int character);
+  // `textDocument/completion` for the document at `path`, at the place `line`
+  // and `character` (from 0), typed `triggerCharacter` (empty: the user asked):
+  // the id of the request of the protocol.
+  StatusOr<int> RequestCompletion(const wxString &path, int line, int character,
+                                  const wxString &triggerCharacter);
+  // Sends wxEVT_LSP_COMPLETION for `request`: with `error` (empty when it
+  // worked) and the `items` that the server offers.
+  void SendCompletionEvent(const Request &request,
+                           const std::vector<LspCompletionItem> &items,
+                           const wxString &error);
+  void OnCompletionResponse(const Request &request, const std::string &result);
   // Sends the changes of the text of `editor` that the server lacks
   // (didChange). False when the file is not open on the server, or the message
   // failed.

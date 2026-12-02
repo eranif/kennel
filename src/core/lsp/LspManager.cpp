@@ -572,6 +572,20 @@ std::optional<RequestID> LspManager::GetReferencesFor(IEditor *editor, int line,
                 : std::nullopt;
 }
 
+std::optional<RequestID>
+LspManager::GetCompletionsFor(IEditor *editor, int line, int character,
+                              const wxString &triggerCharacter) {
+  const auto client = GetReadyClientFor(editor);
+  return client ? client->GetCompletionsFor(editor, line, character,
+                                            triggerCharacter)
+                : std::nullopt;
+}
+
+wxString LspManager::GetCompletionTriggers(const IEditor &editor) const {
+  const auto client = FindClient(editor);
+  return client ? client->GetCompletionTriggers() : wxString();
+}
+
 std::optional<RequestID> LspManager::GetDocumentSymbolsFor(IEditor *editor) {
   const auto client = GetReadyClientFor(editor);
   return client ? client->GetDocumentSymbolsFor(editor) : std::nullopt;

@@ -309,6 +309,7 @@ add_library(
   src/core/lsp/Clangd.cpp
   src/core/lsp/JsonRpcFramer.cpp
   src/core/lsp/LspClient.cpp
+  src/core/lsp/LspCompletion.cpp
   src/core/lsp/LspDefinition.cpp
   src/core/lsp/LspDocumentSymbol.cpp
   src/core/lsp/LspManager.cpp
@@ -364,6 +365,7 @@ set(KENNEL_APP_SOURCES
     src/app/JobDlg.cpp
     src/app/JobLogViewer.cpp
     src/app/Editor.cpp
+    src/app/EditorCompletion.cpp
     src/app/EditorState.cpp
     src/app/EditMenu.cpp
     src/app/ReviewBuddyMenu.cpp

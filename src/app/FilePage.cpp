@@ -44,6 +44,7 @@ const int ID_BOOKMARK_TOGGLE = wxWindow::NewControlId();
 const int ID_BOOKMARK_NEXT = wxWindow::NewControlId();
 const int ID_BOOKMARK_PREVIOUS = wxWindow::NewControlId();
 const int ID_BOOKMARK_CLEAR = wxWindow::NewControlId();
+const int ID_OUTLINE = wxWindow::NewControlId();
 const int ID_NAVIGATE_BACK = wxWindow::NewControlId();
 const int ID_NAVIGATE_FORWARD = wxWindow::NewControlId();
 // The most places that the menu of the definitions lists, and the first ID of
@@ -129,6 +130,7 @@ FilePage::FilePage(wxWindow *parent, const wxString &path,
 
   wxStyledTextCtrl *ctrl = m_editor->GetCtrl();
   m_acceleratorInterceptor = std::make_unique<AcceleratorInterceptor>(ctrl);
+  m_completion = std::make_unique<EditorCompletion>(this, ctrl);
   ctrl->Bind(wxEVT_KEY_DOWN, &FilePage::OnKeyDown, this);
   ctrl->Bind(wxEVT_STC_SAVEPOINTLEFT, &FilePage::OnSavePointChanged, this);
   ctrl->Bind(wxEVT_STC_SAVEPOINTREACHED, &FilePage::OnSavePointChanged, this);
@@ -536,7 +538,8 @@ void FilePage::OnDocumentSymbols(LspDocumentSymbolEvent &event) {
     GetMainFrame()->SetActivityText(_("No symbols found"));
   } else if (IsShownOnScreen()) {
     // It shows itself and ends itself: the answer comes as an event.
-    new OutlineDlg(m_editor->GetCtrl(), this, event.GetSymbols());
+    new OutlineDlg(m_editor->GetCtrl(), this, event.GetSymbols(),
+                   GetCaretLocation().line);
   }
 }
 
@@ -546,10 +549,25 @@ void FilePage::OnOutlineDone(wxCommandEvent &event) {
     return; // Cancelled
   }
   // A jump: the notebook remembers where the user is, to come back to it.
+  const int column = FindNameColumn(
+      line, static_cast<int>(event.GetExtraLong()), event.GetString());
   GetMainView()->GetSessionsBook()->JumpTo(
       GetNavigationPlace(), GetAccount(),
-      {GetAccountPath(), line, static_cast<int>(event.GetExtraLong()), 0,
-       true});
+      {GetAccountPath(), line, column, 0, true});
+}
+
+int FilePage::FindNameColumn(int line, int column, const wxString &name) const {
+  const std::string text =
+      m_editor->GetCtrl()->GetLine(line - 1).ToStdString(wxConvUTF8);
+  const std::string wanted = name.ToStdString(wxConvUTF8);
+  const size_t at = column > 0 ? static_cast<size_t>(column - 1) : 0;
+  // compare() would throw past the end of the line.
+  if (wanted.empty() ||
+      (at <= text.size() && text.compare(at, wanted.size(), wanted) == 0)) {
+    return column; // At its place (or nothing to look for)
+  }
+  const size_t found = text.find(wanted);
+  return found != std::string::npos ? static_cast<int>(found) + 1 : column;
 }
 
 void FilePage::OnDefinition(LspDefinitionEvent &event) {
@@ -611,6 +629,10 @@ FileLocation FilePage::GetCaretLocation() const {
 void FilePage::AddNavigationTools() {
   const auto &bitmaps = AppManager::Get().GetBitmaps();
   m_toolbar->AddSeparator();
+  toolbar::AddTool(m_toolbar, ID_OUTLINE, _("Document Outline"),
+                   bitmaps.Get("outline", false),
+                   _("Document Outline") + "\nCtrl+Shift+O");
+  m_toolbar->Bind(wxEVT_TOOL, &FilePage::OnOutlineTool, this, ID_OUTLINE);
   toolbar::AddTool(m_toolbar, ID_NAVIGATE_BACK, _("Navigate Back"),
                    bitmaps.Get("navigate-back", false),
                    _("Navigate Back") + "\n" +
@@ -624,6 +646,8 @@ void FilePage::AddNavigationTools() {
     m_toolbar->Bind(wxEVT_UPDATE_UI, &FilePage::OnNavigateUI, this, id);
   }
 }
+
+void FilePage::OnOutlineTool(wxCommandEvent &) { ShowOutline(); }
 
 void FilePage::OnNavigateTool(wxCommandEvent &event) {
   MainNotebook *book = GetMainView()->GetSessionsBook();

@@ -25,6 +25,13 @@ struct LspSymbol {
   // UTF-16 anyway (see LspSemanticTokens, and the plan: Decision 4).
   int line{1};
   int column{1};
+  // The lines of the whole symbol (its body too), from 1: the `range` of the
+  // protocol. 0 when the server did not say: then only `line`.
+  int firstLine{0};
+  int lastLine{0};
+
+  // Whether the symbol holds `line` (from 1): its body is around it.
+  bool HoldsLine(int line) const;
 
   // The name of its kind, for the user: "Function", "Class"...
   wxString GetKindName() const;

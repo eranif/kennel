@@ -19,7 +19,7 @@ constexpr int kIndentDip = 12;
 } // namespace
 
 OutlineDlg::OutlineDlg(wxWindow *parent, wxEvtHandler *sink,
-                       std::vector<LspSymbol> symbols)
+                       std::vector<LspSymbol> symbols, int caretLine)
     : OutlineDlgBase(parent), m_symbols(std::move(symbols)), m_sink(sink) {
   m_chosen.line = 0;
   dv::StylePageView(m_dvListCtrl);
@@ -29,7 +29,7 @@ OutlineDlg::OutlineDlg(wxWindow *parent, wxEvtHandler *sink,
   // A symbol is found anywhere in its name or its kind.
   m_typeHelper = std::make_unique<DataViewTypeHelper>(
       m_dvListCtrl, DataViewTypeHelper::SearchMethod::kContains);
-  Populate();
+  Populate(caretLine);
   wxEvtHandler::AddFilter(this);
 
   PlaceOver(parent);
@@ -82,20 +82,41 @@ void OutlineDlg::AppendSymbol(size_t index) {
   const wxBitmapBundle icon = GetSymbolIcon(symbol, symbol.depth);
   wxVector<wxVariant> row;
   row.push_back(wxVariant(wxDataViewIconText(symbol.name, icon)));
+  // A detail can have more than one line (a signature): one row each.
+  wxString detail = symbol.detail;
+  detail.Replace("\n", " ");
+  row.push_back(detail);
   row.push_back(symbol.GetKindName());
   m_dvListCtrl->AppendItem(row, static_cast<wxUIntPtr>(index));
 }
 
-void OutlineDlg::Populate() {
+void OutlineDlg::Populate(int caretLine) {
   wxWindowUpdateLocker locker{m_dvListCtrl};
   m_dvListCtrl->DeleteAllItems();
   for (size_t i = 0; i < m_symbols.size(); ++i) {
     AppendSymbol(i);
   }
-  if (m_dvListCtrl->GetItemCount() > 0) {
-    m_dvListCtrl->SelectRow(0);
-  }
   dv::AutoSizeColumns(m_dvListCtrl);
+  if (m_dvListCtrl->GetItemCount() > 0) {
+    const int row = FindRowAtLine(caretLine);
+    m_dvListCtrl->SelectRow(row);
+    m_dvListCtrl->EnsureVisible(m_dvListCtrl->RowToItem(row));
+  }
+}
+
+int OutlineDlg::FindRowAtLine(int line) const {
+  // The rows are the symbols, in the order of the file, a child after its
+  // parent: the last one that holds the line is the innermost.
+  int holding = wxNOT_FOUND;
+  int before = wxNOT_FOUND;
+  for (size_t i = 0; i < m_symbols.size(); ++i) {
+    if (m_symbols[i].HoldsLine(line)) {
+      holding = static_cast<int>(i);
+    } else if (m_symbols[i].line <= line) {
+      before = static_cast<int>(i);
+    }
+  }
+  return holding != wxNOT_FOUND ? holding : std::max(before, 0);
 }
 
 const LspSymbol *OutlineDlg::GetSelectedSymbol() const {
@@ -204,6 +225,7 @@ void OutlineDlg::OnDismiss() {
     wxCommandEvent event(wxEVT_OUTLINE_DONE);
     event.SetInt(m_chosen.line);
     event.SetExtraLong(m_chosen.column);
+    event.SetString(m_chosen.name);
     m_sink->QueueEvent(event.Clone());
   }
   // Destroy later: we may be inside one of our own event handlers. The event
