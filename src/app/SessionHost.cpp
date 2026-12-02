@@ -287,6 +287,21 @@ void SessionHost::UpdateTabBar() {
   m_book->SetTabCtrlHeight(GetFiles().empty() ? 0 : -1);
 }
 
+std::optional<wxString> SessionHost::GetSelectedText() const {
+  auto *curpage = GetCurrentPage();
+  if (curpage == nullptr) {
+    return std::nullopt;
+  }
+  if (auto *filepage = dynamic_cast<FilePage *>(curpage); filepage != nullptr) {
+    return filepage->GetSelection();
+  }
+  if (auto *sessionPage = GetSessionPage(); sessionPage == curpage) {
+    // The session is selected: the text of its terminal.
+    return sessionPage->GetSelectedText();
+  }
+  return std::nullopt;
+}
+
 void SessionHost::ApplyPrefs(TabHeight height) {
   const auto &prefs = AppManager::Get().GetPrefs();
   const auto theme = ThemeManager::Get().ActiveTheme().value_or(

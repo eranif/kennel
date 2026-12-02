@@ -209,6 +209,14 @@ void FilePage::GotoBookmark(bool forward) {
 
 void FilePage::ClearBookmarks() { m_editor->ClearBookmarks(); }
 
+std::optional<wxString> FilePage::GetSelection() const {
+  const wxString text = m_editor->GetCtrl()->GetStringSelection();
+  if (text.empty()) {
+    return std::nullopt;
+  }
+  return text;
+}
+
 void FilePage::OnWrapToggled(wxCommandEvent &) {
   auto &prefs = AppManager::Get().GetPrefs();
   prefs.wrapLines = m_toolbar->GetToolToggled(ID_WRAP);

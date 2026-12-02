@@ -81,6 +81,8 @@ public:
   // From the line of the caret, wrapping around.
   virtual void GotoBookmark(bool forward) = 0;
   virtual void ClearBookmarks() = 0;
+  // The selected text, or nullopt when nothing is selected.
+  virtual std::optional<wxString> GetSelection() const = 0;
 
 private:
   // The server that serves the language of the file, if there is one.

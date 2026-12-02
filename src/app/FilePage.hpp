@@ -220,6 +220,7 @@ public:
   void ClearBookmarks() override;
   // Whether the file has a bookmark: Next, Previous and Clear All need one.
   bool HasBookmarks() const override { return m_editor->HasBookmarks(); }
+  std::optional<wxString> GetSelection() const override;
 
 private:
   void InitDone();

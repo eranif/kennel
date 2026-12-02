@@ -4,6 +4,7 @@
 #include "core/FilePageUID.h"
 #include "core/UiPrefs.h"
 
+#include <optional>
 #include <vector>
 #include <wx/panel.h>
 
@@ -78,6 +79,9 @@ public:
   // The focus goes to the page that shows (the terminal of the session, the
   // editor of a file), not to the notebook.
   void SetFocus() override;
+  // The selected text of the page that shows (a file, or the terminal of the
+  // session), or nullopt when nothing is selected.
+  std::optional<wxString> GetSelectedText() const;
 
 private:
   // The text of the tab of the session: the title that its terminal set, or

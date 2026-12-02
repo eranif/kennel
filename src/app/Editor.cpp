@@ -158,6 +158,7 @@ void Editor::InitEditor(wxStyledTextCtrl *ctrl, EditorLang lang,
   ctrl->SetWrapMode(prefs.wrapLines ? wxSTC_WRAP_WORD : wxSTC_WRAP_NONE);
   ctrl->SetMultipleSelection(true);
   ctrl->SetMultiPaste(true);
+  ctrl->SetEndAtLastLine(false);
   // selection
   ctrl->CmdKeyAssign(wxSTC_KEY_LEFT, wxSTC_KEYMOD_CTRL | wxSTC_KEYMOD_SHIFT,
                      wxSTC_CMD_WORDPARTLEFTEXTEND);

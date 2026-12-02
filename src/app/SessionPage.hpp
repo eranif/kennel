@@ -205,6 +205,8 @@ public:
   bool HasLatestReview() const;
   // Opens the file of the latest review.
   void OpenLatestReview();
+  // Return the selected text from the active tab.
+  std::optional<wxString> GetSelectedText() const override;
 
 private:
   // Starting a session takes two calls, in this order, from the caller (the

@@ -14,4 +14,5 @@ public:
   ISession *GetActiveSession() const override;
   std::vector<ISession *> GetAllSessions() const override;
   ISession *FindSessionByUID(SessionUID uid) const override;
+  std::optional<wxString> GetSelectedText() const override;
 };

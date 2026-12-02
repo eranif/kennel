@@ -34,4 +34,7 @@ public:
         .name = GetSessionName(),
     };
   }
+  
+  // Return the selected text, or nullopt of no selection exist.
+  virtual std::optional<wxString> GetSelectedText() const = 0;
 };

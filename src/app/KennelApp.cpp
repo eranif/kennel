@@ -69,6 +69,18 @@ public:
     const AppPaths paths = m_homeOverride.empty()
                                ? AppPaths::Default()
                                : AppPaths::WithHome(m_homeOverride);
+    if (!CreateDataDirectories(paths)) {
+      return false;
+    }
+    DisableWxLogging();
+    StartFileLogging(paths);
+    InitServices(paths);
+    ShowMainFrame();
+    return true;
+  }
+
+private:
+  bool CreateDataDirectories(const AppPaths &paths) const {
     wxString error;
     if (!paths.EnsureDirectories(&error)) {
       // The log file lives under the very directory we failed to make,
@@ -76,8 +88,21 @@ public:
       wxLogError("Kennel could not initialize its data directory:\n%s", error);
       return false;
     }
+    return true;
+  }
 
-    // Bring up file logging now that ~/.kennel/logs exists.
+  // No wxWidgets logging, from any thread, so that it can show no dialog:
+  // Kennel logs with KLOG_*.
+  void DisableWxLogging() const {
+    wxLog::EnableLogging(false); // This thread (the main one)
+    // A background thread has a switch of its own, which stays on: without a
+    // log target its messages are dropped.
+    wxLog::DontCreateOnDemand();
+    delete wxLog::SetActiveTarget(nullptr);
+  }
+
+  // Brings up file logging (~/.kennel/logs exists now) and the crash handler.
+  void StartFileLogging(const AppPaths &paths) const {
     wxFileName logFile = paths.LogsDir();
     logFile.SetFullName("kennel.log");
     Logger::Get().SetLogFile(logFile.GetFullPath());
@@ -87,7 +112,10 @@ public:
     // Install crash handler before any further initialization so that even
     // early failures produce a backtrace in ~/.kennel/logs/crash_<epoch>.log.
     CrashHandler::Install(paths.LogsDir().GetPath());
+  }
 
+  // What the first window needs.
+  void InitServices(const AppPaths &paths) {
     // Before any window or font is created.
     LoadBundledFonts();
 
@@ -103,15 +131,14 @@ public:
 
     // Before the first window is created.
     ApplyAppTheme(AppManager::Get().GetPrefs().appTheme);
+  }
 
-    static wxLogNull noLog;
+  void ShowMainFrame() {
     auto *frame = new MainFrame();
     frame->Show(true);
     SetTopWindow(frame);
-    return true;
   }
 
-private:
   KennelManager m_manager;
   wxString m_homeOverride;
   LogLevel m_logLevel{LogLevel::kInfo};

@@ -29,7 +29,8 @@
 // The two are mixed: the rows whose name is the text, or starts with it, or
 // holds it, come first, and a file or a symbol of the same rank stay in the
 // order they came. Up / Down / Page Up / Page Down move in the list, Enter
-// chooses and Esc closes. It has no buttons.
+// chooses and Esc closes. It has no buttons. The search box starts with the
+// text that is selected in the page that shows.
 //
 // A dialog, not a popup: a popup window does not get the keyboard on macOS.
 class WorkspaceSymbolDlg : public WorkspaceSymbolDlgBase {
@@ -73,6 +74,10 @@ private:
   IEditor *FindSymbolEditor() const;
   // Starts the listing of the files of the folder of the session.
   void StartFileList();
+  // Searches the text that is selected in the page that shows (a file or a
+  // terminal: IManager::GetSelectedText()), its first line. It is selected in
+  // the search box, so that typing replaces it.
+  void SearchSelectedText();
   // Says in the status bar that the files could not be listed.
   void ShowFilesError(const wxString &why) const;
   FileEntry MakeFileEntry(const wxString &path) const;

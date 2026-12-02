@@ -2098,6 +2098,13 @@ void SessionPage::OpenLatestReview() {
       wxFileName(hostDir, relative).GetFullPath());
 }
 
+std::optional<wxString> SessionPage::GetSelectedText() const {
+  wxString text = GetFindWhat();
+  if (text.empty())
+    return std::nullopt;
+  return text;
+}
+
 // ---------------------------------------------------------------------------
 // Find
 // ---------------------------------------------------------------------------

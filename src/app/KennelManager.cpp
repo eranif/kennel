@@ -77,3 +77,13 @@ ISession *KennelManager::FindSessionByUID(SessionUID uid) const {
   }
   return nullptr;
 }
+
+std::optional<wxString> KennelManager::GetSelectedText() const {
+  if (GetMainFrame() == nullptr) {
+    return std::nullopt;
+  }
+  const SessionHost *host = GetMainView()->GetSessionsBook()->GetActiveHost();
+  if (host == nullptr)
+    return std::nullopt;
+  return host->GetSelectedText();
+}

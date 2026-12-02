@@ -39,4 +39,7 @@ public:
   // The session with this ID (see ISession::GetSessionUID()), or null when it
   // is not open.
   virtual ISession *FindSessionByUID(SessionUID uid) const = 0;
+  
+  // Return the selected text, regardless of its source (it can be from a terminal, editor etc).
+  virtual std::optional<wxString> GetSelectedText() const = 0;
 };

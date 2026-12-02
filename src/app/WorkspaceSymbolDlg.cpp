@@ -3,6 +3,7 @@
 #include "app/DataViewUtils.hpp"
 #include "app/MainFrame.h"
 #include "app/PopupStyle.hpp"
+#include "app/SearchBar.hpp"
 #include "core/AppManager.h"
 #include "core/EventNotifier.hpp"
 #include "core/Globals.hpp"
@@ -41,6 +42,21 @@ WorkspaceSymbolDlg::WorkspaceSymbolDlg(wxWindow *parent, SessionUID sessionUID)
   StyleControls();
   BindEvents();
   StartFileList();
+  SearchSelectedText();
+}
+
+void WorkspaceSymbolDlg::SearchSelectedText() {
+  const IManager *manager = GetKennelManager();
+  if (manager == nullptr) {
+    return;
+  }
+  const wxString text = SearchBar::TextFromSelection(
+      manager->GetSelectedText().value_or(wxString{}));
+  if (text.empty()) {
+    return;
+  }
+  m_searchCtrl->SetValue(text); // The list and the server follow (OnText())
+  m_searchCtrl->SelectAll();    // Typing replaces it
 }
 
 void WorkspaceSymbolDlg::StyleControls() {
