@@ -910,6 +910,20 @@ public:
 };
 
 
+class CompletionPopupBase : public wxPopupWindow
+{
+protected:
+    wxDataViewListCtrl* m_dvListCtrl;
+
+protected:
+
+public:
+    wxDataViewListCtrl* GetDvListCtrl() { return m_dvListCtrl; }
+    CompletionPopupBase(wxWindow* parent, long style = wxBORDER_NONE);
+    virtual ~CompletionPopupBase();
+};
+
+
 class WorkspaceSymbolDlgBase : public wxDialog
 {
 protected:

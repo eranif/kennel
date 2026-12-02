@@ -2833,6 +2833,37 @@ bool OutlineDlgBase::Show(bool show)
 {
     return wxPopupTransientWindow::Show(show);
 }
+CompletionPopupBase::CompletionPopupBase(wxWindow* parent,long style)
+    : wxPopupWindow(parent, style)
+{
+    if ( !bBitmapLoaded ) {
+        // We need to initialise the default bitmap handler
+        wxXmlResource::Get()->AddHandler(new wxBitmapXmlHandler);
+        wxCrafterFiTVkcInitBitmapResources();
+        bBitmapLoaded = true;
+    }
+    
+    wxBoxSizer* completionSizer = new wxBoxSizer(wxVERTICAL);
+    this->SetSizer(completionSizer);
+    
+    m_dvListCtrl = new wxDataViewListCtrl(this, wxID_ANY, wxDefaultPosition, wxDLG_UNIT(this, wxSize(450,200)), wxDV_NO_HEADER|wxDV_VERT_RULES|wxDV_SINGLE|wxBORDER_NONE);
+    
+    completionSizer->Add(m_dvListCtrl, 1, wxALL|wxEXPAND, WXC_FROM_DIP(5));
+    
+    m_dvListCtrl->AppendIconTextColumn(_("Symbol"), wxDATAVIEW_CELL_INERT, WXC_FROM_DIP(-2), wxALIGN_LEFT, wxDATAVIEW_COL_RESIZABLE);
+    m_dvListCtrl->AppendTextColumn(_("Detail"), wxDATAVIEW_CELL_INERT, WXC_FROM_DIP(-2), wxALIGN_LEFT, wxDATAVIEW_COL_RESIZABLE);
+    
+    SetName(wxT("CompletionPopupBase"));
+    SetSize(wxDLG_UNIT(this, wxSize(-1,-1)));
+    if (GetSizer()) {
+         GetSizer()->Fit(this);
+    }
+}
+
+CompletionPopupBase::~CompletionPopupBase()
+{
+}
+
 WorkspaceSymbolDlgBase::WorkspaceSymbolDlgBase(wxWindow* parent, wxWindowID id, const wxString& title, const wxPoint& pos, const wxSize& size, long style)
     : wxDialog(parent, id, title, pos, size, style)
 {

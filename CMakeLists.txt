@@ -385,6 +385,7 @@ set(KENNEL_APP_SOURCES
     src/app/AgentScan.cpp
     src/app/GotoAnythingDlg.cpp
     src/app/OutlineDlg.cpp
+    src/app/CompletionPopup.cpp
     src/app/WorkspaceSymbolDlg.cpp
     src/app/SessionHost.cpp
     src/app/FindInFilesDlg.cpp
