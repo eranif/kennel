@@ -300,6 +300,7 @@ add_library(
   src/core/Ripgrep.cpp
   src/core/FileLineReader.cpp
   src/core/FileLister.cpp
+  src/core/IndentConverter.cpp
   src/core/IndentDetector.cpp
   src/core/FindInFiles.cpp
   src/core/RemoteInstaller.cpp
@@ -388,6 +389,7 @@ set(KENNEL_APP_SOURCES
     src/app/OutlineDlg.cpp
     src/app/CompletionPopup.cpp
     src/app/WorkspaceSymbolDlg.cpp
+    src/app/EditorConverterDlg.cpp
     src/app/SessionHost.cpp
     src/app/FindInFilesDlg.cpp
     src/app/FindResultsView.cpp

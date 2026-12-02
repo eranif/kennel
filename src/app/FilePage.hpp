@@ -146,6 +146,10 @@ public:
   bool UsesTabs() const override { return m_editor->UsesTabs(); }
   int GetIndentSize() const override { return m_editor->GetIndentSize(); }
   bool IsIndentFixed() const override { return m_editor->IsIndentFixed(); }
+  bool CanConvert() const override { return m_editor->IsEditable(); }
+  // Shows the Editor Converter with the format of the text, and converts the
+  // text to the one chosen.
+  void ShowConverter() override;
   bool CanUndo() const override { return m_editor->GetCtrl()->CanUndo(); }
   bool CanRedo() const override { return m_editor->GetCtrl()->CanRedo(); }
   void Undo() override { m_editor->GetCtrl()->Undo(); }
@@ -293,6 +297,10 @@ private:
   // bookmarks.
   void AddNavigationTools();
   void OnOutlineTool(wxCommandEvent &event);
+  // The tool of the Editor Converter, after the navigation tools.
+  void AddConvertTool();
+  void OnConvertTool(wxCommandEvent &event);
+  void OnConvertUI(wxUpdateUIEvent &event);
   void OnNavigateTool(wxCommandEvent &event);
   // They are enabled when MainNotebook has a place to go to.
   void OnNavigateUI(wxUpdateUIEvent &event);

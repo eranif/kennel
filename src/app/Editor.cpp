@@ -2,6 +2,7 @@
 #include "MainFrame.h"
 #include "core/AppManager.h"
 #include "core/EventNotifier.hpp"
+#include "core/IndentConverter.h"
 #include "core/IndentDetector.h"
 #include "wx/sizer.h"
 
@@ -1445,4 +1446,61 @@ bool Editor::OpensBlock(int line) const {
   // A block of Python starts after `:` (def, if, for, class...).
   return text.EndsWith("{") ||
          (m_lang == EditorLang::kPython && text.EndsWith(":"));
+}
+
+EditorFormat Editor::GetFormat() const {
+  return {GetEolModeFromText(), {UsesTabs(), GetIndentSize()}};
+}
+
+int Editor::GetEolModeFromText() const {
+  if (m_ctrl->GetLineCount() < 2) {
+    return m_ctrl->GetEOLMode();
+  }
+  const int end = m_ctrl->GetLineEndPosition(0);
+  if (m_ctrl->GetCharAt(end) == '\n') {
+    return wxSTC_EOL_LF;
+  }
+  return m_ctrl->GetCharAt(end + 1) == '\n' ? wxSTC_EOL_CRLF : wxSTC_EOL_CR;
+}
+
+void Editor::Convert(const EditorFormat &format) {
+  IndentStyle indent = format.indent;
+  indent.useTabs = indent.useTabs || IsIndentFixed();
+  m_ctrl->BeginUndoAction();
+  m_ctrl->ConvertEOLs(format.eolMode);
+  m_ctrl->SetEOLMode(format.eolMode);
+  Reindent(indent);
+  m_ctrl->EndUndoAction();
+}
+
+void Editor::Reindent(const IndentStyle &to) {
+  // The columns as the text is now: with the width of a tab of now.
+  const std::vector<int> columns = GetIndentColumns();
+  const IndentConverter converter(m_ctrl->GetIndent(), to);
+  m_ctrl->SetUseTabs(to.useTabs);
+  m_ctrl->SetTabWidth(to.size);
+  m_ctrl->SetIndent(to.size);
+  for (size_t line = 0; line < columns.size(); ++line) {
+    ReplaceIndent(static_cast<int>(line), converter.MakeIndent(columns[line]));
+  }
+}
+
+std::vector<int> Editor::GetIndentColumns() const {
+  std::vector<int> columns;
+  const int lines = m_ctrl->GetLineCount();
+  columns.reserve(lines);
+  for (int line = 0; line < lines; ++line) {
+    columns.push_back(m_ctrl->GetLineIndentation(line));
+  }
+  return columns;
+}
+
+void Editor::ReplaceIndent(int line, const wxString &indent) {
+  const int start = m_ctrl->PositionFromLine(line);
+  const int end = m_ctrl->GetLineIndentPosition(line);
+  if (m_ctrl->GetTextRange(start, end) == indent) {
+    return;
+  }
+  m_ctrl->SetTargetRange(start, end);
+  m_ctrl->ReplaceTarget(indent);
 }

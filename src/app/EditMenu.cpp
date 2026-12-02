@@ -122,6 +122,9 @@ void EditMenu::AppendIndentMenu(wxMenu *menu) {
   indent->AppendRadioItem(XRCID("edit-indent-size-8"), _("8 Columns"));
   menu->AppendSubMenu(indent, _("Indentation"));
   BindIndentItems();
+  menu->Append(XRCID("edit-convert"), _("Editor Converter..."),
+               _("Convert the line endings and the indentation"));
+  BindActions({"edit-convert"});
 }
 
 void EditMenu::BindIndentItems() {
@@ -195,6 +198,9 @@ std::optional<EditMenu::Action> EditMenu::FindActionFromId(int id) {
   if (id == XRCID("edit-bookmark-clear")) {
     return Action::kClearBookmarks;
   }
+  if (id == XRCID("edit-convert")) {
+    return Action::kConvert;
+  }
   return std::nullopt;
 }
 
@@ -205,6 +211,9 @@ bool EditMenu::CanDo(Action action) const {
   }
   if (action == Action::kReload || action == Action::kClose) {
     return true;
+  }
+  if (action == Action::kConvert) {
+    return editor->CanConvert();
   }
   // The rest only while the editor has the focus: the text boxes of the page
   // (the search bar) keep Ctrl+C, Ctrl+V...
@@ -270,6 +279,9 @@ void EditMenu::Do(Action action) {
     break;
   case Action::kClearBookmarks:
     editor->ClearBookmarks();
+    break;
+  case Action::kConvert:
+    editor->ShowConverter();
     break;
   }
 }

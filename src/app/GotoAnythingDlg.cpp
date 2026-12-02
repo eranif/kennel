@@ -1,7 +1,7 @@
 #include "GotoAnythingDlg.hpp"
 
-#include "core/PageViewEvent.hpp"
 #include "app/PopupStyle.hpp"
+#include "core/PageViewEvent.hpp"
 
 #include "app/DataViewUtils.hpp"
 #include <algorithm>

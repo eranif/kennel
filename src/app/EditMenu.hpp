@@ -21,6 +21,8 @@ class wxMenuBar;
 //   the file that is showing does (detected from its text); a choice sets the
 //   default, for the files whose text does not tell. A Makefile has Tab, and
 //   that choice is disabled.
+//   Editor Converter...: converts the line endings and the indentation of the
+//   text (IEditor::ShowConverter()).
 //   [x] Wrap Lines, [x] Show Line Numbers, [x] Highlight Word,
 //   [x] Highlight Braces,
 //   [x] Highlight Indent Lines, [x] Show Indentation Whitespace
@@ -57,7 +59,8 @@ private:
     kToggleBookmark,
     kNextBookmark,
     kPreviousBookmark,
-    kClearBookmarks
+    kClearBookmarks,
+    kConvert
   };
   // The action of the item with `id`; none for another item.
   static std::optional<Action> FindActionFromId(int id);
@@ -69,7 +72,8 @@ private:
   void AppendFileItems(wxMenu *menu);
   void AppendEditItems(wxMenu *menu);
   void AppendBookmarksMenu(wxMenu *menu);
-  // The Indentation menu: Tab or Spaces, and 2, 4 or 8 columns.
+  // The Indentation menu: Tab or Spaces, and 2, 4 or 8 columns; and Editor
+  // Converter.
   void AppendIndentMenu(wxMenu *menu);
   void BindIndentItems();
   // The options that are on or off (Wrap Lines...).

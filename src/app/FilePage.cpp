@@ -1,5 +1,6 @@
 #include "app/FilePage.hpp"
 #include "ToolBarArt.h"
+#include "app/EditorConverterDlg.hpp"
 #include "app/ToolBarUtils.h"
 
 #include "app/EditFileDlg.hpp"
@@ -45,6 +46,7 @@ const int ID_BOOKMARK_NEXT = wxWindow::NewControlId();
 const int ID_BOOKMARK_PREVIOUS = wxWindow::NewControlId();
 const int ID_BOOKMARK_CLEAR = wxWindow::NewControlId();
 const int ID_OUTLINE = wxWindow::NewControlId();
+const int ID_CONVERT = wxWindow::NewControlId();
 const int ID_NAVIGATE_BACK = wxWindow::NewControlId();
 const int ID_NAVIGATE_FORWARD = wxWindow::NewControlId();
 // The most places that the menu of the definitions lists, and the first ID of
@@ -113,6 +115,7 @@ FilePage::FilePage(wxWindow *parent, const wxString &path,
   }
   m_toolbar->Bind(wxEVT_UPDATE_UI, &FilePage::OnSaveUI, this, ID_SAVER);
   AddNavigationTools();
+  AddConvertTool();
   m_toolbar->Realize();
   toolbar::ApplyStyle(m_toolbar); // As the toolbar of a session page
 
@@ -648,6 +651,32 @@ void FilePage::AddNavigationTools() {
 }
 
 void FilePage::OnOutlineTool(wxCommandEvent &) { ShowOutline(); }
+
+void FilePage::AddConvertTool() {
+  m_toolbar->AddSeparator();
+  toolbar::AddTool(m_toolbar, ID_CONVERT, _("Editor Converter"),
+                   AppManager::Get().GetBitmaps().Get("convert", false),
+                   _("Convert the line endings and the indentation"));
+  m_toolbar->Bind(wxEVT_TOOL, &FilePage::OnConvertTool, this, ID_CONVERT);
+  m_toolbar->Bind(wxEVT_UPDATE_UI, &FilePage::OnConvertUI, this, ID_CONVERT);
+}
+
+void FilePage::OnConvertTool(wxCommandEvent &) { ShowConverter(); }
+
+void FilePage::OnConvertUI(wxUpdateUIEvent &event) {
+  event.Enable(CanConvert());
+}
+
+void FilePage::ShowConverter() {
+  if (!CanConvert()) {
+    return;
+  }
+  EditorConverterDlg dlg(this, m_editor->GetFormat(),
+                         m_editor->IsIndentFixed());
+  if (dlg.ShowModal() == wxID_OK) {
+    m_editor->Convert(dlg.GetFormat());
+  }
+}
 
 void FilePage::OnNavigateTool(wxCommandEvent &event) {
   MainNotebook *book = GetMainView()->GetSessionsBook();
