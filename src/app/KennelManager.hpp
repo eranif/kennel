@@ -10,6 +10,7 @@ public:
   std::vector<IEditor *> GetAllEditors() const override;
   IEditor *FindEditorByUID(FilePageUID uid) const override;
   void ScheduleEditorClose(FilePageUID uid) override;
+  void ScheduleCloseAllEditors() override;
   ISession *GetActiveSession() const override;
   std::vector<ISession *> GetAllSessions() const override;
   ISession *FindSessionByUID(SessionUID uid) const override;

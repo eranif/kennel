@@ -288,6 +288,9 @@ public:
   // Closes the file of the editor with this ID (asks first when there are
   // unsaved changes); nothing when it is gone.
   void CloseEditorByUID(FilePageUID uid);
+  // Closes every file, one after the other, each offering to save its unsaved
+  // changes; the user can cancel.
+  void CloseAllFiles();
   // Closes `page` (offering to save unsaved changes) and removes it.
   void CloseFile(FilePage *page);
 
@@ -540,7 +543,6 @@ private:
   // `on` is the view to pop the menu up on.
   void ShowPageMenu(wxWindow *page, wxWindow *on);
   void ShowSessionMenu(SessionPage *page, wxWindow *on);
-  void ShowFileMenu(FilePage *page, wxWindow *on);
   void ShowBackgroundMenu(wxWindow *on);
   // Adds the commands for the group `groupName` (Start Agent, Rename, Close
   // and Refresh Group) to `menu`, under a "Group" sub menu.
@@ -659,7 +661,6 @@ private:
   // outline view mid-redraw.
   // Closes the first session called `sessionName`, whatever its group.
   void CloseSessionByName(const wxString &sessionName);
-  void CloseAllFiles();
 
   // The archive dialog asks to restore / delete a session; the list is shown
   // again after.

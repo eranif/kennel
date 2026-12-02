@@ -14,33 +14,10 @@
 #include <wx/xrc/xmlres.h>
 
 void MainNotebook::ShowPageMenu(wxWindow *page, wxWindow *on) {
+  // A file has no tab in the top bar: the menu of its tab is the host's.
   if (auto *session = dynamic_cast<SessionPage *>(page)) {
     ShowSessionMenu(session, on);
-  } else if (auto *file = dynamic_cast<FilePage *>(page)) {
-    ShowFileMenu(file, on);
   }
-}
-
-void MainNotebook::ShowFileMenu(FilePage *page, wxWindow *on) {
-  CHECK_NOT_NULL_RETURN(page);
-  const wxString key = page->GetKey();
-
-  wxMenu menu;
-  menu.Append(wxID_CLOSE, _("Close"));
-  menu.Bind(
-      wxEVT_MENU,
-      [key, this](wxCommandEvent &) {
-        // Deferred: see RemovePage.
-        CallAfter(&MainNotebook::CloseFileByKey, key);
-      },
-      wxID_CLOSE);
-  menu.AppendSeparator();
-  menu.Append(wxID_CLOSE_ALL, _("Close All Files"));
-  menu.Bind(
-      wxEVT_MENU,
-      [this](wxCommandEvent &) { CallAfter(&MainNotebook::CloseAllFiles); },
-      wxID_CLOSE_ALL);
-  on->PopupMenu(&menu);
 }
 
 void MainNotebook::ShowSessionMenu(SessionPage *page, wxWindow *on) {

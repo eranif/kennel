@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/Account.h"
+#include "core/FilePageUID.h"
 #include "core/UiPrefs.h"
 
 #include <vector>
@@ -87,6 +88,15 @@ private:
   // closed by the main notebook; the session tab is never closed from here, its
   // session closes from the top bar.
   void OnPageClose(wxAuiNotebookEvent &event);
+  // A right click on a tab: the menu of a file. The session tab has none here:
+  // its menu is the one of the top bar.
+  void OnTabContextMenu(wxAuiNotebookEvent &event);
+  // The menu of the tab of `file`: Close, Close All Files, Copy Path.
+  void ShowFileMenu(const FilePage &file);
+  // Does what the item `chosen` of that menu says (nothing for no item).
+  void RunFileMenuChoice(int chosen, FilePageUID uid, const wxString &path);
+  // Puts `text` on the clipboard.
+  void CopyToClipboard(const wxString &text);
   // The focus went into a page: nothing is done (see the constructor).
   void OnChildFocus(wxChildFocusEvent &event);
   // The user chose a tab: the main notebook is told

@@ -26,6 +26,9 @@ public:
   // editor is destroyed, and it may ask a question first (unsaved changes).
   // Nothing when it is not open any more.
   virtual void ScheduleEditorClose(FilePageUID uid) = 0;
+  // Closes every editor, one after the other, after the event that is being
+  // handled: each may ask about its unsaved changes, and the user can cancel.
+  virtual void ScheduleCloseAllEditors() = 0;
 
   // The session of the tab of the top bar that is showing, whichever of its
   // pages (the session or one of its files) is selected. When no tab is

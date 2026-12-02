@@ -11,8 +11,12 @@
 #include "app/TabPadding.h"
 #include "core/AppManager.h"
 #include "core/EventNotifier.hpp"
+#include "core/Globals.hpp"
+#include "core/IManager.h"
 
 #include <wx/aui/auibook.h>
+#include <wx/clipbrd.h>
+#include <wx/menu.h>
 #include <wx/settings.h>
 #include <wx/sizer.h>
 #include <wx/wupdlock.h>
@@ -33,6 +37,8 @@ SessionHost::SessionHost(wxWindow *parent) : wxPanel(parent) {
   UpdateTabBar();
 
   m_book->Bind(wxEVT_AUINOTEBOOK_PAGE_CLOSE, &SessionHost::OnPageClose, this);
+  m_book->Bind(wxEVT_AUINOTEBOOK_TAB_RIGHT_UP, &SessionHost::OnTabContextMenu,
+               this);
   m_book->Bind(wxEVT_AUINOTEBOOK_PAGE_CHANGED, &SessionHost::OnPageChanged,
                this);
   // Runs before the notebook's own handler (OnChildFocusNotebook()), which
@@ -176,6 +182,55 @@ void SessionHost::RemoveFile(FilePage *file) {
   }
   m_book->DeletePage(m_book->FindPage(file)); // destroys the page
   UpdateTabBar();
+}
+
+void SessionHost::OnTabContextMenu(wxAuiNotebookEvent &event) {
+  const int index = event.GetSelection();
+  if (index == wxNOT_FOUND ||
+      static_cast<size_t>(index) >= m_book->GetPageCount()) {
+    return;
+  }
+  const auto *file = dynamic_cast<const FilePage *>(
+      m_book->GetPage(static_cast<size_t>(index)));
+  if (file != nullptr) {
+    ShowFileMenu(*file);
+  }
+}
+
+void SessionHost::ShowFileMenu(const FilePage &file) {
+  // The ID and the path, not the page: the menu runs events, and the page may
+  // be gone.
+  const FilePageUID uid = file.GetEditorUID();
+  const wxString path = file.GetPath();
+  wxMenu menu;
+  menu.Append(wxID_CLOSE, _("Close"));
+  menu.AppendSeparator();
+  menu.Append(wxID_CLOSE_ALL, _("Close All Files"));
+  menu.AppendSeparator();
+  menu.Append(wxID_COPY, _("Copy Path"))->Enable(!file.IsUntitled());
+  RunFileMenuChoice(m_book->GetPopupMenuSelectionFromUser(menu), uid, path);
+}
+
+void SessionHost::RunFileMenuChoice(int chosen, FilePageUID uid,
+                                    const wxString &path) {
+  IManager *manager = GetKennelManager();
+  if (manager == nullptr) {
+    return;
+  }
+  if (chosen == wxID_CLOSE) {
+    manager->ScheduleEditorClose(uid);
+  } else if (chosen == wxID_CLOSE_ALL) {
+    manager->ScheduleCloseAllEditors();
+  } else if (chosen == wxID_COPY) {
+    CopyToClipboard(path);
+  }
+}
+
+void SessionHost::CopyToClipboard(const wxString &text) {
+  if (wxTheClipboard->Open()) {
+    wxTheClipboard->SetData(new wxTextDataObject(text));
+    wxTheClipboard->Close();
+  }
 }
 
 void SessionHost::OnChildFocus(wxChildFocusEvent &event) {
