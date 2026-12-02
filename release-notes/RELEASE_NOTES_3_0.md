@@ -8,16 +8,19 @@ closed or the connection is lost, and the next start attaches to it again. The
 status icons of a tab continue to work through tmux with the help of **tmux-shim**, which Kennel
 installs on the machine after confirmation.
 
-The release also adds **Find in Files**: a search of a folder of this computer, of a WSL
-distribution or of a host reached over ssh, where a match opens in the editor with the text
+In 3.0 **a file belongs to a session**: the top tabs are sessions, and the files of a session are
+tabs inside it. The release also adds **Find in Files**: a search of a folder of this computer, of
+a WSL distribution or of a host reached over ssh, where a match opens in the editor with the text
 selected. The results are shown in a new **Output** pane. Kennel installs the search program
-(ripgrep) on the target machine after confirmation. The editor gets **language servers** (LSP) with semantic
-highlighting for C/C++, Go, Rust, Python and PHP, plus bookmarks, line numbers, Highlight Word and
-editing with many carets; a session can be **duplicated with a summary** of its work, and a prompt
-can be **broadcast** to all agents. In addition, the release refines the window introduced in 2.0: the main toolbar has a new design, an **Archive** button, and the shortcut of
-each button in its tooltip; the tab height is a setting that is applied immediately; **Review
-Buddy** has its own menu and a shortcut; and **Goto Anything** and the page switcher open at the
-top of the window, with rounded corners and a shadow.
+(ripgrep) on the target machine after confirmation. The editor gets **language servers** (LSP):
+semantic highlighting, code completion, Find Definition, Find References, a document outline and
+**Open Resource**. It also gets indentation that is detected from each file, an **Editor
+Converter**, bookmarks, line numbers, Highlight Word and editing with many carets. A session can
+be **duplicated with a summary** of its work, and a prompt can be **broadcast** to all agents. In
+addition, the release refines the window introduced in 2.0: the main toolbar has a new design, an
+**Archive** button, and the shortcut of each button in its tooltip; the tab height is a setting
+that is applied immediately; **Review Buddy** has its own menu and a shortcut; and **Goto
+Anything** and the page switcher open at the top of the window, with rounded corners and a shadow.
 
 Highlights:
 
@@ -27,14 +30,20 @@ Highlights:
   are shown in a message bar on the tab instead of a dialog.
 - **tmux-shim** preserves the working, done and blocked icons of a tab in tmux sessions.
 - **Remote hosts do not block the window**: the folder browser and the agent dialog.
+- **Files live in their session**: each session has its own tabs for its files, which are saved,
+  archived and restored with it.
 - **Find in Files** (Ctrl+Shift+F) for this computer, WSL and ssh hosts, with the matches in the
   new **Output View** (F1), a pane at the bottom of the window.
-- **Language servers**: clangd, gopls, rust-analyzer, pyright and phpantom_lsp colour the words of
-  C/C++, Go, Rust, Python and PHP files, on this computer, in WSL and over ssh.
-- **The editor**: bookmarks, line numbers, Highlight Word, many carets, and the type of a file
-  without an extension from its first line (a shebang, or `<?php`).
+- **Language servers**: clangd, gopls, rust-analyzer, pyright and phpantom_lsp for C/C++, Go,
+  Rust, Python and PHP files, on this computer, in WSL and over ssh: semantic highlighting,
+  **code completion**, **Find Definition**, **Find References**, **Document Outline** and
+  **Open Resource**.
+- **The editor**: Enter keeps the indentation, which is detected from each file; an **Editor
+  Converter** for line endings and indentation; HTML and CSS highlighting; bookmarks, line
+  numbers, Highlight Word and many carets; and the type of a file without an extension from its
+  first line (a shebang, or `<?php`).
 - **A file tree that never blocks the window**: everything it does with files runs on a worker
-  thread, and the file explorer follows the file that is showing, in the tree of its machine.
+  thread, and the file explorer follows the file that is showing, in the tree of its session.
 - **Duplicate with Summary**, **Refresh All Sessions** and **Broadcast**.
 - **ripgrep is installed by Kennel**, in the same version everywhere, after confirmation.
 - A new **main toolbar** with grouped buttons, a new **Archive** button, and the shortcut of each
@@ -131,6 +140,25 @@ Highlights:
 - **Edit Agents** lists the programs of the host in the background when a host is selected, and
   has a **Refresh** button next to the list of executables to query the host again.
 
+### Files belong to sessions
+
+- **Two levels of tabs.** The tabs of the main notebook are sessions (agents, terminals and jobs).
+  The files of a session are tabs of a second bar inside it, next to the tab of the session itself,
+  which shows the title of its terminal. The bar is shown only while the session has a file, and
+  its tabs can be re-ordered.
+- **Where a file opens.** A file opens in the session of its machine whose working folder holds it
+  (the deepest one), and otherwise in the active session. A new file, a diff and a text of git open
+  in the active session. A file that is already open is shown where it is. Without a session no
+  file can be opened (**File → New File** and **Open File...** are disabled).
+- **Closing.** **Edit → Close Editor** (Ctrl+W) and a middle click on its tab close a file. Closing
+  or archiving a session closes its files first and asks about the modified ones; **Cancel** keeps
+  the session.
+- **Saved with the session.** At the next start, each file opens again in its session, in its place
+  among the tabs. **Archive** keeps the list of the files, and **Restore** opens them again.
+- **The menu of a file tab** has **Close**, **Close All Files** and **Copy Path**, in the notation
+  of the machine of the file. For a file in WSL it also has **Copy Windows Path**.
+- **The Side Bar follows the session** of the page that is showing, also when it is a file.
+
 ### Find in Files
 
 - **Search a folder on any machine.** **Search → Find in Files...** (Ctrl+Shift+F, also while a
@@ -184,12 +212,9 @@ Highlights:
   busy cursor, and opens by itself when its listing arrives. A refreshed folder comes back open,
   with the folders in it that were open. This also holds on a remote host, where the tree is
   connected by a job of the thread (the detached thread is gone).
-- **A file that is opened is shown in the file explorer of its machine.** Showing a file page
-  selects the tree of the account of the file: the one that shows, when it is of that account;
-  else the one whose root folder holds the file; else any of the account. A remote file shows its
-  remote tree (and starts its connection if needed), and the file is selected, scrolled into view,
-  once the folders on the way are listed. The file is selected only when the file explorer is on
-  the screen.
+- **The file that is showing is selected in the file explorer** of its session, and scrolled into
+  view once the folders on the way are listed. A file outside the folder of the tree is not
+  selected. The file is selected only when the file explorer is on the screen.
 - **The root item shows the full path** of its folder, not only its name.
 - **Files without an extension have the icon of their type** (see "The editor"). The first
   lines of such files are read by a job after the tree is built; over ssh they are read with SFTP,
@@ -199,27 +224,26 @@ Highlights:
 
 ### Language servers
 
-- **Semantic highlighting from a language server.** A file that is open in the editor is sent to
-  the language server of its language, and the words that the server names (functions, classes and
-  variables) are coloured by the lexer of the editor. The servers are **clangd** (C and C++),
-  **gopls** (Go), **rust-analyzer** (Rust), **pyright** (Python) and **phpantom_lsp** (PHP). Colours
-  are the first feature; pyright does not offer semantic tokens, so Python keeps the colours of the
-  lexer. A server that does not answer UTF-8 positions is used anyway, with the positions read as
-  bytes.
-- **A server for each machine and folder.** The server runs on the machine of the file (this
-  computer, a WSL distribution, or a host reached over ssh, through `wsl.exe` or `ssh`) in the
-  folder of the session that holds the file, and is ended when no session, terminal or file needs
-  it. A file that was opened before any session held its folder looks for a server again when a
-  session is added.
-- **A server that is installed is used.** Kennel first looks for the server on this computer (the
-  `PATH`, MSYS2 on Windows, Xcode and Homebrew `llvm` on macOS) and starts what it finds, without a
-  question. On this computer that gives clangd its own include folders, so `foo->bar()` is
-  coloured.
-- **Install after confirmation.** For clangd, rust-analyzer and phpantom_lsp, in WSL and on ssh
-  hosts, Kennel asks **Download and Install?** and installs a pinned version, verified with a
-  SHA-256 checksum, as for ripgrep (the downloads of clangd are 100 to 118 MB; `.zip`, `.tar.gz` and
-  plain `.gz` assets are read). **gopls and pyright are not installed by Kennel**: if they are not
-  found, the message says how to install them (`go install golang.org/x/tools/gopls@latest`,
+- **The servers** are **clangd** (C, C++ and Objective-C), **gopls** (Go), **rust-analyzer**
+  (Rust), **pyright** (Python) and **phpantom_lsp** (PHP). A file that is open in the editor is
+  sent to the server of its language.
+- **Semantic highlighting.** The words that the server names (functions, classes and variables)
+  are coloured by the lexer of the editor, after a load, a reload and a save. pyright does not
+  offer semantic tokens, so Python keeps the colours of the lexer. A server that does not answer
+  UTF-8 positions is used anyway, with the positions read as bytes.
+- **A server for each machine and folder.** The server runs on the machine of the session of the
+  file (this computer, a WSL distribution, or a host reached over ssh, through `wsl.exe` or `ssh`)
+  in the folder of that session, and is ended when no session, terminal or file needs it.
+- **A server that is installed is used.** On this computer Kennel first looks for the server on the
+  `PATH` (also MSYS2 on Windows, and Xcode and Homebrew `llvm` on macOS) and starts what it finds,
+  without a question, so that clangd has its own include folders. In WSL and on ssh hosts, a
+  clangd, rust-analyzer or phpantom_lsp on the `PATH` of the login shell is used, whatever its
+  version.
+- **Install after confirmation.** When clangd, rust-analyzer or phpantom_lsp is not found, Kennel
+  asks **Download and Install?** and installs a pinned version into `~/.kennel/bin`, verified with
+  a SHA-256 checksum, as for ripgrep (the downloads of clangd are 100 to 118 MB; `.zip`, `.tar.gz`
+  and plain `.gz` assets are read). **gopls and pyright are not installed by Kennel**: if they are
+  not found, the message says how to install them (`go install golang.org/x/tools/gopls@latest`,
   `npm install -g pyright`). They are looked for on this computer only.
 - **Remember my answer.** The question has a checkbox. A **No** that is remembered is stored for
   the machine and the language in `~/.kennel/dialog-answers.json`, and the question is not asked
@@ -232,12 +256,55 @@ Highlights:
 - **Logging:** every language server line in the log starts with `LSP | `. New options:
   `--log-level` (trace, debug, info, warn, error) and `--stdout` (also writes the log to the
   console; on Windows it attaches to the console of the program that started Kennel).
+- **The Language Servers tab** of the Output View shows each step of every server (looking,
+  installing, starting, ready, restarts and failures), one page for each server.
+
+### Code completion and navigation
+
+- **Code completion.** A popup under the caret lists what the server offers, with an icon for the
+  kind and the signature. It opens on **Ctrl+Space** (the Control key, also on macOS), after a
+  trigger character such as `.`, `->` or `::`, and on a pause in a word of 3 characters or more.
+  Typing filters the list; Up, Down, Page Up and Page Down move in it; Enter or Tab inserts the
+  word; Esc closes it.
+- **Find Definition** (F12, the **Search** menu, the context menu of the editor, or **Alt+click**;
+  while Alt is down the word under the mouse is shown as a link). One result opens its file with
+  the word selected; several are listed in a menu at the caret.
+- **Navigate Back / Forward** (Alt+Left / Alt+Right; Ctrl+[ and Ctrl+] on macOS) return from a jump
+  and go there again, also to a file that was closed. Both are in the **Search** menu and on the
+  file toolbar, and are enabled while a file is showing.
+- **Find References** (Shift+F12, the **Search** menu or the context menu of the editor) lists the
+  places that use a symbol in the **References** tab of the Output View, grouped by file, with the
+  text of each line and the word marked. A click opens the place.
+- **Document Outline** (Ctrl+Shift+O, also on the file toolbar) lists the symbols of the file in a
+  popup, with their kinds and details, and the symbol at the caret selected. Type to find a symbol
+  and press Enter to jump to it.
+- **Open Resource** (Ctrl+Shift+R, on any page of a session, also a terminal) searches the files of
+  the folder of the session and the symbols of the workspace as you type. The files are listed with
+  ripgrep, so it must be installed on the machine (Find in Files installs it); files that git
+  ignores and hidden files are left out.
 
 ### The editor
 
+- **Enter keeps the indentation.** A new line takes the indentation of the line above it, one step
+  more after a line that ends with `{` (or `:` in Python). Enter between `{` and `}` puts the `}`
+  on a line of its own.
+- **Indentation is detected from each file**: tabs or spaces, and a step of 2, 4 or 8 columns.
+  **Edit → Default Indentation** sets what is used for a text that does not tell; until a step is
+  chosen, each language has its own (4 for Python, 8 for a Makefile, 2 for the others). A
+  Makefile always has tabs.
+- **Editor Converter...** (**Edit** menu and file toolbar) converts the whole file as one undo
+  step: LF or CRLF, tabs or spaces, and a step of 2, 4 or 8 columns. Each line keeps its level of
+  indentation.
+- **Show Indentation Whitespace** (**Edit** menu, on by default) draws the spaces and the tabs of
+  the indentation.
+- **HTML and CSS** files are highlighted, and in C and C++ the code of every `#if` section is
+  coloured.
+- **The editor has a context menu** of its own: Find Definition, Find References, Undo, Redo, Cut,
+  Copy, Paste and Select All.
 - **Bookmarks.** **Edit → Bookmarks**: Toggle (Ctrl+F2), Next (F2), Previous (Shift+F2) and Clear
   All (Ctrl+Shift+F2), also as a group of tools on the file toolbar. A bookmark is a magenta mark
-  in a margin of its own. Ctrl is Cmd on macOS (Control+F2 belongs to the system there).
+  in a margin of its own. Ctrl is Cmd on macOS (Control+F2 belongs to the system there). Next,
+  Previous and Clear All are disabled while the file has no bookmark.
 - **Show Line Numbers** (Edit menu and toolbar tool, remembered in the preferences). It applies to
   the file editor, not to the commit message editor.
 - **Highlight Word** marks the other places of the selected word (whole words, the case counts)
@@ -263,15 +330,18 @@ Highlights:
 
 ### The Output View
 
-- **A pane at the bottom of the window** (**View → Output View**, F1), hidden at first, with a
-  caption and a close button. It has two tabs: **Git**, with the terminal of the git view (Push
-  and Pull run there; it was too narrow in the Side Bar), and **Find in Files**, with the results of
-  a search (moved from the Side Bar). A command or a search shows the pane, and the focus goes back
-  to the page when it hides. It follows the tab outline colour, the tab height and the theme.
+- **A pane at the bottom of the window** (**View → Output View**, F1), hidden at first. It has four
+  tabs: **Git**, with the terminal of the git view (Push and Pull run there; it was too narrow in
+  the Side Bar); **Find in Files**, with the results of a search (moved from the Side Bar);
+  **References**; and **Language Servers**. A command or a search shows the pane, and the focus
+  goes back to the page when it hides. It follows the tab outline colour, the tab height and the
+  theme.
 - **New Terminal asks for the login shell first**, so that a cancel leaves nothing behind.
 
 ### Sessions: summary, refresh and broadcast
 
+- **File → Toggle Session Terminal** (F6) opens a terminal below the agent, on its machine and in
+  its folder.
 - **Duplicate with Summary...** in the menu of a session tab. The agent of the session writes a
   summary of its work on its machine, and a new session starts with it: the **Start Agent** dialog
   opens, the summary is written into the folder of the new session (never over a file that is
@@ -487,7 +557,7 @@ Highlights:
   names (no `XxxOf` / `XxxFor`), for methods on the object instead of helpers, and for anonymous
   namespaces.
 - **wxCrafter files** are changed through `UI.wxcp` and `wxcgen`; `CLAUDE.md` describes how.
-- **Language servers** (`src/core/lsp/`): `LspManager` is the one entry point (`GetServerFor()`):
+- **Language servers** (`src/core/lsp/`): `LspManager` is the one entry point (`GetClientFor()`):
   it checks (a server that is installed, then `RemoteInstaller`), installs after consent, launches,
   and does the handshake, and reports with events. `LspServerKey` is an account and a `LspKind`;
   `LspServer` is the process (`wsl.exe`, `ssh` or the program); `JsonRpcFramer` cuts the messages on
@@ -496,10 +566,16 @@ Highlights:
   tokens. `IEditor` (implemented by `FilePage`) and `IManager` (implemented by `KennelManager`,
   given to the core) let the core fetch an editor by its ID (`FilePageUID`) from the live
   notebook instead of keeping a copy. `Clangd`, `RustAnalyzer` and `Phpantom` pin their releases.
-- **`PageViewEvent` and `FileEvent`** are in `src/core`, and the page events are renamed
-  `wxEVT_SESSION_PAGE_*` to `wxEVT_PAGE_*` (ADDED, REMOVED, RENAMED, SHOWN, ACTIVITY, MOVED). They
+- **`SessionPageEvent`** (in `core/PageViewEvent.hpp`) and **`FileEvent`** are in `src/core`. They
   carry the working directory, the page type (file, session, terminal), the path of a file and the
   ID of its editor, and are sent for files too.
+- **`SessionHost`** holds a session page and the files of the session in an inner `wxAuiNotebook`.
+  `ISession` (implemented by `SessionPage`) and `IManager` tell the core and the menus the active
+  session and editor.
+- **Editor features:** `EditorCompletion` and `CompletionPopup` (completion), `OutlineDlg`,
+  `WorkspaceSymbolDlg` with `FileLister`, `FileLineReader` (the lines of references),
+  `NavigationHistory`, and `IndentDetector` and `IndentConverter` (indentation, in `src/core`).
+  `AcceleratorInterceptor` reads the keys from the menu bar.
 - **`Status`** has a reason code (`StatusCode`: `kUnavailable` for a failure that may pass,
   `kNotAvailable`, `kPermissionDenied`, `kUnknown`).
 - **`DialogAnswers`** keeps the answers to questions that are asked once, in
@@ -540,13 +616,18 @@ Highlights:
   Short is 4 DIPs, tighter than the 10 of 2.0. Another height can be selected in **Settings → Tab
   Height** or from the context menu of the tab bar.
 - **The Side Bar tabs follow the tab height** of the notebook.
+- **Files are tabs of their session**, not of the main notebook, and the **Files** tab group is
+  gone. **The files that were open in 2.0 are not opened again** after the upgrade, because they
+  were not saved with a session.
+- **Ctrl+Shift+O is now Document Outline**, and **Open File...** has no shortcut.
 - **New shortcuts:** Ctrl+Shift+A (Archived Sessions), Ctrl+Shift+U (Start Review Buddy),
-  Ctrl+Shift+R (Open Resource: search the symbols of the workspace),
-  Ctrl+Shift+F (Find in Files), Ctrl+Shift+F5 (Refresh All Sessions), Ctrl+Shift+B (Broadcast),
-  F1 (Output View), and the editor keys Ctrl+F2, F2, Shift+F2 and Ctrl+Shift+F2 (bookmarks).
-  Programs in a terminal no longer receive these keys while Kennel handles them.
+  Ctrl+Shift+R (Open Resource), Ctrl+Shift+F (Find in Files), Ctrl+Shift+F5 (Refresh All
+  Sessions), Ctrl+Shift+B (Broadcast), F1 (Output View), F6 (Toggle Session Terminal), F12 (Find
+  Definition), Shift+F12 (Find References), Alt+Left / Alt+Right (Navigate Back / Forward, while a
+  file is showing), Ctrl+Space (code completion), and the editor keys Ctrl+F2, F2, Shift+F2 and
+  Ctrl+Shift+F2 (bookmarks). Programs in a terminal no longer receive the keys that Kennel handles
+  there.
 - **Toggle All Views (Ctrl+M) is now Toggle SideBar** in the View menu, with the same key.
-  **Session Terminal** (the terminal at the bottom of a session) is Ctrl+` (Ctrl+§ on macOS).
   **Rename Session** (F2) is disabled while a file is showing, because F2 is Next Bookmark there.
 - **The Review Buddy button is not in the toolbar of a terminal.** An agent session still has it,
   as does the new Review Buddy menu.
@@ -572,9 +653,9 @@ Highlights:
   and a quarter of the window wide at first, and has the File Explorer, Git and Activity as tabs.
   **View → SideBar Position** puts it on the left or on the right. The tabs can be moved and
   split, and Kennel keeps their layout between runs. The **Output View** (F1) is a second pane,
-  at the bottom of the window and hidden at first (also after **Reset Layout**); it has the Git
-  and Find in Files tabs. The Activity and Output panes of earlier builds are gone, and a layout
-  that was saved with them is not applied.
+  at the bottom of the window and hidden at first (also after **Reset Layout**); it has the Git,
+  Find in Files, References and Language Servers tabs. The Activity and Output panes of earlier
+  builds are gone, and a layout that was saved with them is not applied.
 - **The tabs of the notebook have a fixed width** (160 DIPs on a horizontal bar, narrower when
   they do not fit), and the tab of a file shows the file name only (see "The editor").
 - **The status bar no longer shows `Kennel <version>`**; the version is in the About dialog.
