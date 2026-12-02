@@ -235,13 +235,35 @@ wxString JoinHeader(wxString head, wxString title, const wxString &dir) {
 } // namespace
 
 SessionPage::SessionPage(wxWindow *parent, std::optional<AgentDef> agent,
-                         Session session, bool resume, SessionPage *owner)
+                         Session session, bool resume, bool isTerminalPane)
     : SessionBasePage(parent), m_paths(AppManager::Get().Paths()),
       m_agent(std::move(agent)), m_session(std::move(session)),
-      m_resume(resume), m_owner(owner) {
+      m_resume(resume), m_isTerminalPane(isTerminalPane) {
   SetDefaultSessionName(m_session.name);
   InitStatus();
+  BindEvents();
+  CreateBars();
+  // The review buddy's pane is closed until it is used.
+  m_splitterReviewBuddy->Unsplit(m_reviewBuddyPanel);
+  BindPaneClicks();
+  CreateTerminal();
+  StartProgram();
+  BindSashPaint();
+}
+
+void SessionPage::BindEvents() {
   Bind(wxEVT_TIMER, &SessionPage::OnNoticeTimer, this, m_noticeTimer.GetId());
+  BindReviewEvents();
+  Bind(wxEVT_SEARCHBAR_FIND, &SessionPage::OnSearchBarFind, this);
+  Bind(wxEVT_SEARCHBAR_CLOSE, &SessionPage::OnSearchBarClose, this);
+  m_promptEnterTimer.SetOwner(this);
+  Bind(wxEVT_TIMER, &SessionPage::OnPromptEnterTimer, this,
+       m_promptEnterTimer.GetId());
+  EventNotifier::Get()->Bind(wxEVT_TMUX_MACHINE, &SessionPage::OnTmuxMachine,
+                             this);
+}
+
+void SessionPage::BindReviewEvents() {
   // Every change of the status of the review buddy shows in the status bar.
   for (const auto &type :
        {wxEVT_REVIEW_BUDDY_STARTED, wxEVT_REVIEW_BUDDY_WAITING_FOR_FINDINGS,
@@ -249,9 +271,17 @@ SessionPage::SessionPage(wxWindow *parent, std::optional<AgentDef> agent,
         wxEVT_REVIEW_BUDDY_ERROR, wxEVT_REVIEW_BUDDY_STOPPED}) {
     Bind(type, &SessionPage::OnReviewChanged, this);
   }
-  // The sizer of the base page holds the splitters (wxCrafter): the toolbar
-  // goes above them, the message bar below it, and the search bar at the end.
-  // The review buddy's pane and the bottom pane are closed until they are used.
+  Bind(wxEVT_REVIEW_BUDDY_CLOSE, [this](ReviewBuddyEvent &event) {
+    // The buddy that asked may be closed already, and a new one started.
+    if (m_review && m_review->LoopId() == event.GetString()) {
+      CallAfter(&SessionPage::CloseReviewBuddy);
+    }
+  });
+}
+
+void SessionPage::CreateBars() {
+  // The sizer of the base page holds the splitter (wxCrafter): the toolbar goes
+  // above it, the message bar below that, and the search bar at the end.
   CreateToolBar();
   wxSizer *outer = GetSizer();
   outer->Insert(0, m_toolbar, wxSizerFlags(0).Expand());
@@ -266,8 +296,9 @@ SessionPage::SessionPage(wxWindow *parent, std::optional<AgentDef> agent,
   m_searchBar = new SearchBar(this, SearchBar::Kind::kFindOnly);
   m_searchBar->Hide();
   outer->Add(m_searchBar, wxSizerFlags(0).Expand());
-  m_splitterReviewBuddy->Unsplit(m_reviewBuddyPanel);
-  m_splitterMain->Unsplit(m_temrinalPanel);
+}
+
+void SessionPage::BindPaneClicks() {
   // A click on the border around a terminal focuses it too.
   m_agentPanel->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent &event) {
     event.Skip();
@@ -281,51 +312,31 @@ SessionPage::SessionPage(wxWindow *parent, std::optional<AgentDef> agent,
       m_reviewTerminal->SetFocus();
     }
   });
-  Bind(wxEVT_SEARCHBAR_FIND, &SessionPage::OnSearchBarFind, this);
-  Bind(wxEVT_SEARCHBAR_CLOSE, &SessionPage::OnSearchBarClose, this);
-  m_promptEnterTimer.SetOwner(this);
-  Bind(wxEVT_TIMER, &SessionPage::OnPromptEnterTimer, this,
-       m_promptEnterTimer.GetId());
-  EventNotifier::Get()->Bind(wxEVT_TMUX_MACHINE, &SessionPage::OnTmuxMachine,
-                             this);
-  Bind(wxEVT_REVIEW_BUDDY_CLOSE, [this](ReviewBuddyEvent &event) {
-    // The buddy that asked may be closed already, and a new one started.
-    if (m_review && m_review->LoopId() == event.GetString()) {
-      CallAfter(&SessionPage::CloseReviewBuddy);
-    }
-  });
-  CreateTerminal();
-  StartProgram();
-  if (m_session.terminalPane) {
-    // A restored session has the terminal pane it had (in tmux, attached to its
-    // tmux session), shown or hidden as it was. After the page is in the book.
-    CallAfter([this] {
-      if (CanToggleTerminalPane()) {
-        SetTerminalPane(m_session.terminalPaneShown, /*focus=*/false);
-      }
-    });
-  }
-#ifndef __WXMAC__
-  // Bind paint event for the splitters.
-  for (auto *splitrer : {m_splitterMain, m_splitterReviewBuddy}) {
-    splitrer->Bind(wxEVT_PAINT, [splitrer, this](wxPaintEvent &) {
-      wxAutoBufferedPaintDC dc{splitrer};
-      const auto bgColour = wxSystemSettings::GetColour(wxSYS_COLOUR_BTNSHADOW);
-      dc.SetPen(bgColour);
-      dc.SetBrush(bgColour);
-      dc.DrawRectangle(GetClientRect());
-    });
+}
 
-    splitrer->Bind(wxEVT_SPLITTER_SASH_POS_CHANGED,
-                   [this](wxSplitterEvent &event) {
-                     event.Skip();
-                     static_cast<wxWindow *>(event.GetEventObject())->Refresh();
-                   });
-  }
+void SessionPage::BindSashPaint() {
+#ifndef __WXMAC__
+  m_splitterReviewBuddy->Bind(wxEVT_PAINT, [this](wxPaintEvent &) {
+    wxAutoBufferedPaintDC dc{m_splitterReviewBuddy};
+    const auto bgColour = wxSystemSettings::GetColour(wxSYS_COLOUR_BTNSHADOW);
+    dc.SetPen(bgColour);
+    dc.SetBrush(bgColour);
+    dc.DrawRectangle(m_splitterReviewBuddy->GetClientRect());
+  });
+  m_splitterReviewBuddy->Bind(wxEVT_SPLITTER_SASH_POS_CHANGED,
+                              [this](wxSplitterEvent &event) {
+                                event.Skip();
+                                m_splitterReviewBuddy->Refresh();
+                              });
 #endif
 }
 
 SessionPage *SessionPage::Clone(wxWindow *parent) {
+  return new SessionPage(parent, std::nullopt, MakeTerminalPaneSession(),
+                         /*resume=*/false, /*isTerminalPane=*/true);
+}
+
+Session SessionPage::MakeTerminalPaneSession() const {
   Session terminal;
   terminal.name = m_session.name;
   terminal.groupName = m_session.groupName;
@@ -333,6 +344,15 @@ SessionPage *SessionPage::Clone(wxWindow *parent) {
   terminal.sideDir = m_session.sideDir;
   terminal.plainTerminal = true;
   terminal.agentName = _("Terminals"); // Fake name, as for every terminal
+  CopyShellTargetTo(terminal);
+  if (m_session.IsTmuxSession()) {
+    // Its own tmux session: the name of this one would attach to it.
+    terminal.tmuxName = m_session.GetTerminalTmuxName();
+  }
+  return terminal;
+}
+
+void SessionPage::CopyShellTargetTo(Session &terminal) const {
   // Where an agent runs says where its terminal is: a host to log in to, or the
   // shell (a WSL distribution) of the agent. A terminal has these itself.
   if (m_agent) {
@@ -344,12 +364,6 @@ SessionPage *SessionPage::Clone(wxWindow *parent) {
     terminal.remoteHost = m_session.remoteHost;
     terminal.remoteUser = m_session.remoteUser;
   }
-  if (m_session.IsTmuxSession()) {
-    // Its own tmux session: the name of this one would attach to it.
-    terminal.tmuxName = m_session.GetTerminalTmuxName();
-  }
-  return new SessionPage(parent, std::nullopt, std::move(terminal),
-                         /*resume=*/false, /*owner=*/this);
 }
 
 void SessionPage::InitStatus() {
@@ -506,78 +520,93 @@ void SessionPage::SetDefaultSessionName(const wxString &name) {
 
 void SessionPage::CreateTerminal() {
   m_programStarted = false; // Of the terminal that this creates
-  // Phase 1 of starting a session (the caller then calls StartProgram()):
-  // creates the terminal and starts its shell. The page has a terminal after
-  // it.
-  std::map<wxString, wxString> env;
-  if (m_agent) {
-    env = m_agent->env;
-  }
-
-  std::optional<wxString> cwd;
-  // The folder of a terminal on a remote host is a folder of the host: the
-  // local shell that logs in there starts where it starts.
-  if (!m_session.workingDir.empty() && m_session.remoteHost.empty()) {
-    cwd = m_session.workingDir;
-  }
-
-  const auto &prefs = AppManager::Get().GetPrefs();
-  // Use the default login shell
-  wxString shellCommand = prefs.terminalLoginShell;
-
-  if (m_session.plainTerminal) {
-    const auto &shells = ::FindShells().shells;
-    if (!m_session.loginShell.empty()) {
-      // A restored terminal runs the shell it had, as long as it is still
-      // there. The terminal of the bottom pane runs the shell of its agent as
-      // it is (the machine of the agent is not always in the list).
-      const bool found =
-          m_owner != nullptr ||
-          std::any_of(shells.begin(), shells.end(), [this](const auto &shell) {
-            return shell.second == m_session.loginShell;
-          });
-      if (found) {
-        shellCommand = m_session.loginShell;
-      } else {
-        KLOG_WARN() << "Shell of '" << m_session.name
-                    << "' is gone: " << m_session.loginShell;
-        m_session.loginShell.clear();
-      }
-    }
-
-    // No shell (a terminal that was not given one, or whose shell is gone): the
-    // default one. The user is asked before the terminal is made, see
-    // MainNotebook::StartTerminal().
-  }
-
-  if (m_agent) {
-    if (!m_agent->loginShell.empty()) {
-      // This agent has a custom shell -> use it
-      shellCommand = m_agent->loginShell;
-    }
-    if (!m_agent->remoteHost.empty()) {
-      KLOG_DEBUG() << "Launching remote session: " << m_session.name;
-      cwd.reset();
-      env.clear();
-    } else {
-      if (!m_session.workingDir.empty()) {
-        wxFileName::Mkdir(m_session.workingDir, wxS_DIR_DEFAULT,
-                          wxPATH_MKDIR_FULL);
-      }
-      KLOG_DEBUG() << "Launching local session '" << m_session.name << "'"
-                   << (cwd ? wxString(" (cwd=" + *cwd + ")") : wxString());
-    }
-  }
-
-  m_terminal = TerminalManager::Get().CreateTerminal(
-      m_agentPanel, {.shellCommand = shellCommand,
-                     .workingDir = m_session.workingDir,
-                     .cwd = cwd,
-                     .env = env});
+  // Phase 1 of starting a session (the caller then calls StartProgram()): the
+  // terminal and its shell. The page has a terminal after it.
+  m_terminal = TerminalManager::Get().CreateTerminal(m_agentPanel,
+                                                     MakeTerminalOptions());
   AddToPane(m_agentPanel, m_terminal);
   m_acceleratorInterceptor =
       std::make_unique<AcceleratorInterceptor>(m_terminal);
   GetSizer()->Layout();
+  BindTerminalEvents();
+  ConfigureTerminal(m_terminal);
+  // After the theme (the text colour follows the background) and before the
+  // terminal starts, so the program gets the right number of rows.
+  UpdateHeader();
+  m_terminal->EnsureStarted();
+  SetStatus(SessionStatus::Running);
+  CheckGitRepo();
+}
+
+TerminalOptions SessionPage::MakeTerminalOptions() {
+  TerminalOptions options;
+  options.workingDir = m_session.workingDir;
+  // The folder of a terminal on a remote host is a folder of the host: the
+  // local shell that logs in there starts where it starts.
+  if (!m_session.workingDir.empty() && m_session.remoteHost.empty()) {
+    options.cwd = m_session.workingDir;
+  }
+  // The default login shell, unless the session or its agent has one.
+  options.shellCommand = AppManager::Get().GetPrefs().terminalLoginShell;
+  if (m_session.plainTerminal) {
+    ApplySessionShell(options);
+  }
+  if (m_agent) {
+    ApplyAgentOptions(options);
+  }
+  return options;
+}
+
+void SessionPage::ApplySessionShell(TerminalOptions &options) {
+  // No shell (a terminal that was not given one, or whose shell is gone): the
+  // default one. The user is asked before the terminal is made, see
+  // MainNotebook::StartTerminal().
+  if (m_session.loginShell.empty()) {
+    return;
+  }
+  if (CanRunSessionShell()) {
+    options.shellCommand = m_session.loginShell;
+    return;
+  }
+  KLOG_WARN() << "Shell of '" << m_session.name
+              << "' is gone: " << m_session.loginShell;
+  m_session.loginShell.clear();
+}
+
+bool SessionPage::CanRunSessionShell() const {
+  // A restored terminal runs the shell it had, as long as it is still there.
+  // The terminal of the pane runs the shell of its agent as it is (the machine
+  // of the agent is not always in the list).
+  if (m_isTerminalPane) {
+    return true;
+  }
+  const FindShellResult found = ::FindShells();
+  return std::any_of(found.shells.begin(), found.shells.end(),
+                     [this](const std::pair<wxString, wxString> &shell) {
+                       return shell.second == m_session.loginShell;
+                     });
+}
+
+void SessionPage::ApplyAgentOptions(TerminalOptions &options) const {
+  options.env = m_agent->env;
+  if (!m_agent->loginShell.empty()) {
+    options.shellCommand = m_agent->loginShell;
+  }
+  if (!m_agent->remoteHost.empty()) {
+    KLOG_DEBUG() << "Launching remote session: " << m_session.name;
+    options.cwd.reset();
+    options.env.clear();
+    return;
+  }
+  if (!m_session.workingDir.empty()) {
+    wxFileName::Mkdir(m_session.workingDir, wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
+  }
+  KLOG_DEBUG() << "Launching local session '" << m_session.name << "'"
+               << (options.cwd ? wxString(" (cwd=" + *options.cwd + ")")
+                               : wxString());
+}
+
+void SessionPage::BindTerminalEvents() {
   m_terminal->RegisterTextClickedFilter([](const std::string &) -> bool {
     return true; /* consumed */
   });
@@ -590,14 +619,6 @@ void SessionPage::CreateTerminal() {
                    this);
   m_terminal->Bind(wxEVT_TERMINAL_PROGRAM_STATUS, &SessionPage::OnProgramStatus,
                    this);
-
-  ConfigureTerminal(m_terminal);
-  // After the theme (the text colour follows the background) and before the
-  // terminal starts, so the program gets the right number of rows.
-  UpdateHeader();
-  m_terminal->EnsureStarted();
-  SetStatus(SessionStatus::Running);
-  CheckGitRepo();
 }
 
 void SessionPage::OnAppSelectionChanged(wxTerminalEvent &event) {
@@ -655,8 +676,11 @@ std::vector<wxTerminalViewCtrl *> SessionPage::GetTerminals() const {
     terminals.push_back(m_reviewTerminal);
   }
 
-  if (m_terminalPage && m_terminalPage->GetTerminal()) {
-    terminals.push_back(m_terminalPage->GetTerminal());
+  // The terminal below the session and its files (SessionHost).
+  const SessionHost *host = GetHost();
+  SessionPage *pane = host != nullptr ? host->GetTerminalPage() : nullptr;
+  if (pane != nullptr && pane->GetTerminal() != nullptr) {
+    terminals.push_back(pane->GetTerminal());
   }
   return terminals;
 }
@@ -1346,9 +1370,6 @@ void SessionPage::ApplyTheme(const wxTerminalTheme &theme) {
   for (wxWindow *pane : {
            static_cast<wxWindow *>(m_agentPanel),
            static_cast<wxWindow *>(m_reviewBuddyPanel),
-           static_cast<wxWindow *>(m_temrinalPanel),
-           static_cast<wxWindow *>(m_splitterMain),
-           static_cast<wxWindow *>(m_splitterPageSession),
            static_cast<wxWindow *>(m_splitterReviewBuddy),
        }) {
     pane->SetBackgroundColour(theme.bg);
@@ -1377,23 +1398,37 @@ void SessionPage::OnTerminalContextMenu(wxContextMenuEvent &evt) {
 void SessionPage::ApplyToolBarStyle() { toolbar::ApplyStyle(m_toolbar); }
 
 void SessionPage::CreateToolBar() {
-  auto &bmps = AppManager::Get().GetBitmaps();
   m_toolbar = new wxAuiToolBar(this);
   toolbar::ApplyStyle(m_toolbar);
+  AddSessionTools();
+  AddTextTools();
+  m_toolbar->Realize();
+  BindToolActions();
+  BindToolStates();
+}
+
+void SessionPage::AddSessionTools() {
+  auto &bmps = AppManager::Get().GetBitmaps();
   toolbar::AddTool(m_toolbar, ID_RESTART, _("Restart"),
                    bmps.Get("restart", false), _("Restart the session"));
   // Only an agent gets these tools: a terminal has no review buddy, and it is
   // that terminal already.
-  if (!IsPlainTerminal()) {
-    // The button asks which agent reviews, or opens the menu of a review that
-    // is open.
-    toolbar::AddTool(m_toolbar, ID_REVIEW_BUDDY, _("Review Buddy"),
-                     bmps.Get("code-reviewer", false), _("Run Review Buddy"));
-    toolbar::AddTool(m_toolbar, ID_TERMINAL, _("Terminal"),
-                     bmps.Get("terminal", false),
-                     _("Open a terminal in the folder and on the host of this "
-                       "session (Ctrl+`)"));
+  if (IsPlainTerminal()) {
+    return;
   }
+  // The button asks which agent reviews, or opens the menu of a review that is
+  // open.
+  toolbar::AddTool(m_toolbar, ID_REVIEW_BUDDY, _("Review Buddy"),
+                   bmps.Get("code-reviewer", false), _("Run Review Buddy"));
+  toolbar::AddTool(m_toolbar, ID_TERMINAL, _("Terminal"),
+                   bmps.Get("terminal", false),
+                   _("Open a terminal in the folder and on the host of this "
+                     "session") +
+                       "\nF6");
+}
+
+void SessionPage::AddTextTools() {
+  auto &bmps = AppManager::Get().GetBitmaps();
   m_toolbar->AddSeparator();
   toolbar::AddTool(m_toolbar, ID_COPY, _("Copy"), bmps.Get("copy", false),
                    _("Copy the selected text"));
@@ -1401,25 +1436,25 @@ void SessionPage::CreateToolBar() {
                    _("Paste the clipboard text"));
   m_toolbar->AddSeparator();
   toolbar::AddTool(m_toolbar, ID_FIND, _("Find"), bmps.Get("find", false),
-                   _("Find text in the terminal (Ctrl+F)"));
-  m_toolbar->Realize();
+                   _("Find text in the terminal") + "\nCtrl+F");
+}
 
+void SessionPage::BindToolActions() {
   m_toolbar->Bind(wxEVT_TOOL, &SessionPage::OnToolRestart, this, ID_RESTART);
   m_toolbar->Bind(wxEVT_TOOL, &SessionPage::OnToolReviewBuddy, this,
                   ID_REVIEW_BUDDY);
   m_toolbar->Bind(wxEVT_TOOL, &SessionPage::OnToolTerminal, this, ID_TERMINAL);
-  m_toolbar->Bind(wxEVT_UPDATE_UI, &SessionPage::OnToolHasTerminalUI, this,
-                  ID_TERMINAL);
   m_toolbar->Bind(wxEVT_TOOL, &SessionPage::OnToolCopy, this, ID_COPY);
   m_toolbar->Bind(wxEVT_TOOL, &SessionPage::OnToolPaste, this, ID_PASTE);
   m_toolbar->Bind(wxEVT_TOOL, &SessionPage::OnToolFind, this, ID_FIND);
+}
+
+void SessionPage::BindToolStates() {
   m_toolbar->Bind(wxEVT_UPDATE_UI, &SessionPage::OnToolCopyUI, this, ID_COPY);
-  m_toolbar->Bind(wxEVT_UPDATE_UI, &SessionPage::OnToolHasTerminalUI, this,
-                  ID_PASTE);
-  m_toolbar->Bind(wxEVT_UPDATE_UI, &SessionPage::OnToolHasTerminalUI, this,
-                  ID_RESTART);
-  m_toolbar->Bind(wxEVT_UPDATE_UI, &SessionPage::OnToolHasTerminalUI, this,
-                  ID_FIND);
+  for (const int id : {ID_TERMINAL, ID_PASTE, ID_RESTART, ID_FIND}) {
+    m_toolbar->Bind(wxEVT_UPDATE_UI, &SessionPage::OnToolHasTerminalUI, this,
+                    id);
+  }
   m_toolbar->Bind(wxEVT_UPDATE_UI, &SessionPage::OnToolReviewBuddyUI, this,
                   ID_REVIEW_BUDDY);
 }
@@ -1440,88 +1475,24 @@ void SessionPage::OnToolRestart(wxCommandEvent &) {
   CallAfter(&SessionPage::Restart);
 }
 
-void SessionPage::OnToolTerminal(wxCommandEvent &) { ToggleTerminalPane(); }
+void SessionPage::OnToolTerminal(wxCommandEvent &) {
+  if (SessionHost *host = GetHost()) {
+    host->ToggleTerminalPane();
+  }
+}
 
 bool SessionPage::CanToggleTerminalPane() const {
   // As the toolbar: an agent that has its terminal (a terminal is one already).
   return !IsPlainTerminal() && m_terminal != nullptr;
 }
 
-void SessionPage::ToggleTerminalPane() {
-  if (!CanToggleTerminalPane()) {
-    return;
-  }
-  // Shown: hide it (the terminal goes on running). Otherwise show it, and make
-  // the terminal first if there is none.
-  SetTerminalPane(m_terminalPage == nullptr || !m_splitterMain->IsSplit(),
-                  /*focus=*/true);
-}
-
-void SessionPage::SetTerminalPane(bool shown, bool focus) {
-  // The pane is shown first, and the terminal made after: it gets the size of
-  // the pane, not the one of an empty panel.
-  if (shown && !m_splitterMain->IsSplit()) {
-    // Half each (see StartReviewer(): the default position is a stale one).
-    m_splitterMain->SplitHorizontally(
-        m_splitterPageSession, m_temrinalPanel,
-        (m_splitterMain->GetClientSize().y - m_splitterMain->GetSashSize()) /
-            2);
-    m_temrinalPanel->Layout();
-  } else if (!shown && m_splitterMain->IsSplit()) {
-    m_splitterMain->Unsplit(m_temrinalPanel);
-  }
-  if (m_terminalPage == nullptr) {
-    if (shown) {
-      // Deferred: the pane has its size once the window has laid it out.
-      CallAfter([this, focus] { CreateTerminalPage(focus); });
-    } else {
-      CreateTerminalPage(/*focus=*/false);
-    }
-    return;
-  }
-  if (focus) {
-    (shown ? static_cast<wxWindow *>(m_terminalPage)
-           : static_cast<wxWindow *>(m_terminal))
-        ->SetFocus();
-  }
-  SaveTerminalPane();
-}
-
-void SessionPage::CreateTerminalPage(bool focus) {
-  if (m_terminalPage != nullptr) {
-    return; // Asked twice before the first one ran
-  }
-  m_terminalPage = Clone(m_temrinalPanel);
-  if (m_terminalPage->GetTerminal() == nullptr) {
-    // The terminal could not be made: no empty page in the pane.
-    m_terminalPage->Destroy();
-    m_terminalPage = nullptr;
-    if (m_splitterMain->IsSplit()) {
-      m_splitterMain->Unsplit(m_temrinalPanel);
-    }
-    SaveTerminalPane();
-    return;
-  }
-  m_temrinalPanel->GetSizer()->Add(m_terminalPage, wxSizerFlags(1).Expand());
-  m_temrinalPanel->Layout();
-  if (focus && m_splitterMain->IsSplit()) {
-    m_terminalPage->SetFocus();
-  }
-  SaveTerminalPane();
-}
-
 void SessionPage::Notify(wxCommandEvent &event) {
   // The main notebook goes by the name of the session (the page is a page of
-  // the notebook of its host, and the event is not sent to a parent, see
-  // below). A page in a bottom pane (Clone()) has the name of its owner, and is
-  // no page of the notebook: what it says is not for the notebook. Only its end
-  // matters, to its owner.
-  if (m_owner != nullptr) {
-    const wxEventType type = event.GetEventType();
-    if (type == wxEVT_SESSION_EXITED || type == wxEVT_SESSION_CLOSE_REQUESTED) {
-      // Deferred: this page is destroyed by it.
-      m_owner->CallAfter(&SessionPage::CloseTerminalPage);
-    }
+  // the notebook of its host, and the event is not sent to a parent). A page in
+  // a terminal pane (Clone()) has the name of its session, and is no page of
+  // the notebook: what it says is not for the notebook.
+  if (m_isTerminalPane) {
+    NotifyTerminalPaneEnd(event.GetEventType());
     return;
   }
   // The page is in a notebook of the main window: no main window, no one to
@@ -1531,20 +1502,26 @@ void SessionPage::Notify(wxCommandEvent &event) {
   }
 }
 
+void SessionPage::NotifyTerminalPaneEnd(wxEventType type) {
+  if (type != wxEVT_SESSION_EXITED && type != wxEVT_SESSION_CLOSE_REQUESTED) {
+    return;
+  }
+  // No host while the host itself is destroyed.
+  if (SessionHost *host = SessionHost::FindHostFrom(this)) {
+    // Deferred: this page is destroyed by it.
+    host->CallAfter(&SessionHost::CloseTerminalPage);
+  }
+}
+
 bool SessionPage::CanArchive() const {
   return !IsPlainTerminal() && m_session.IsPersistent();
 }
 
 SessionHost *SessionPage::GetHost() const {
-  // The page is in the notebook of the host, and that notebook is in the host.
-  const wxWindow *book = GetParent();
-  return book != nullptr ? dynamic_cast<SessionHost *>(book->GetParent())
-                         : nullptr;
+  return m_isTerminalPane ? nullptr : SessionHost::FindHostFrom(this);
 }
 
-void SessionPage::SaveTerminalPane() {
-  const bool has = m_terminalPage != nullptr;
-  const bool shown = has && m_splitterMain->IsSplit();
+void SessionPage::SaveTerminalPaneState(bool has, bool shown) {
   if (m_session.terminalPane == has && m_session.terminalPaneShown == shown) {
     return;
   }
@@ -1554,19 +1531,6 @@ void SessionPage::SaveTerminalPane() {
   wxCommandEvent event{wxEVT_SESSION_CHANGED};
   event.SetEventObject(this);
   Notify(event);
-}
-
-void SessionPage::CloseTerminalPage() {
-  if (m_terminalPage == nullptr) {
-    return;
-  }
-  m_splitterMain->Unsplit(m_temrinalPanel);
-  m_terminalPage->Destroy();
-  m_terminalPage = nullptr;
-  if (m_terminal != nullptr) {
-    m_terminal->SetFocus();
-  }
-  SaveTerminalPane();
 }
 
 void SessionPage::OnToolCopy(wxCommandEvent &) {

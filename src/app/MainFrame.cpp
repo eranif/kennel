@@ -18,6 +18,7 @@
 #include "app/PopupStyle.hpp"
 #include "app/ReviewBuddyMenu.hpp"
 #include "app/SearchablePage.hpp"
+#include "app/SessionHost.hpp"
 #include "app/SessionPage.hpp"
 #include "app/SettingsDlg.hpp"
 #include "app/ToolBarArt.h"
@@ -392,13 +393,46 @@ void MainFrame::BuildLaunchTools() {
 
 void MainFrame::BuildMenuBar() {
   auto *menuBar = new wxMenuBar();
+  BuildFileMenu(menuBar);
+  BuildEditMenu(menuBar);
+  BuildSearchMenu(menuBar);
+  BuildViewMenu(menuBar);
+  BuildJobsMenu(menuBar);
+  BuildReviewBuddyMenu(menuBar);
+  BuildSettingsMenu(menuBar);
+  SetMenuBar(menuBar);
+  ShowShortcutsInToolTips();
 
+  Bind(wxEVT_MENU, [this](wxCommandEvent &) { Close(); }, wxID_EXIT);
+}
+
+void MainFrame::BuildFileMenu(wxMenuBar *menuBar) {
   auto *fileMenu = new wxMenu();
 #ifndef __WXMAC__
+  AppendAboutItem(fileMenu);
+#endif
+  AppendFileItems(fileMenu);
+  AppendStartItems(fileMenu);
+  AppendSessionTerminalItem(fileMenu);
+  AppendRefreshItems(fileMenu);
+  fileMenu->AppendSeparator();
+  AppendSessionItems(fileMenu);
+  fileMenu->AppendSeparator();
+  AppendAllSessionsItems(fileMenu);
+#ifndef __WXMAC__
+  fileMenu->AppendSeparator();
+  fileMenu->Append(wxID_EXIT);
+#endif
+  menuBar->Append(fileMenu, "&File");
+}
+
+void MainFrame::AppendAboutItem(wxMenu *fileMenu) {
   fileMenu->Append(wxID_ABOUT, _("&About Kennel"));
   Bind(wxEVT_MENU, &MainFrame::OnAbout, this, wxID_ABOUT);
   fileMenu->AppendSeparator();
-#endif
+}
+
+void MainFrame::AppendFileItems(wxMenu *fileMenu) {
   fileMenu->Append(
       XRCID("new-file"), _("New &File\tCtrl+N"),
       _("Open an empty editor: it asks for the file when you save"));
@@ -411,25 +445,31 @@ void MainFrame::BuildMenuBar() {
     Bind(wxEVT_UPDATE_UI, &MainFrame::OnOpenFileUI, this, XRCID(name));
   }
   fileMenu->AppendSeparator();
+}
+
+void MainFrame::AppendStartItems(wxMenu *fileMenu) {
   fileMenu->Append(XRCID("start-agent"), _("&Start Agent...\tCtrl+T"),
                    _("Start a new agent session"));
   Bind(wxEVT_MENU, &MainFrame::OnStartAgent, this, XRCID("start-agent"));
   fileMenu->Append(XRCID("start-terminal"), _("Start Terminal\tCtrl+E"),
                    _("Start a new Terminal"));
   Bind(wxEVT_MENU, &MainFrame::OnNewTerminal, this, XRCID("start-terminal"));
+}
 
-  // The physical Ctrl key, also on macOS (Cmd+` switches the windows of the
-  // system). AcceleratorInterceptor handles the key in a terminal (it would
-  // get it otherwise).
+void MainFrame::AppendSessionTerminalItem(wxMenu *fileMenu) {
+  // AcceleratorInterceptor handles the key in a terminal (it would get it
+  // otherwise).
   fileMenu->Append(XRCID("session-terminal"), _("Toggle Session Terminal\tF6"),
-                   _("Open a terminal below the agent, on its machine and in "
+                   _("Open a terminal below the session, on its machine and in "
                      "its folder"));
-
   Bind(wxEVT_MENU, &MainFrame::OnSessionTerminal, this,
        XRCID("session-terminal"));
   Bind(wxEVT_UPDATE_UI, &MainFrame::OnSessionTerminalUI, this,
        XRCID("session-terminal"));
   fileMenu->AppendSeparator();
+}
+
+void MainFrame::AppendRefreshItems(wxMenu *fileMenu) {
   fileMenu->Append(wxID_REFRESH, _("&Refresh Current Session\tF5"),
                    _("Refresh the Current Selection"));
   Bind(wxEVT_MENU, &MainFrame::OnRefreshSession, this, wxID_REFRESH);
@@ -443,7 +483,9 @@ void MainFrame::BuildMenuBar() {
        XRCID("refresh-all-sessions"));
   Bind(wxEVT_UPDATE_UI, &MainFrame::OnRefreshAllSessionsUI, this,
        XRCID("refresh-all-sessions"));
-  fileMenu->AppendSeparator();
+}
+
+void MainFrame::AppendSessionItems(wxMenu *fileMenu) {
   // AcceleratorInterceptor handles the key (a terminal would get it
   // otherwise).
   fileMenu->Append(XRCID("broadcast-prompt"), _("Broadcast...\tCtrl+Shift+B"),
@@ -461,7 +503,9 @@ void MainFrame::BuildMenuBar() {
   fileMenu->Append(wxID_NEW, _("Configure &New Agent..."),
                    _("Define a New Agent"));
   Bind(wxEVT_MENU, &MainFrame::OnNewAgent, this, wxID_NEW);
-  fileMenu->AppendSeparator();
+}
+
+void MainFrame::AppendAllSessionsItems(wxMenu *fileMenu) {
   fileMenu->Append(wxID_CLOSE_ALL, _("Close All Sessions"),
                    _("Close every session in every group"));
   Bind(wxEVT_MENU, &MainFrame::OnCloseAllSessions, this, wxID_CLOSE_ALL);
@@ -473,23 +517,6 @@ void MainFrame::BuildMenuBar() {
                    _("Restore or delete the archived sessions"));
   Bind(wxEVT_MENU, &MainFrame::OnArchivedSessions, this,
        XRCID("archived-sessions"));
-
-#ifndef __WXMAC__
-  fileMenu->AppendSeparator();
-  fileMenu->Append(wxID_EXIT);
-#endif
-  menuBar->Append(fileMenu, "&File");
-
-  BuildEditMenu(menuBar);
-  BuildSearchMenu(menuBar);
-  BuildViewMenu(menuBar);
-  BuildJobsMenu(menuBar);
-  BuildReviewBuddyMenu(menuBar);
-  BuildSettingsMenu(menuBar);
-  SetMenuBar(menuBar);
-  ShowShortcutsInToolTips();
-
-  Bind(wxEVT_MENU, [this](wxCommandEvent &) { Close(); }, wxID_EXIT);
 }
 
 void MainFrame::ShowShortcutsInToolTips() {
@@ -921,8 +948,11 @@ void MainFrame::OnArchivedSessions(wxCommandEvent &) {
 void MainFrame::OnGotoAnything(wxCommandEvent &) {
   std::optional<GotoItem> chosen;
   {
+    // Before the dialog exists: it takes the focus, and the focus says which
+    // commands can be used.
+    std::vector<GotoItem> items = CollectGotoItems();
     GotoAnythingDlg dlg(this);
-    dlg.SetItems(CollectGotoItems());
+    dlg.SetItems(std::move(items));
     if (dlg.ShowModal() == wxID_OK && dlg.GetChosen() != nullptr) {
       chosen = *dlg.GetChosen();
     }
@@ -1583,18 +1613,17 @@ void MainFrame::CheckForUpdates(bool silent) {
 
 void MainFrame::OnSessionTerminal(wxCommandEvent &) {
   CHECK_NOT_NULL_RETURN(m_mainView);
-  if (SessionPage *page =
-          m_mainView->GetSessionsBook()->GetActiveSessionPage()) {
-    page->ToggleTerminalPane();
+  // The pane of the session that shows, also while one of its files shows.
+  if (SessionHost *host = m_mainView->GetSessionsBook()->GetActiveHost()) {
+    host->ToggleTerminalPane();
   }
 }
 
 void MainFrame::OnSessionTerminalUI(wxUpdateUIEvent &event) {
-  const SessionPage *page =
-      m_mainView != nullptr
-          ? m_mainView->GetSessionsBook()->GetActiveSessionPage()
-          : nullptr;
-  event.Enable(page != nullptr && page->CanToggleTerminalPane());
+  const SessionHost *host = m_mainView != nullptr
+                                ? m_mainView->GetSessionsBook()->GetActiveHost()
+                                : nullptr;
+  event.Enable(host != nullptr && host->CanToggleTerminalPane());
 }
 
 void MainFrame::OnRenameItemUI(wxUpdateUIEvent &event) {

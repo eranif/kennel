@@ -36,6 +36,7 @@ class AdapterRegistry;
 class ArchiveDlg;
 class FilePage;
 class GotoAnythingBar;
+struct LspWorkspaceSymbol;
 class SessionHost;
 class SessionPage;
 class TmuxMachines;
@@ -336,7 +337,8 @@ public:
   void ShowPage(wxWindow *page, bool updateRecent = true);
 
   // ---- Find ----------------------------------------------------------------
-  // The page that is showing, when it can be searched (a session, a file).
+  // The page that is showing, when it can be searched (a session, a file), or
+  // the terminal pane while the focus is in it.
   SearchablePage *GetSearchablePage() const;
   // Where Find in Files starts for the page that is showing: what the page says
   // (SearchablePage::GetSearchTarget()), and for a file the workspace that
@@ -584,6 +586,23 @@ private:
   // editor `kept`.
   std::vector<wxString> GetFileKeysToClose(SessionUID session,
                                            FilePageUID kept) const;
+  // The deepest folder of a session of `account` (its working folder, or the
+  // one of its file explorer) that holds the file at `path`; empty when none
+  // does.
+  wxString FindWorkspaceFolder(const Account &account,
+                               const wxString &path) const;
+  // Makes `best` the deeper folder of `session` that holds `path`, if one is
+  // deeper than it.
+  void KeepDeepestRoot(const SessionPage &session, const wxString &path,
+                       wxString &best) const;
+  // Open Resource: jumps to the file or the symbol that the user chose, in a
+  // file of `account`.
+  void JumpToSymbol(const Account &account, const LspWorkspaceSymbol &chosen);
+  // The page of the terminal pane of the active host while the focus is in it.
+  SessionPage *FindFocusedTerminalPage() const;
+  // The file that the commands of a file act on (Go to Line...): the one that
+  // shows, unless the focus is in the terminal pane below it.
+  FilePage *FindCommandFile() const;
   // The file of the editor with this ID, or null when it is not open.
   FilePage *FindFileByUID(FilePageUID uid) const;
   // Closes the files `keys` as one step: the views that follow the page that

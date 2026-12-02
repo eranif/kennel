@@ -903,11 +903,7 @@ wxBitmapBundle FilePage::GetTabIcon() const {
 }
 
 SessionHost *FilePage::GetHost() const {
-  // The parent of the page is the notebook of the host, not the host: that
-  // notebook is in the host.
-  const wxWindow *book = GetParent();
-  return book != nullptr ? dynamic_cast<SessionHost *>(book->GetParent())
-                         : nullptr;
+  return SessionHost::FindHostFrom(this);
 }
 
 wxString FilePage::GetDirectory() const {

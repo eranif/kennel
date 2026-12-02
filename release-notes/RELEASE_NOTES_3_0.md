@@ -287,8 +287,10 @@ Highlights:
 ### The editor
 
 - **Enter keeps the indentation.** A new line takes the indentation of the line above it, one step
-  more after a line that ends with `{` (or `:` in Python). Enter between `{` and `}` puts the `}`
-  on a line of its own.
+  more after a line that ends with `{` (or `:` in Python), and in C++ after a line that ends with
+  `)`, such as `if (x)`; a `{` typed there goes back under the `if`. Enter between `{` and `}`
+  puts the `}` on a line of its own, and a `}` typed first on its line lines up with the line of
+  its `{`.
 - **Indentation is detected from each file**: tabs or spaces, and a step of 2, 4 or 8 columns.
   **Edit → Default Indentation** sets what is used for a text that does not tell; until a step is
   chosen, each language has its own (4 for Python, 8 for a Makefile, 2 for the others). A
@@ -341,8 +343,9 @@ Highlights:
 
 ### Sessions: summary, refresh and broadcast
 
-- **File → Toggle Session Terminal** (F6) opens a terminal below the agent, on its machine and in
-  its folder.
+- **File → Toggle Session Terminal** (F6) opens a terminal below the session, on the machine of
+  its agent and in its folder. The session and its files share it: it stays below while a file
+  shows, and F6 works there too. While the focus is in it, Find searches that terminal.
 - **Duplicate with Summary...** in the menu of a session tab. The agent of the session writes a
   summary of its work on its machine, and a new session starts with it: the **Start Agent** dialog
   opens, the summary is written into the folder of the new session (never over a file that is

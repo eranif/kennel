@@ -80,6 +80,15 @@ private:
   // same wx ids as the toolbar tools (see kFirstClientToolId /
   // m_clientToolIds), so both share OnLaunchClient.
   void BuildMenuBar();
+  void BuildFileMenu(wxMenuBar *menuBar);
+  // The groups of items of the File menu.
+  void AppendAboutItem(wxMenu *fileMenu);
+  void AppendFileItems(wxMenu *fileMenu);
+  void AppendStartItems(wxMenu *fileMenu);
+  void AppendSessionTerminalItem(wxMenu *fileMenu);
+  void AppendRefreshItems(wxMenu *fileMenu);
+  void AppendSessionItems(wxMenu *fileMenu);
+  void AppendAllSessionsItems(wxMenu *fileMenu);
   // Adds the shortcut of the menu item with the same id to the tooltip of each
   // tool of the toolbar. Call it once the menu bar is set.
   void ShowShortcutsInToolTips();

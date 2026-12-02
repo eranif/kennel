@@ -34,7 +34,8 @@ constexpr long kDialogStyle = wxCAPTION;
 #endif
 } // namespace
 
-WorkspaceSymbolDlg::WorkspaceSymbolDlg(wxWindow *parent, SessionUID sessionUID)
+WorkspaceSymbolDlg::WorkspaceSymbolDlg(wxWindow *parent, SessionUID sessionUID,
+                                       const wxString &selected)
     : WorkspaceSymbolDlgBase(parent, wxID_ANY, _("Open Resource"),
                              wxDefaultPosition, wxDefaultSize, kDialogStyle),
       m_sessionUID(sessionUID), m_timer(this), m_answerTimer(this),
@@ -42,16 +43,11 @@ WorkspaceSymbolDlg::WorkspaceSymbolDlg(wxWindow *parent, SessionUID sessionUID)
   StyleControls();
   BindEvents();
   StartFileList();
-  SearchSelectedText();
+  SearchSelectedText(selected);
 }
 
-void WorkspaceSymbolDlg::SearchSelectedText() {
-  const IManager *manager = GetKennelManager();
-  if (manager == nullptr) {
-    return;
-  }
-  const wxString text = SearchBar::TextFromSelection(
-      manager->GetSelectedText().value_or(wxString{}));
+void WorkspaceSymbolDlg::SearchSelectedText(const wxString &selected) {
+  const wxString text = SearchBar::TextFromSelection(selected);
   if (text.empty()) {
     return;
   }

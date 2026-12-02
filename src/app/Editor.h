@@ -326,27 +326,63 @@ private:
   // action.
   void OnKeyDown(wxKeyEvent &event);
   void OnUpdateUI(wxStyledTextEvent &event);
-  // A new line (Enter) is indented: see IndentNewLine().
+  // A new line (Enter) is indented (IndentNewLine()), and a brace that is typed
+  // first on its line is put in its column (UnindentClosingBrace(),
+  // AlignOpeningBrace()).
   void OnCharAdded(wxStyledTextEvent &event);
-  // Gives the line of the caret the indentation of the line above it, one step
-  // more when that line opens a block (OpensBlock()), and puts the caret after
-  // it. Enter between `{` and `}` puts the `}` on a line of its own, at the
-  // indentation of the `{`.
+  // Gives the line of the caret the indentation of the line above it, and puts
+  // the caret after it. One step more when that line opens a block
+  // (OpensBlock()); in C++, when it ends with `)`, a step more than the line of
+  // its `(`.
   void IndentNewLine();
+  // IndentNewLine() after a line that opens a block. Enter between `{` and `}`
+  // puts the `}` on a line of its own, at the indentation of the `{`.
+  void IndentBlock(int line);
+  // IndentNewLine() after a line that ends with the `)` of the `(` at `paren`.
+  void IndentAfterParen(int line, int paren);
+  // C++: the `{` just typed, when it is the first of its line and the code
+  // before it ends with `)`, takes the indentation of the line of that `(`.
+  void AlignOpeningBrace();
+  // The line before `line` that has code (not blank, not only a comment of
+  // C++); -1 when there is none.
+  int FindPreviousCodeLine(int line);
+  // The indentation of the line of the position `pos`.
+  int GetIndentationAt(int pos) const;
+  // Whether `line` is of a directive of the preprocessor: its first line, or
+  // one that continues it.
+  bool IsInDirective(int line) const;
+  // Whether `line` goes on in the next one: it ends with `\`.
+  bool IsContinued(int line) const;
+  // The `}` just typed, when it is the first of its line, takes the
+  // indentation of the line of its `{`.
+  void UnindentClosingBrace();
+  // The position of the brace that matches the one at `pos`; -1 when there is
+  // none.
+  int FindMatchingBrace(int pos);
+  // C++: the position of the `(` of the `)` that ends `line`; -1 when it does
+  // not end so, and for a line of a directive of the preprocessor.
+  int FindOpenParenOfLineEnd(int line);
   // Gives `line` an indentation of `columns`, and puts the caret after it.
   void SetIndentAndCaret(int line, int columns);
   // The columns of a step: the width of a tab when the indent is not set (0).
   int GetIndentStep() const;
-  // Whether `line` opens a block: its text (without the spaces at its end)
-  // ends with `{`, or with `:` in Python (not in a comment).
+  // Whether `line` opens a block: its text (without the spaces at its end, and
+  // in C++ without a comment there) ends with `{`, or with `:` in Python (not
+  // in a comment).
   bool OpensBlock(int line);
+  // The position of the last character of `line` that is not a space, a tab or
+  // in a comment of C++; -1 when there is none.
+  int GetLastCxxCodePosition(int line);
+  // Whether the character at `pos` is in a comment of C++.
+  bool IsCxxComment(int pos);
+  // Has the lexer style the text up to `pos`, if it did not yet.
+  void StyleThrough(int pos);
   // Whether the text of `line` (after its indentation) starts with `}`.
   bool ClosesBlock(int line) const;
   // The position of the last character of `line` that is not a space or a tab;
   // -1 when there is none.
   int GetLastCharPosition(int line) const;
-  // Whether the character at `pos` is in a comment of Python. The text up to it
-  // is styled first.
+  // Whether the character at `pos` is in a comment of Python.
   bool IsPythonComment(int pos);
   // The end of a line, as the editor makes it (GetEOLMode()).
   wxString GetEolText() const;

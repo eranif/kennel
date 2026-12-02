@@ -97,29 +97,13 @@ SessionBasePage::SessionBasePage(wxWindow *parent, wxWindowID id,
   wxBoxSizer *boxSizer1 = new wxBoxSizer(wxVERTICAL);
   this->SetSizer(boxSizer1);
 
-  m_splitterMain = new wxSplitterWindow(
+  m_splitterReviewBuddy = new wxSplitterWindow(
       this, wxID_ANY, wxDefaultPosition, wxDLG_UNIT(this, wxSize(-1, -1)),
       wxSP_LIVE_UPDATE | wxSP_NO_XP_THEME | wxSP_3DSASH);
-  m_splitterMain->SetSashGravity(0.5);
-  m_splitterMain->SetMinimumPaneSize(150);
-
-  boxSizer1->Add(m_splitterMain, 1, wxEXPAND, WXC_FROM_DIP(5));
-
-  m_splitterPageSession =
-      new wxPanel(m_splitterMain, wxID_ANY, wxDefaultPosition,
-                  wxDLG_UNIT(m_splitterMain, wxSize(-1, -1)), wxTAB_TRAVERSAL);
-
-  wxBoxSizer *boxSizer679 = new wxBoxSizer(wxVERTICAL);
-  m_splitterPageSession->SetSizer(boxSizer679);
-
-  m_splitterReviewBuddy =
-      new wxSplitterWindow(m_splitterPageSession, wxID_ANY, wxDefaultPosition,
-                           wxDLG_UNIT(m_splitterPageSession, wxSize(-1, -1)),
-                           wxSP_LIVE_UPDATE | wxSP_NO_XP_THEME | wxSP_3DSASH);
   m_splitterReviewBuddy->SetSashGravity(0.5);
   m_splitterReviewBuddy->SetMinimumPaneSize(10);
 
-  boxSizer679->Add(m_splitterReviewBuddy, 1, wxEXPAND, WXC_FROM_DIP(5));
+  boxSizer1->Add(m_splitterReviewBuddy, 1, wxEXPAND, WXC_FROM_DIP(5));
 
   m_agentPanel = new wxPanel(m_splitterReviewBuddy, wxID_ANY, wxDefaultPosition,
                              wxDLG_UNIT(m_splitterReviewBuddy, wxSize(-1, -1)),
@@ -136,14 +120,6 @@ SessionBasePage::SessionBasePage(wxWindow *parent, wxWindowID id,
   wxBoxSizer *boxSizer686 = new wxBoxSizer(wxVERTICAL);
   m_reviewBuddyPanel->SetSizer(boxSizer686);
 
-  m_temrinalPanel =
-      new wxPanel(m_splitterMain, wxID_ANY, wxDefaultPosition,
-                  wxDLG_UNIT(m_splitterMain, wxSize(-1, -1)), wxTAB_TRAVERSAL);
-  m_splitterMain->SplitHorizontally(m_splitterPageSession, m_temrinalPanel, 0);
-
-  wxBoxSizer *boxSizer687 = new wxBoxSizer(wxVERTICAL);
-  m_temrinalPanel->SetSizer(boxSizer687);
-
   SetName(wxT("SessionBasePage"));
   SetSize(wxDLG_UNIT(this, wxSize(500, 500)));
   if (GetSizer()) {
@@ -152,6 +128,52 @@ SessionBasePage::SessionBasePage(wxWindow *parent, wxWindowID id,
 }
 
 SessionBasePage::~SessionBasePage() {}
+
+SessionHostBase::SessionHostBase(wxWindow *parent, wxWindowID id,
+                                 const wxPoint &pos, const wxSize &size,
+                                 long style)
+    : wxPanel(parent, id, pos, size, style) {
+  if (!bBitmapLoaded) {
+    // We need to initialise the default bitmap handler
+    wxXmlResource::Get()->AddHandler(new wxBitmapXmlHandler);
+    wxCrafterFiTVkcInitBitmapResources();
+    bBitmapLoaded = true;
+  }
+
+  wxBoxSizer *boxSizerHost = new wxBoxSizer(wxVERTICAL);
+  this->SetSizer(boxSizerHost);
+
+  m_splitterTerminal = new wxSplitterWindow(
+      this, wxID_ANY, wxDefaultPosition, wxDLG_UNIT(this, wxSize(-1, -1)),
+      wxSP_LIVE_UPDATE | wxSP_NO_XP_THEME | wxSP_3DSASH);
+  m_splitterTerminal->SetSashGravity(0.5);
+  m_splitterTerminal->SetMinimumPaneSize(150);
+
+  boxSizerHost->Add(m_splitterTerminal, 1, wxEXPAND, WXC_FROM_DIP(5));
+
+  m_pagesPanel = new wxPanel(m_splitterTerminal, wxID_ANY, wxDefaultPosition,
+                             wxDLG_UNIT(m_splitterTerminal, wxSize(-1, -1)),
+                             wxTAB_TRAVERSAL);
+
+  wxBoxSizer *boxSizerPages = new wxBoxSizer(wxVERTICAL);
+  m_pagesPanel->SetSizer(boxSizerPages);
+
+  m_terminalPanel = new wxPanel(m_splitterTerminal, wxID_ANY, wxDefaultPosition,
+                                wxDLG_UNIT(m_splitterTerminal, wxSize(-1, -1)),
+                                wxTAB_TRAVERSAL);
+  m_splitterTerminal->SplitHorizontally(m_pagesPanel, m_terminalPanel, 0);
+
+  wxBoxSizer *boxSizerTerminal = new wxBoxSizer(wxVERTICAL);
+  m_terminalPanel->SetSizer(boxSizerTerminal);
+
+  SetName(wxT("SessionHostBase"));
+  SetSize(wxDLG_UNIT(this, wxSize(500, 500)));
+  if (GetSizer()) {
+    GetSizer()->Fit(this);
+  }
+}
+
+SessionHostBase::~SessionHostBase() {}
 
 MainViewBase::MainViewBase(wxWindow *parent, wxWindowID id, const wxPoint &pos,
                            const wxSize &size, long style)

@@ -30,15 +30,19 @@
 // holds it, come first, and a file or a symbol of the same rank stay in the
 // order they came. Up / Down / Page Up / Page Down move in the list, Enter
 // chooses and Esc closes. It has no buttons. The search box starts with the
-// text that is selected in the page that shows.
+// text that was selected when the dialog was asked for.
 //
 // A dialog, not a popup: a popup window does not get the keyboard on macOS.
 class WorkspaceSymbolDlg : public WorkspaceSymbolDlgBase {
 public:
   // `sessionUID` is the session (ISession::GetSessionUID()) that was showing:
   // its folder is listed, and its language server is asked. It is found again
-  // when it is needed: the session may be closed meanwhile.
-  WorkspaceSymbolDlg(wxWindow *parent, SessionUID sessionUID);
+  // when it is needed: the session may be closed meanwhile. `selected` is the
+  // selected text (IManager::GetSelectedText()), or empty: it is read before
+  // the dialog exists, which takes the focus, and the focus says what text is
+  // the selected one.
+  WorkspaceSymbolDlg(wxWindow *parent, SessionUID sessionUID,
+                     const wxString &selected);
   ~WorkspaceSymbolDlg() override;
 
   // What the user chose (a symbol, or a file: LspWorkspaceSymbol::isFile); null
@@ -74,10 +78,9 @@ private:
   IEditor *FindSymbolEditor() const;
   // Starts the listing of the files of the folder of the session.
   void StartFileList();
-  // Searches the text that is selected in the page that shows (a file or a
-  // terminal: IManager::GetSelectedText()), its first line. It is selected in
-  // the search box, so that typing replaces it.
-  void SearchSelectedText();
+  // Searches the first line of `selected`, if it has one. It is selected in the
+  // search box, so that typing replaces it.
+  void SearchSelectedText(const wxString &selected);
   // Says in the status bar that the files could not be listed.
   void ShowFilesError(const wxString &why) const;
   FileEntry MakeFileEntry(const wxString &path) const;

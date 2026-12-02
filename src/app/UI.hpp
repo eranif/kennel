@@ -72,26 +72,38 @@
 
 class SessionBasePage : public wxPanel {
 protected:
-  wxSplitterWindow *m_splitterMain;
-  wxPanel *m_splitterPageSession;
   wxSplitterWindow *m_splitterReviewBuddy;
   wxPanel *m_agentPanel;
   wxPanel *m_reviewBuddyPanel;
-  wxPanel *m_temrinalPanel;
 
 protected:
 public:
   wxPanel *GetAgentPanel() { return m_agentPanel; }
   wxPanel *GetReviewBuddyPanel() { return m_reviewBuddyPanel; }
   wxSplitterWindow *GetSplitterReviewBuddy() { return m_splitterReviewBuddy; }
-  wxPanel *GetSplitterPageSession() { return m_splitterPageSession; }
-  wxPanel *GetTemrinalPanel() { return m_temrinalPanel; }
-  wxSplitterWindow *GetSplitterMain() { return m_splitterMain; }
   SessionBasePage(wxWindow *parent, wxWindowID id = wxID_ANY,
                   const wxPoint &pos = wxDefaultPosition,
                   const wxSize &size = wxSize(500, 500),
                   long style = wxTAB_TRAVERSAL);
   virtual ~SessionBasePage();
+};
+
+class SessionHostBase : public wxPanel {
+protected:
+  wxSplitterWindow *m_splitterTerminal;
+  wxPanel *m_pagesPanel;
+  wxPanel *m_terminalPanel;
+
+protected:
+public:
+  wxPanel *GetPagesPanel() { return m_pagesPanel; }
+  wxPanel *GetTerminalPanel() { return m_terminalPanel; }
+  wxSplitterWindow *GetSplitterTerminal() { return m_splitterTerminal; }
+  SessionHostBase(wxWindow *parent, wxWindowID id = wxID_ANY,
+                  const wxPoint &pos = wxDefaultPosition,
+                  const wxSize &size = wxSize(500, 500),
+                  long style = wxTAB_TRAVERSAL);
+  virtual ~SessionHostBase();
 };
 
 class MainViewBase : public wxPanel {

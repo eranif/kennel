@@ -1,18 +1,20 @@
 #pragma once
 
+#include "UI.hpp"
 #include "core/Account.h"
 #include "core/FilePageUID.h"
 #include "core/UiPrefs.h"
 
 #include <optional>
 #include <vector>
-#include <wx/panel.h>
 
 class FilePage;
 class SessionPage;
 class wxAuiNotebook;
 class wxAuiNotebookEvent;
 class wxMenu;
+class wxPaintEvent;
+class wxSplitterEvent;
 
 // Sent by a host when the user chooses a tab of its inner notebook. The event
 // object is the page of the tab (a SessionPage or a FilePage). It is processed
@@ -28,11 +30,30 @@ wxDECLARE_EVENT(wxEVT_SESSIONHOST_PAGE_SHOWN, wxCommandEvent);
 // The inner tab bar is shown only while the session has a file (see
 // UpdateTabBar()): the SessionPage is a page of the notebook from the start, so
 // nothing is moved when the first file comes.
-class SessionHost : public wxPanel {
+//
+// Below the notebook is the terminal pane of the session, shared by the session
+// and its files (the splitter and its panels are the ones of the base,
+// wxCrafter).
+class SessionHost : public SessionHostBase {
 public:
   explicit SessionHost(wxWindow *parent);
   ~SessionHost() override;
 
+  // The host that holds `page`, found through its parents; null when none
+  // does.
+  static SessionHost *FindHostFrom(const wxWindow *page);
+  // Whether the session of this host can have the terminal pane.
+  bool CanToggleTerminalPane() const;
+  // The terminal pane, shown or hidden: the first time it creates the terminal
+  // and shows the pane, then it hides it (the terminal goes on running) and
+  // shows it again.
+  void ToggleTerminalPane();
+  // The page of the terminal pane (a SessionPage::Clone()), or null.
+  SessionPage *GetTerminalPage() const;
+  // The page of the terminal pane while the focus is in it; null otherwise.
+  SessionPage *FindFocusedTerminalPage() const;
+  // The terminal of the pane ended: destroys its page and closes the pane.
+  void CloseTerminalPage();
   // The window that the pages of this host (the session, its files) are made
   // with.
   wxWindow *GetPageParent() const;
@@ -79,8 +100,9 @@ public:
   // The focus goes to the page that shows (the terminal of the session, the
   // editor of a file), not to the notebook.
   void SetFocus() override;
-  // The selected text of the page that shows (a file, or the terminal of the
-  // session), or nullopt when nothing is selected.
+  // The selected text of the terminal pane while the focus is in it, else of
+  // the page that shows (a file, or the terminal of the session); nullopt when
+  // nothing is selected.
   std::optional<wxString> GetSelectedText() const;
 
 private:
@@ -120,6 +142,32 @@ private:
   // The user chose a tab: the main notebook is told
   // (wxEVT_SESSIONHOST_PAGE_SHOWN).
   void OnPageChanged(wxAuiNotebookEvent &event);
+
+  // The steps of the constructor.
+  void CreateBook();
+  void BindBookEvents();
+  void PrepareTerminalSplitter();
+  // The pane that the session had (Session::terminalPane), shown or hidden.
+  void RestoreTerminalPane();
+  // Shows or hides the pane, and makes its terminal if there is none: after
+  // the pane is shown, so that it has its size. `focus` gives the focus to what
+  // is in front: the terminal of the pane, or the page when the pane is hidden.
+  void SetTerminalPane(bool shown, bool focus);
+  // Splits or unsplits the splitter of the pane.
+  void ShowTerminalPanel(bool shown);
+  // Makes the terminal of the pane. Does nothing when there is one. A terminal
+  // that cannot be made closes the pane.
+  void CreateTerminalPage(bool focus);
+  void AddTerminalPage(SessionPage *page, bool focus);
+  void FocusTerminalPane(bool shown);
+  // The focus goes to the page of the notebook that shows.
+  void FocusCurrentPage();
+  // Tells the session what the pane is, for the workspace.
+  void SaveTerminalPane();
+  // The pane has the background of the terminal theme.
+  void ColourTerminalPane(const wxColour &colour);
+  void OnSplitterPaint(wxPaintEvent &event);
+  void OnSashChanged(wxSplitterEvent &event);
 
   wxAuiNotebook *m_book{nullptr};
   bool m_closing{false}; // A request in flight: nothing else holds it

@@ -50,7 +50,7 @@ struct Session {
   // agent says where it runs.
   wxString remoteHost;
   wxString remoteUser;
-  // The terminal in the bottom pane of an agent session (SessionPage::
+  // The terminal in the bottom pane of an agent session (SessionHost::
   // ToggleTerminalPane()): whether it has one, and whether the pane is shown.
   // Saved, so that a restored session has the pane it had (in tmux, its
   // terminal attaches to the tmux session that it had: "<tmuxName>-terminal").

@@ -17,9 +17,11 @@
 #include <algorithm>
 #include <wx/aui/auibook.h>
 #include <wx/clipbrd.h>
+#include <wx/dcbuffer.h>
 #include <wx/menu.h>
 #include <wx/settings.h>
 #include <wx/sizer.h>
+#include <wx/splitter.h>
 #include <wx/wupdlock.h>
 
 wxDEFINE_EVENT(wxEVT_SESSIONHOST_PAGE_SHOWN, wxCommandEvent);
@@ -29,19 +31,30 @@ const int kIdCopyNativePath = wxWindow::NewControlId();
 const int kIdCloseOtherFiles = wxWindow::NewControlId();
 } // namespace
 
-SessionHost::SessionHost(wxWindow *parent) : wxPanel(parent) {
-  SetSizer(new wxBoxSizer(wxVERTICAL));
+SessionHost::SessionHost(wxWindow *parent) : SessionHostBase(parent) {
+  CreateBook();
+  PrepareTerminalSplitter();
+  ApplyPrefs(AppManager::Get().GetPrefs().tabHeight);
+  UpdateTabBar();
+  BindBookEvents();
+  EventNotifier::Get()->Bind(wxEVT_THEME_APPLIED, &SessionHost::OnThemeApplied,
+                             this);
+  EventNotifier::Get()->Bind(wxEVT_APP_TAB_HEIGHT, &SessionHost::OnTabHeight,
+                             this);
+}
+
+void SessionHost::CreateBook() {
   // The tabs stay at the top; they can be moved, but not dragged out of the
   // notebook (no wxAUI_NB_TAB_SPLIT). No X on a tab: a middle click closes one,
   // and the bar has one X for the tab that is selected.
   m_book = new wxAuiNotebook(
-      this, wxID_ANY, wxDefaultPosition, wxDefaultSize,
+      GetPagesPanel(), wxID_ANY, wxDefaultPosition, wxDefaultSize,
       wxAUI_NB_TOP | wxAUI_NB_TAB_MOVE | wxAUI_NB_MIDDLE_CLICK_CLOSE |
           wxAUI_NB_WINDOWLIST_BUTTON | wxAUI_NB_SCROLL_BUTTONS);
-  GetSizer()->Add(m_book, wxSizerFlags(1).Expand());
-  ApplyPrefs(AppManager::Get().GetPrefs().tabHeight);
-  UpdateTabBar();
+  GetPagesPanel()->GetSizer()->Add(m_book, wxSizerFlags(1).Expand());
+}
 
+void SessionHost::BindBookEvents() {
   m_book->Bind(wxEVT_AUINOTEBOOK_PAGE_CLOSE, &SessionHost::OnPageClose, this);
   m_book->Bind(wxEVT_AUINOTEBOOK_TAB_RIGHT_UP, &SessionHost::OnTabContextMenu,
                this);
@@ -51,10 +64,39 @@ SessionHost::SessionHost(wxWindow *parent) : wxPanel(parent) {
   // selects the page that the focus went into; not skipped, so a focus never
   // changes the selected page.
   m_book->Bind(wxEVT_CHILD_FOCUS, &SessionHost::OnChildFocus, this);
-  EventNotifier::Get()->Bind(wxEVT_THEME_APPLIED, &SessionHost::OnThemeApplied,
-                             this);
-  EventNotifier::Get()->Bind(wxEVT_APP_TAB_HEIGHT, &SessionHost::OnTabHeight,
-                             this);
+}
+
+void SessionHost::PrepareTerminalSplitter() {
+  // Closed until it is used.
+  GetSplitterTerminal()->Unsplit(GetTerminalPanel());
+#ifndef __WXMAC__
+  GetSplitterTerminal()->Bind(wxEVT_PAINT, &SessionHost::OnSplitterPaint, this);
+  GetSplitterTerminal()->Bind(wxEVT_SPLITTER_SASH_POS_CHANGED,
+                              &SessionHost::OnSashChanged, this);
+#endif
+}
+
+void SessionHost::OnSplitterPaint(wxPaintEvent &) {
+  wxAutoBufferedPaintDC dc{GetSplitterTerminal()};
+  const auto colour = wxSystemSettings::GetColour(wxSYS_COLOUR_BTNSHADOW);
+  dc.SetPen(colour);
+  dc.SetBrush(colour);
+  dc.DrawRectangle(GetSplitterTerminal()->GetClientRect());
+}
+
+void SessionHost::OnSashChanged(wxSplitterEvent &event) {
+  event.Skip();
+  GetSplitterTerminal()->Refresh();
+}
+
+SessionHost *SessionHost::FindHostFrom(const wxWindow *page) {
+  for (wxWindow *window = page->GetParent(); window != nullptr;
+       window = window->GetParent()) {
+    if (auto *host = dynamic_cast<SessionHost *>(window)) {
+      return host;
+    }
+  }
+  return nullptr;
 }
 
 SessionHost::~SessionHost() {
@@ -94,6 +136,10 @@ void SessionHost::AddSessionPage(SessionPage *page) {
   m_book->AddPage(page, label, /*select=*/false);
   m_book->SetPageToolTip(m_book->FindPage(page), label);
   UpdateTabBar();
+  if (page->GetSession().terminalPane) {
+    // After the page is in the main notebook.
+    CallAfter(&SessionHost::RestoreTerminalPane);
+  }
 }
 
 void SessionHost::UpdateSessionTab() {
@@ -298,12 +344,155 @@ void SessionHost::SetFocus() {
   wxPanel::SetFocus();
 }
 
+bool SessionHost::CanToggleTerminalPane() const {
+  const SessionPage *session = GetSessionPage();
+  return session != nullptr && session->CanToggleTerminalPane();
+}
+
+void SessionHost::ToggleTerminalPane() {
+  if (!CanToggleTerminalPane()) {
+    return;
+  }
+  // Shown: hide it. Otherwise show it.
+  SetTerminalPane(GetTerminalPage() == nullptr ||
+                      !GetSplitterTerminal()->IsSplit(),
+                  /*focus=*/true);
+}
+
+SessionPage *SessionHost::GetTerminalPage() const {
+  for (wxWindow *child : m_terminalPanel->GetChildren()) {
+    if (auto *page = dynamic_cast<SessionPage *>(child)) {
+      return page;
+    }
+  }
+  return nullptr;
+}
+
+SessionPage *SessionHost::FindFocusedTerminalPage() const {
+  SessionPage *page = GetTerminalPage();
+  wxWindow *focus = wxWindow::FindFocus();
+  const bool inside = page != nullptr && focus != nullptr &&
+                      (focus == page || page->IsDescendant(focus));
+  return inside ? page : nullptr;
+}
+
+void SessionHost::RestoreTerminalPane() {
+  const SessionPage *session = GetSessionPage();
+  if (session != nullptr && session->CanToggleTerminalPane()) {
+    SetTerminalPane(session->GetSession().terminalPaneShown, /*focus=*/false);
+  }
+}
+
+void SessionHost::SetTerminalPane(bool shown, bool focus) {
+  ShowTerminalPanel(shown);
+  if (GetTerminalPage() == nullptr) {
+    if (shown) {
+      // Deferred: the pane has its size once the window has laid it out.
+      CallAfter(&SessionHost::CreateTerminalPage, focus);
+    } else {
+      CreateTerminalPage(/*focus=*/false);
+    }
+    return;
+  }
+  if (focus) {
+    FocusTerminalPane(shown);
+  }
+  SaveTerminalPane();
+}
+
+void SessionHost::ShowTerminalPanel(bool shown) {
+  wxSplitterWindow *splitter = GetSplitterTerminal();
+  if (shown && !splitter->IsSplit()) {
+    // Half each: the default position is the one of the last unsplit.
+    splitter->SplitHorizontally(
+        GetPagesPanel(), GetTerminalPanel(),
+        (splitter->GetClientSize().y - splitter->GetSashSize()) / 2);
+    GetTerminalPanel()->Layout();
+  } else if (!shown && splitter->IsSplit()) {
+    splitter->Unsplit(GetTerminalPanel());
+  }
+}
+
+void SessionHost::CreateTerminalPage(bool focus) {
+  SessionPage *session = GetSessionPage();
+  if (session == nullptr || GetTerminalPage() != nullptr) {
+    return; // Asked twice before the first one ran
+  }
+  SessionPage *page = session->Clone(GetTerminalPanel());
+  if (page->GetTerminal() == nullptr) {
+    // The terminal could not be made: no empty page in the pane.
+    page->Destroy();
+    ShowTerminalPanel(false);
+    SaveTerminalPane();
+    return;
+  }
+  AddTerminalPage(page, focus);
+}
+
+void SessionHost::AddTerminalPage(SessionPage *page, bool focus) {
+  GetTerminalPanel()->GetSizer()->Add(page, wxSizerFlags(1).Expand());
+  GetTerminalPanel()->Layout();
+  if (focus && GetSplitterTerminal()->IsSplit()) {
+    page->SetFocus();
+  }
+  SaveTerminalPane();
+}
+
+void SessionHost::CloseTerminalPage() {
+  SessionPage *page = GetTerminalPage();
+  if (page == nullptr) {
+    return;
+  }
+  ShowTerminalPanel(false);
+  page->Destroy();
+  FocusCurrentPage();
+  SaveTerminalPane();
+}
+
+void SessionHost::FocusTerminalPane(bool shown) {
+  if (!shown) {
+    FocusCurrentPage();
+  } else if (SessionPage *page = GetTerminalPage()) {
+    page->SetFocus();
+  }
+}
+
+void SessionHost::FocusCurrentPage() {
+  if (!IsShownOnScreen()) {
+    return; // The focus stays in the session that the user is in
+  }
+  if (auto *file = dynamic_cast<FilePage *>(GetCurrentPage())) {
+    file->FocusEditor();
+  } else {
+    SetFocus();
+  }
+}
+
+void SessionHost::SaveTerminalPane() {
+  if (SessionPage *session = GetSessionPage()) {
+    const bool has = GetTerminalPage() != nullptr;
+    session->SaveTerminalPaneState(has,
+                                   has && GetSplitterTerminal()->IsSplit());
+  }
+}
+
+void SessionHost::ColourTerminalPane(const wxColour &colour) {
+  for (wxWindow *window : {static_cast<wxWindow *>(GetTerminalPanel()),
+                           static_cast<wxWindow *>(GetSplitterTerminal())}) {
+    window->SetBackgroundColour(colour);
+    window->Refresh();
+  }
+}
+
 void SessionHost::UpdateTabBar() {
   // 0 hides the bar, -1 gives it the height of its tabs.
   m_book->SetTabCtrlHeight(GetFiles().empty() ? 0 : -1);
 }
 
 std::optional<wxString> SessionHost::GetSelectedText() const {
+  if (const SessionPage *pane = FindFocusedTerminalPage()) {
+    return pane->GetSelectedText();
+  }
   auto *curpage = GetCurrentPage();
   if (curpage == nullptr) {
     return std::nullopt;
@@ -331,6 +520,7 @@ void SessionHost::ApplyPrefs(TabHeight height) {
   // The notebook takes the art and owns it.
   m_book->SetArtProvider(art);
   m_book->Refresh();
+  ColourTerminalPane(theme.bg);
 }
 
 void SessionHost::OnThemeApplied(wxCommandEvent &event) {

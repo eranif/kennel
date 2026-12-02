@@ -2506,7 +2506,7 @@ bool MainNotebook::CanRefreshCurrent() const {
 }
 
 void MainNotebook::GotoLine() {
-  auto *file = dynamic_cast<FilePage *>(GetCurrentPage());
+  FilePage *file = FindCommandFile();
   if (file == nullptr) {
     return;
   }
@@ -2521,38 +2521,36 @@ void MainNotebook::GotoLine() {
   m_gotoBar->SetInitialText(":");
 }
 
-bool MainNotebook::CanGotoLine() const {
-  return dynamic_cast<FilePage *>(GetCurrentPage()) != nullptr;
-}
+bool MainNotebook::CanGotoLine() const { return FindCommandFile() != nullptr; }
 
 void MainNotebook::FindDefinition() {
-  if (auto *file = dynamic_cast<FilePage *>(GetCurrentPage())) {
+  if (FilePage *file = FindCommandFile()) {
     file->FindDefinition();
   }
 }
 
 void MainNotebook::FindReferences() {
-  if (auto *file = dynamic_cast<FilePage *>(GetCurrentPage())) {
+  if (FilePage *file = FindCommandFile()) {
     file->FindReferences();
   }
 }
 
 bool MainNotebook::CanFindReferences() const {
-  return dynamic_cast<FilePage *>(GetCurrentPage()) != nullptr;
+  return FindCommandFile() != nullptr;
 }
 
 bool MainNotebook::CanFindDefinition() const {
-  return dynamic_cast<FilePage *>(GetCurrentPage()) != nullptr;
+  return FindCommandFile() != nullptr;
 }
 
 void MainNotebook::ShowOutline() {
-  if (auto *file = dynamic_cast<FilePage *>(GetCurrentPage())) {
+  if (FilePage *file = FindCommandFile()) {
     file->ShowOutline();
   }
 }
 
 bool MainNotebook::CanShowOutline() const {
-  return dynamic_cast<FilePage *>(GetCurrentPage()) != nullptr;
+  return FindCommandFile() != nullptr;
 }
 
 void MainNotebook::ShowWorkspaceSymbols() {
@@ -2563,13 +2561,18 @@ void MainNotebook::ShowWorkspaceSymbols() {
   }
   // A copy: the dialog runs events, and the session may be closed meanwhile.
   const Account account = session->GetAccount();
-  WorkspaceSymbolDlg dlg(GetMainFrame(), session->GetSessionUID());
-  if (dlg.ShowModal() != wxID_OK || dlg.GetChosen() == nullptr) {
-    return;
+  // Read before the dialog exists: it takes the focus.
+  const wxString selected = manager->GetSelectedText().value_or(wxString{});
+  WorkspaceSymbolDlg dlg(GetMainFrame(), session->GetSessionUID(), selected);
+  if (dlg.ShowModal() == wxID_OK && dlg.GetChosen() != nullptr) {
+    JumpToSymbol(account, *dlg.GetChosen());
   }
+}
+
+void MainNotebook::JumpToSymbol(const Account &account,
+                                const LspWorkspaceSymbol &chosen) {
   // A jump: the user can come back to where they were (a file; a session page
   // has no place). The name of a symbol is selected; a file opens at its top.
-  const LspWorkspaceSymbol &chosen = *dlg.GetChosen();
   JumpTo(GetCurrentPlace(), account,
          {chosen.path, chosen.symbol.line, chosen.symbol.column, 0,
           !chosen.isFile});
@@ -3464,47 +3467,68 @@ bool IsInsideFolder(const wxString &dir, const wxString &path,
 } // namespace
 
 SearchablePage *MainNotebook::GetSearchablePage() const {
+  if (SessionPage *pane = FindFocusedTerminalPage()) {
+    return pane;
+  }
   return dynamic_cast<SearchablePage *>(GetCurrentPage());
 }
 
+SessionPage *MainNotebook::FindFocusedTerminalPage() const {
+  const SessionHost *host = GetActiveHost();
+  return host != nullptr ? host->FindFocusedTerminalPage() : nullptr;
+}
+
+FilePage *MainNotebook::FindCommandFile() const {
+  return FindFocusedTerminalPage() == nullptr
+             ? dynamic_cast<FilePage *>(GetCurrentPage())
+             : nullptr;
+}
+
 SearchTarget MainNotebook::GetSearchTarget() const {
-  const SearchablePage *page = GetSearchablePage();
+  // Of the page that shows, also while the focus is in the terminal pane.
+  const auto *page = dynamic_cast<const SearchablePage *>(GetCurrentPage());
   if (page == nullptr) {
     return {Account::LocalHost(), wxString()};
   }
   SearchTarget target = page->GetSearchTarget();
-  const auto *file = dynamic_cast<const FilePage *>(GetCurrentPage());
-  if (file == nullptr) {
-    return target;
+  if (const auto *file = dynamic_cast<const FilePage *>(GetCurrentPage())) {
+    // A file is most likely part of a workspace. None: the folder of the file.
+    const wxString folder =
+        FindWorkspaceFolder(target.account, file->GetAccountPath());
+    if (!folder.empty()) {
+      target.folder = folder;
+    }
   }
-  // A file is most likely part of a workspace: the working folder of a session
-  // (or the folder of its file explorer) that holds it, on the same account.
-  // The deepest one is the closest. None: the folder of the file.
-  const wxString path = file->GetAccountPath();
+  return target;
+}
+
+wxString MainNotebook::FindWorkspaceFolder(const Account &account,
+                                           const wxString &path) const {
+  wxString best;
+  for (const SessionPage *session : GetSessions()) {
+    if (session->GetAccount().GetId() == account.GetId()) {
+      KeepDeepestRoot(*session, path, best);
+    }
+  }
+  return best;
+}
+
+void MainNotebook::KeepDeepestRoot(const SessionPage &session,
+                                   const wxString &path, wxString &best) const {
+  const Account account = session.GetAccount();
 #ifdef __WXMSW__
-  const bool ignoreCase = target.account.IsLocalHost();
+  const bool ignoreCase = account.IsLocalHost();
 #else
   const bool ignoreCase = false;
 #endif
-  wxString best;
-  for (const SessionPage *session : GetSessions()) {
-    const Account account = session->GetAccount();
-    if (account.GetId() != target.account.GetId()) {
-      continue;
-    }
-    for (const wxString &root :
-         {account.GetRootDir(), session->GetSession().sideDir}) {
-      if (IsWorkspaceRoot(root, target.account.IsLocalHost()) &&
-          IsInsideFolder(root, path, ignoreCase) &&
-          Unixish(root).length() > Unixish(best).length()) {
-        best = root;
-      }
+  for (const wxString &root :
+       {account.GetRootDir(), session.GetSession().sideDir}) {
+    if (IsWorkspaceRoot(root, account.IsLocalHost()) &&
+        IsInsideFolder(root, path, ignoreCase) &&
+        Unixish(root).length() > Unixish(best).length()) {
+      best = root;
     }
   }
-  if (!best.empty()) {
-    target.folder = best;
-  }
-  return target;
 }
 
 void MainNotebook::ShowFind() {

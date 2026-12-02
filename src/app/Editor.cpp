@@ -1433,6 +1433,10 @@ void Editor::OnCharAdded(wxStyledTextEvent &event) {
   const int ch = event.GetKey();
   if (ch == '\n' || (ch == '\r' && m_ctrl->GetEOLMode() == wxSTC_EOL_CR)) {
     IndentNewLine();
+  } else if (ch == '}') {
+    UnindentClosingBrace();
+  } else if (ch == '{') {
+    AlignOpeningBrace();
   }
 }
 
@@ -1455,16 +1459,101 @@ void Editor::IndentNewLine() {
   if (line == 0) {
     return;
   }
-  const int indent = m_ctrl->GetLineIndentation(line - 1);
-  if (!OpensBlock(line - 1)) {
-    SetIndentAndCaret(line, indent);
+  if (OpensBlock(line - 1)) {
+    IndentBlock(line);
     return;
   }
+  if (const int paren = FindOpenParenOfLineEnd(line - 1); paren >= 0) {
+    IndentAfterParen(line, paren);
+    return;
+  }
+  SetIndentAndCaret(line, m_ctrl->GetLineIndentation(line - 1));
+}
+
+void Editor::IndentBlock(int line) {
+  const int indent = m_ctrl->GetLineIndentation(line - 1);
   if (ClosesBlock(line)) {
     m_ctrl->InsertText(m_ctrl->GetLineIndentPosition(line), GetEolText());
     m_ctrl->SetLineIndentation(line + 1, indent);
   }
   SetIndentAndCaret(line, indent + GetIndentStep());
+}
+
+void Editor::IndentAfterParen(int line, int paren) {
+  // A step from the line of the `(` (the `if` of a condition of many lines). A
+  // `{` that the new line starts with stays in the column of that line.
+  const bool brace =
+      m_ctrl->GetCharAt(m_ctrl->GetLineIndentPosition(line)) == '{';
+  SetIndentAndCaret(line,
+                    GetIndentationAt(paren) + (brace ? 0 : GetIndentStep()));
+}
+
+void Editor::AlignOpeningBrace() {
+  const int pos = m_ctrl->GetCurrentPos() - 1; // The `{` that was typed
+  const int line = m_ctrl->LineFromPosition(pos);
+  if (m_lang != EditorLang::kCxx ||
+      pos != m_ctrl->GetLineIndentPosition(line)) {
+    return; // Not the first of its line
+  }
+  const int previous = FindPreviousCodeLine(line);
+  const int paren = previous >= 0 ? FindOpenParenOfLineEnd(previous) : -1;
+  if (paren >= 0) {
+    m_ctrl->SetLineIndentation(line, GetIndentationAt(paren));
+  }
+}
+
+int Editor::FindPreviousCodeLine(int line) {
+  for (int previous = line - 1; previous >= 0; --previous) {
+    if (GetLastCxxCodePosition(previous) >= 0) {
+      return previous;
+    }
+  }
+  return -1;
+}
+
+int Editor::GetIndentationAt(int pos) const {
+  return m_ctrl->GetLineIndentation(m_ctrl->LineFromPosition(pos));
+}
+
+bool Editor::IsInDirective(int line) const {
+  // A directive goes on while its lines end with `\`.
+  while (line > 0 && IsContinued(line - 1)) {
+    --line;
+  }
+  return m_ctrl->GetCharAt(m_ctrl->GetLineIndentPosition(line)) == '#';
+}
+
+bool Editor::IsContinued(int line) const {
+  const int pos = GetLastCharPosition(line);
+  return pos >= 0 && m_ctrl->GetCharAt(pos) == '\\';
+}
+
+void Editor::UnindentClosingBrace() {
+  const int pos = m_ctrl->GetCurrentPos() - 1; // The `}` that was typed
+  const int line = m_ctrl->LineFromPosition(pos);
+  if (pos != m_ctrl->GetLineIndentPosition(line)) {
+    return; // Not the first of its line
+  }
+  const int open = FindMatchingBrace(pos);
+  if (open >= 0) {
+    m_ctrl->SetLineIndentation(line, GetIndentationAt(open));
+  }
+}
+
+int Editor::FindMatchingBrace(int pos) {
+  // Braces match only with the same style (not one of a comment or a string).
+  StyleThrough(pos);
+  return m_ctrl->BraceMatch(pos);
+}
+
+int Editor::FindOpenParenOfLineEnd(int line) {
+  // Not `#if defined(X)`, also on a line that continues one.
+  if (m_lang != EditorLang::kCxx || IsInDirective(line)) {
+    return -1;
+  }
+  const int pos = GetLastCxxCodePosition(line);
+  return pos >= 0 && m_ctrl->GetCharAt(pos) == ')' ? FindMatchingBrace(pos)
+                                                   : -1;
 }
 
 void Editor::SetIndentAndCaret(int line, int columns) {
@@ -1478,7 +1567,8 @@ int Editor::GetIndentStep() const {
 }
 
 bool Editor::OpensBlock(int line) {
-  const int pos = GetLastCharPosition(line);
+  const int pos = m_lang == EditorLang::kCxx ? GetLastCxxCodePosition(line)
+                                             : GetLastCharPosition(line);
   if (pos < 0) {
     return false;
   }
@@ -1488,6 +1578,32 @@ bool Editor::OpensBlock(int line) {
     return !IsPythonComment(pos); // Not `# TODO:`
   }
   return ch == '{';
+}
+
+int Editor::GetLastCxxCodePosition(int line) {
+  const int start = m_ctrl->PositionFromLine(line);
+  for (int pos = GetLastCharPosition(line); pos >= start; --pos) {
+    const int ch = m_ctrl->GetCharAt(pos);
+    if (ch != ' ' && ch != '\t' && !IsCxxComment(pos)) {
+      return pos;
+    }
+  }
+  return -1;
+}
+
+bool Editor::IsCxxComment(int pos) {
+  StyleThrough(pos);
+  switch (m_ctrl->GetStyleAt(pos)) {
+  case wxSTC_C_COMMENT:
+  case wxSTC_C_COMMENTLINE:
+  case wxSTC_C_COMMENTDOC:
+  case wxSTC_C_COMMENTLINEDOC:
+  case wxSTC_C_COMMENTDOCKEYWORD:
+  case wxSTC_C_COMMENTDOCKEYWORDERROR:
+    return true;
+  default:
+    return false;
+  }
 }
 
 bool Editor::ClosesBlock(int line) const {
@@ -1504,11 +1620,15 @@ int Editor::GetLastCharPosition(int line) const {
   return pos > start ? pos - 1 : -1;
 }
 
-bool Editor::IsPythonComment(int pos) {
+void Editor::StyleThrough(int pos) {
   // The lexer styles the text that is shown, when the editor is idle.
   if (m_ctrl->GetEndStyled() <= pos) {
     m_ctrl->Colourise(m_ctrl->GetEndStyled(), pos + 1);
   }
+}
+
+bool Editor::IsPythonComment(int pos) {
+  StyleThrough(pos);
   const int style = m_ctrl->GetStyleAt(pos);
   return style == wxSTC_P_COMMENTLINE || style == wxSTC_P_COMMENTBLOCK;
 }

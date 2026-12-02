@@ -38,6 +38,7 @@ class SearchBar;
 class wxAuiToolBar;
 class wxMenu;
 class wxUpdateUIEvent;
+struct TerminalOptions;
 
 // Detached: the terminal ended, but the tmux session of the session is still
 // running on its machine (the user detached, or the connection dropped). The
@@ -52,10 +53,10 @@ class SessionPage : public SessionBasePage,
 public:
   using StatusChangedFn = std::function<void(SessionStatus)>;
 
-  // `owner` is for Clone() only: the page that holds this one in its bottom
+  // `isTerminalPane` is for Clone() only: the page is the one of a terminal
   // pane.
   SessionPage(wxWindow *parent, std::optional<AgentDef> agent, Session session,
-              bool resume = false, SessionPage *owner = nullptr);
+              bool resume = false, bool isTerminalPane = false);
   ~SessionPage() override;
 
   // A new page, a child of `parent` (which owns it), with a terminal that runs
@@ -69,14 +70,10 @@ public:
   // the workspace).
   SessionPage *Clone(wxWindow *parent);
 
-  // The bottom pane with a terminal on the machine and in the folder of this
-  // session (a Clone()), shown or hidden: the first time it creates the
-  // terminal and shows the pane, then it hides it (the terminal goes on
-  // running) and shows it again. The end of the terminal closes the pane and
-  // forgets the terminal. Only an agent has it (CanToggleTerminalPane()); it is
-  // the Terminal button of the toolbar, and the Ctrl+` key.
+  // Whether the host of this session can have the terminal pane: a terminal on
+  // the machine and in the folder of the session (a Clone()), below the session
+  // and its files (SessionHost::ToggleTerminalPane()). Only an agent has it.
   bool CanToggleTerminalPane() const;
-  void ToggleTerminalPane();
 
   // What the program in the agent's terminal reports with OSC 7501: "working"
   // gets a spinner on the page's row, "done" a check mark and "blocked" a
@@ -112,8 +109,12 @@ public:
   // job (they are not saved).
   bool CanArchive() const;
   // The host of this page: the tab of the top bar that holds it and its files.
-  // Null for a page of a bottom pane (Clone()), which has no host.
+  // Null for a page of a terminal pane (Clone()), which is no tab of a host.
   SessionHost *GetHost() const;
+  // Keeps what the workspace saves of the terminal pane of this session
+  // (Session::terminalPane) in step with the pane of its host, and asks for the
+  // workspace to be saved when it changed.
+  void SaveTerminalPaneState(bool has, bool shown);
   // The title that the program in the terminal set (empty before it did).
   const wxString &GetTerminalTitle() const { return m_terminalTitle; }
   const Session &GetSession() const { return m_session; }
@@ -350,31 +351,46 @@ private:
   // This handler only hides the terminal's own menu.
   void OnTerminalContextMenu(wxContextMenuEvent &evt);
   void CreateToolBar();
+  // The steps of CreateToolBar().
+  void AddSessionTools();
+  void AddTextTools();
+  void BindToolActions();
+  void BindToolStates();
+  // The session of a terminal pane of this one, see Clone().
+  Session MakeTerminalPaneSession() const;
+  // Gives `terminal` the shell and the host that this session runs on.
+  void CopyShellTargetTo(Session &terminal) const;
+  // What the terminal of this page is made from. A shell of the session that is
+  // gone is forgotten.
+  TerminalOptions MakeTerminalOptions();
+  void ApplySessionShell(TerminalOptions &options);
+  // Whether the shell that the session has can be run.
+  bool CanRunSessionShell() const;
+  // The shell and the environment of the agent. Makes its folder on this
+  // machine.
+  void ApplyAgentOptions(TerminalOptions &options) const;
+  void BindTerminalEvents();
+  // The steps of the constructor.
+  void BindEvents();
+  void BindReviewEvents();
+  void CreateBars();
+  void BindPaneClicks();
+  void BindSashPaint();
   // The terminal the Paste and Find buttons work on: the one with the focus,
   // or the one that had it last.
   wxTerminalViewCtrl *ActionTerminal() const;
   // The terminal the Copy button works on: one that has a selection.
   wxTerminalViewCtrl *CopyTerminal() const;
   void OnToolRestart(wxCommandEvent &event);
-  // ToggleTerminalPane().
+  // SessionHost::ToggleTerminalPane().
   void OnToolTerminal(wxCommandEvent &event);
-  // Shows or hides the bottom pane, and makes its terminal if there is none:
-  // after the pane is shown (CreateTerminalPage()), so that it has its size.
-  // `focus` gives the focus to the terminal that is in front.
-  void SetTerminalPane(bool shown, bool focus);
-  // Makes the terminal of the bottom pane (a Clone()). Does nothing when there
-  // is one. A terminal that cannot be made closes the pane.
-  void CreateTerminalPage(bool focus);
-  // Keeps what the workspace saves of the pane (Session::terminalPane) in step
-  // with the pane, and asks for the workspace to be saved when it changed.
-  void SaveTerminalPane();
   // Tells the main notebook about the session (it is found, not kept): the
-  // events of wxEVT_SESSION_*. A page in a bottom pane tells only its owner
+  // events of wxEVT_SESSION_*. A page in a terminal pane tells only its host
   // that it ended.
   void Notify(wxCommandEvent &event);
-  // The terminal of the bottom pane ended: destroys its page and closes the
-  // pane.
-  void CloseTerminalPage();
+  // For a page in a terminal pane: asks the host to close the pane when the
+  // event `type` says that its terminal ended.
+  void NotifyTerminalPaneEnd(wxEventType type);
   void OnToolReviewBuddy(wxCommandEvent &event);
   void OnToolCopy(wxCommandEvent &event);
   void OnToolPaste(wxCommandEvent &event);
@@ -430,10 +446,9 @@ private:
   static inline std::atomic_uint64_t s_nextUID{1};
   const SessionUID m_uid{s_nextUID++};
   bool m_resume = false;
-  // The page that holds this one in its bottom pane (Clone()); null for a page
-  // of the notebook. A page with an owner is not known to the notebook: see
-  // Notify().
-  SessionPage *m_owner{nullptr};
+  // This page is the one of a terminal pane (Clone()): it is not known to the
+  // notebook, see Notify().
+  bool m_isTerminalPane{false};
 
   enum class GitState { Unknown, Yes, No };
 
@@ -456,9 +471,6 @@ private:
   // to it. Each pane holds one terminal.
   wxTerminalViewCtrl *m_terminal{nullptr};
   wxTerminalViewCtrl *m_reviewTerminal{nullptr};
-  // The page in the bottom pane (a clone of this one), when it is open. The
-  // pane owns it.
-  SessionPage *m_terminalPage{nullptr};
   std::unique_ptr<AcceleratorInterceptor> m_reviewAcceleratorInterceptor;
   std::unique_ptr<ReviewBuddy> m_review;
   // The handoff that waits for the summary (see StartHandoff()).
