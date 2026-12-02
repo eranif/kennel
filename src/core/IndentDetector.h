@@ -35,6 +35,9 @@ private:
   // Adds what `line` tells to `counts`. A line that is empty or only spaces
   // tells nothing.
   void ReadLine(const wxString &line, Counts *counts) const;
+  // Whether `line`, whose text starts at `text`, is a line of a block comment
+  // (" * text", " */").
+  bool IsCommentLine(const wxString &line, size_t text) const;
   // The step seen most often (the smallest of those seen as often); 0 when none
   // was seen.
   int GetMostCommonStep(const Counts &counts) const;

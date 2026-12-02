@@ -42,8 +42,13 @@ struct EditableLocker {
 
 // The line endings and the indentation of a text (see Editor::Convert()).
 struct EditorFormat {
-  int eolMode{wxSTC_EOL_LF}; // wxSTC_EOL_LF or wxSTC_EOL_CRLF
+  int eolMode{wxSTC_EOL_LF}; // wxSTC_EOL_LF, wxSTC_EOL_CRLF or wxSTC_EOL_CR
   IndentStyle indent;
+
+  // The format as the token of an undo action of the editor (see
+  // Editor::Convert()), and back.
+  int ToUndoToken() const;
+  static EditorFormat FromUndoToken(int token);
 };
 
 // Sent on the EventNotifier when an editor option of the preferences changed
@@ -310,20 +315,46 @@ private:
   // Sizes the line-number margin to fit the current number of lines.
   static void UpdateLineNumberMargin(wxStyledTextCtrl *ctrl);
   void OnModified(wxStyledTextEvent &event);
+  // The undo or the redo of a conversion (Convert()) passed a mark of the
+  // format of one side of it, `token`: once the undo or the redo is done, the
+  // editor makes that format again.
+  void OnFormatMark(int token);
+  // The line endings and the indentation that the editor makes.
+  void ApplyFormat(const EditorFormat &format);
+  void SetIndentStyle(const IndentStyle &indent);
+  // Enter: the new line and its indentation (OnCharAdded()) are one undo
+  // action.
+  void OnKeyDown(wxKeyEvent &event);
   void OnUpdateUI(wxStyledTextEvent &event);
   // A new line (Enter) is indented: see IndentNewLine().
   void OnCharAdded(wxStyledTextEvent &event);
   // Gives the line of the caret the indentation of the line above it, one step
   // more when that line opens a block (OpensBlock()), and puts the caret after
-  // it.
+  // it. Enter between `{` and `}` puts the `}` on a line of its own, at the
+  // indentation of the `{`.
   void IndentNewLine();
+  // Gives `line` an indentation of `columns`, and puts the caret after it.
+  void SetIndentAndCaret(int line, int columns);
+  // The columns of a step: the width of a tab when the indent is not set (0).
+  int GetIndentStep() const;
   // Whether `line` opens a block: its text (without the spaces at its end)
-  // ends with `{`, or with `:` in Python.
-  bool OpensBlock(int line) const;
+  // ends with `{`, or with `:` in Python (not in a comment).
+  bool OpensBlock(int line);
+  // Whether the text of `line` (after its indentation) starts with `}`.
+  bool ClosesBlock(int line) const;
+  // The position of the last character of `line` that is not a space or a tab;
+  // -1 when there is none.
+  int GetLastCharPosition(int line) const;
+  // Whether the character at `pos` is in a comment of Python. The text up to it
+  // is styled first.
+  bool IsPythonComment(int pos);
+  // The end of a line, as the editor makes it (GetEOLMode()).
+  wxString GetEolText() const;
   // The line endings of the first line of the text; those that the editor
   // makes when the text has a single line.
   int GetEolModeFromText() const;
-  // Gives each line the indentation of `to`, at the same level.
+  // Gives each line the indentation of `to`, at the same level, and makes the
+  // editor indent with it.
   void Reindent(const IndentStyle &to);
   // The indentation of each line, in columns.
   std::vector<int> GetIndentColumns() const;
@@ -332,7 +363,9 @@ private:
   void ReplaceIndent(int line, const wxString &indent);
   void OnOptionsChanged(wxCommandEvent &event);
   // Applies the editor options of the preferences (the indent lines, the
-  // whitespace of the indentation).
+  // whitespace of the indentation), and the default indentation when the text
+  // does not tell its own (a text indented in a way of its own, or converted,
+  // keeps it).
   static void ApplyOptions(wxStyledTextCtrl *ctrl);
   // Tab or spaces, and the width of a step: what the text of `ctrl` does
   // (IndentDetector), else what the preferences say, else the width of the

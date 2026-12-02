@@ -27,17 +27,27 @@ void IndentDetector::ReadLine(const wxString &line, Counts *counts) const {
     return;
   }
   // A line of a block comment (" * text") is not a step of the code.
+  const bool comment = IsCommentLine(line, text);
   const int spaces = static_cast<int>(line.find_first_not_of(' '));
-  if (spaces > 0 && line[text] != '*') {
+  if (spaces > 0 && !comment) {
     ++counts->spaceLines;
     const int step = spaces - counts->lastSpaces;
     if (counts->lastSpaces >= 0 && (step == 2 || step == 4 || step == 8)) {
       ++counts->steps[step];
     }
   }
-  if (line[text] != '*') {
+  if (!comment) {
     counts->lastSpaces = spaces;
   }
+}
+
+bool IndentDetector::IsCommentLine(const wxString &line, size_t text) const {
+  // `*` and then a space, the `/` of the end, or nothing: not `*p = x;`.
+  if (line[text] != '*') {
+    return false;
+  }
+  return text + 1 == line.length() || line[text + 1] == ' ' ||
+         line[text + 1] == '/';
 }
 
 int IndentDetector::GetMostCommonStep(const Counts &counts) const {

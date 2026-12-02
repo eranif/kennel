@@ -73,6 +73,7 @@ Editor::Editor(wxWindow *parent, EditorLang lang, const wxTerminalTheme &theme)
   m_ctrl->Bind(wxEVT_STC_MODIFIED, &Editor::OnModified, this);
   m_ctrl->Bind(wxEVT_STC_UPDATEUI, &Editor::OnUpdateUI, this);
   m_ctrl->Bind(wxEVT_STC_CHARADDED, &Editor::OnCharAdded, this);
+  m_ctrl->Bind(wxEVT_KEY_DOWN, &Editor::OnKeyDown, this);
   m_ctrl->Bind(wxEVT_IDLE, &Editor::OnIdle, this);
   EventNotifier::Get()->Bind(wxEVT_EDITOR_OPTIONS_CHANGED,
                              &Editor::OnOptionsChanged, this);
@@ -252,7 +253,8 @@ void Editor::InitEditor(wxStyledTextCtrl *ctrl, EditorLang lang,
   ctrl->StyleSetForeground(wxSTC_STYLE_INDENTGUIDE, theme.bg);
   ctrl->SetModEventMask(wxSTC_MOD_DELETETEXT | wxSTC_MOD_INSERTTEXT |
                         wxSTC_PERFORMED_UNDO | wxSTC_PERFORMED_REDO |
-                        wxSTC_MOD_BEFOREDELETE | wxSTC_MOD_CHANGESTYLE);
+                        wxSTC_MOD_BEFOREDELETE | wxSTC_MOD_CHANGESTYLE |
+                        wxSTC_MOD_CONTAINER);
 }
 
 void Editor::InitTextStyle(wxStyledTextCtrl *ctrl,
@@ -1017,6 +1019,9 @@ void Editor::OnModified(wxStyledTextEvent &event) {
   if (event.GetLinesAdded() != 0) {
     UpdateLineNumbers();
   }
+  if ((event.GetModificationType() & wxSTC_MOD_CONTAINER) != 0) {
+    OnFormatMark(event.GetToken());
+  }
 }
 
 void Editor::OnUpdateUI(wxStyledTextEvent &event) {
@@ -1054,7 +1059,10 @@ void Editor::SetWrapLines(bool wrap) {
 
 void Editor::SetTheme(const wxTerminalTheme &theme) {
   m_theme = theme;
+  // The indentation stays as it is (it may have been converted).
+  const IndentStyle indent{UsesTabs(), GetIndentSize()};
   InitEditor();
+  SetIndentStyle(indent);
 }
 
 void Editor::SetEditorLanguage(EditorLang lang) {
@@ -1241,7 +1249,9 @@ wxString Editor::GetIndentSample(wxStyledTextCtrl *ctrl) {
 void Editor::OnOptionsChanged(wxCommandEvent &event) {
   event.Skip();
   ApplyOptions(m_ctrl);
-  ApplyIndent(m_ctrl, m_lang);
+  if (!IndentDetector().Detect(GetIndentSample(m_ctrl))) {
+    ApplyIndent(m_ctrl, m_lang); // The default indentation changed
+  }
   UpdateLineNumbers(); // Show Line Numbers
   m_wordsDirty = true; // Highlight Word
   // Show the highlights again, or take them off.
@@ -1425,27 +1435,92 @@ void Editor::OnCharAdded(wxStyledTextEvent &event) {
   }
 }
 
+void Editor::OnKeyDown(wxKeyEvent &event) {
+  const int key = event.GetKeyCode();
+  if ((key != WXK_RETURN && key != WXK_NUMPAD_ENTER) ||
+      event.HasAnyModifiers() || !m_ctrl->IsEditable() ||
+      m_ctrl->AutoCompActive()) {
+    event.Skip();
+    return;
+  }
+  // Scintilla adds the new line, and tells it (CHARADDED) before it returns.
+  m_ctrl->BeginUndoAction();
+  m_ctrl->NewLine();
+  m_ctrl->EndUndoAction();
+}
+
 void Editor::IndentNewLine() {
   const int line = m_ctrl->GetCurrentLine();
   if (line == 0) {
     return;
   }
-  int indent = m_ctrl->GetLineIndentation(line - 1);
-  if (OpensBlock(line - 1)) {
-    // A step is the width of a tab when the indent is not set (0).
-    const int step = m_ctrl->GetIndent();
-    indent += step > 0 ? step : m_ctrl->GetTabWidth();
+  const int indent = m_ctrl->GetLineIndentation(line - 1);
+  if (!OpensBlock(line - 1)) {
+    SetIndentAndCaret(line, indent);
+    return;
   }
-  m_ctrl->SetLineIndentation(line, indent);
+  if (ClosesBlock(line)) {
+    m_ctrl->InsertText(m_ctrl->GetLineIndentPosition(line), GetEolText());
+    m_ctrl->SetLineIndentation(line + 1, indent);
+  }
+  SetIndentAndCaret(line, indent + GetIndentStep());
+}
+
+void Editor::SetIndentAndCaret(int line, int columns) {
+  m_ctrl->SetLineIndentation(line, columns);
   m_ctrl->GotoPos(m_ctrl->GetLineIndentPosition(line));
 }
 
-bool Editor::OpensBlock(int line) const {
-  wxString text = m_ctrl->GetLine(line);
-  text.Trim(); // The end of the line and the spaces before it
+int Editor::GetIndentStep() const {
+  const int step = m_ctrl->GetIndent();
+  return step > 0 ? step : m_ctrl->GetTabWidth();
+}
+
+bool Editor::OpensBlock(int line) {
+  const int pos = GetLastCharPosition(line);
+  if (pos < 0) {
+    return false;
+  }
+  const int ch = m_ctrl->GetCharAt(pos);
   // A block of Python starts after `:` (def, if, for, class...).
-  return text.EndsWith("{") ||
-         (m_lang == EditorLang::kPython && text.EndsWith(":"));
+  if (m_lang == EditorLang::kPython && ch == ':') {
+    return !IsPythonComment(pos); // Not `# TODO:`
+  }
+  return ch == '{';
+}
+
+bool Editor::ClosesBlock(int line) const {
+  return m_ctrl->GetCharAt(m_ctrl->GetLineIndentPosition(line)) == '}';
+}
+
+int Editor::GetLastCharPosition(int line) const {
+  const int start = m_ctrl->PositionFromLine(line);
+  int pos = m_ctrl->GetLineEndPosition(line);
+  while (pos > start && (m_ctrl->GetCharAt(pos - 1) == ' ' ||
+                         m_ctrl->GetCharAt(pos - 1) == '\t')) {
+    --pos;
+  }
+  return pos > start ? pos - 1 : -1;
+}
+
+bool Editor::IsPythonComment(int pos) {
+  // The lexer styles the text that is shown, when the editor is idle.
+  if (m_ctrl->GetEndStyled() <= pos) {
+    m_ctrl->Colourise(m_ctrl->GetEndStyled(), pos + 1);
+  }
+  const int style = m_ctrl->GetStyleAt(pos);
+  return style == wxSTC_P_COMMENTLINE || style == wxSTC_P_COMMENTBLOCK;
+}
+
+wxString Editor::GetEolText() const {
+  switch (m_ctrl->GetEOLMode()) {
+  case wxSTC_EOL_CRLF:
+    return "\r\n";
+  case wxSTC_EOL_CR:
+    return "\r";
+  default:
+    return "\n";
+  }
 }
 
 EditorFormat Editor::GetFormat() const {
@@ -1464,12 +1539,17 @@ int Editor::GetEolModeFromText() const {
 }
 
 void Editor::Convert(const EditorFormat &format) {
-  IndentStyle indent = format.indent;
-  indent.useTabs = indent.useTabs || IsIndentFixed();
+  EditorFormat to = format;
+  to.indent.useTabs = to.indent.useTabs || IsIndentFixed();
+  const EditorFormat from = GetFormat();
+  // A mark of the format of each side (see OnFormatMark()): an undo passes the
+  // first one last, a redo the second one.
   m_ctrl->BeginUndoAction();
-  m_ctrl->ConvertEOLs(format.eolMode);
-  m_ctrl->SetEOLMode(format.eolMode);
-  Reindent(indent);
+  m_ctrl->AddUndoAction(from.ToUndoToken(), 0);
+  m_ctrl->ConvertEOLs(to.eolMode);
+  m_ctrl->SetEOLMode(to.eolMode);
+  Reindent(to.indent);
+  m_ctrl->AddUndoAction(to.ToUndoToken(), 0);
   m_ctrl->EndUndoAction();
 }
 
@@ -1477,9 +1557,7 @@ void Editor::Reindent(const IndentStyle &to) {
   // The columns as the text is now: with the width of a tab of now.
   const std::vector<int> columns = GetIndentColumns();
   const IndentConverter converter(m_ctrl->GetIndent(), to);
-  m_ctrl->SetUseTabs(to.useTabs);
-  m_ctrl->SetTabWidth(to.size);
-  m_ctrl->SetIndent(to.size);
+  SetIndentStyle(to);
   for (size_t line = 0; line < columns.size(); ++line) {
     ReplaceIndent(static_cast<int>(line), converter.MakeIndent(columns[line]));
   }
@@ -1503,4 +1581,34 @@ void Editor::ReplaceIndent(int line, const wxString &indent) {
   }
   m_ctrl->SetTargetRange(start, end);
   m_ctrl->ReplaceTarget(indent);
+}
+
+void Editor::OnFormatMark(int token) {
+  // In the middle of the undo: the text is not all back yet.
+  const EditorFormat format = EditorFormat::FromUndoToken(token);
+  CallAfter([this, format] { ApplyFormat(format); });
+}
+
+void Editor::ApplyFormat(const EditorFormat &format) {
+  m_ctrl->SetEOLMode(format.eolMode);
+  SetIndentStyle(format.indent);
+}
+
+void Editor::SetIndentStyle(const IndentStyle &indent) {
+  m_ctrl->SetUseTabs(indent.useTabs || IsIndentFixed());
+  m_ctrl->SetTabWidth(indent.size);
+  m_ctrl->SetIndent(indent.size);
+}
+
+int EditorFormat::ToUndoToken() const {
+  // The mode in bits 0-1, tabs in bit 2, the size from bit 3.
+  return eolMode | (indent.useTabs ? 4 : 0) | (indent.size << 3);
+}
+
+EditorFormat EditorFormat::FromUndoToken(int token) {
+  EditorFormat format;
+  format.eolMode = token & 3;
+  format.indent.useTabs = (token & 4) != 0;
+  format.indent.size = token >> 3;
+  return format;
 }

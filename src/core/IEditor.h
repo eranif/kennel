@@ -59,10 +59,6 @@ public:
   virtual bool CanRedo() const = 0;
   // Whether the file has a bookmark: Next, Previous and Clear All need one.
   virtual bool HasBookmarks() const = 0;
-  // Whether the indentation that the editor makes is a tab (and not spaces).
-  virtual bool UsesTabs() const = 0;
-  // The width of an indentation step, in columns.
-  virtual int GetIndentSize() const = 0;
   // Whether the language needs tabs (a Makefile): the choice of tab or spaces
   // is not applied to it. The size of a step is.
   virtual bool IsIndentFixed() const = 0;

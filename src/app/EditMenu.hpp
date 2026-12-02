@@ -17,10 +17,10 @@ class wxMenuBar;
 //   Copy, Paste, Select All, Delete Line, Duplicate Line
 //   Bookmarks: Toggle Bookmark (Ctrl+F2), Next Bookmark (F2),
 //              Previous Bookmark (Shift+F2), Clear All (Ctrl+Shift+F2)
-//   Indentation: (o) Tab, ( ) Spaces; 2, 4 or 8 columns. The checks show what
-//   the file that is showing does (detected from its text); a choice sets the
-//   default, for the files whose text does not tell. A Makefile has Tab, and
-//   that choice is disabled.
+//   Default Indentation: [x] Tab, [ ] Spaces; 2, 4 or 8 columns. The default,
+//   for the files whose text does not tell (a new file); the indentation of
+//   the file that is showing is changed with the Editor Converter. With a
+//   Makefile showing, Tab is checked and the choice is disabled.
 //   Editor Converter...: converts the line endings and the indentation of the
 //   text (IEditor::ShowConverter()).
 //   [x] Wrap Lines, [x] Show Line Numbers, [x] Highlight Word,
@@ -64,16 +64,16 @@ private:
   };
   // The action of the item with `id`; none for another item.
   static std::optional<Action> FindActionFromId(int id);
-  // The size (2, 4 or 8) of the item of the Indentation menu with `id`; 0 for
-  // another item.
+  // The size (2, 4 or 8) of the item of the Default Indentation menu with `id`;
+  // 0 for another item.
   static int GetIndentSizeFromId(int id);
   // The parts of the menu, in the order they are shown. Each one binds the
   // events of its items.
   void AppendFileItems(wxMenu *menu);
   void AppendEditItems(wxMenu *menu);
   void AppendBookmarksMenu(wxMenu *menu);
-  // The Indentation menu: Tab or Spaces, and 2, 4 or 8 columns; and Editor
-  // Converter.
+  // The Default Indentation menu: Tab or Spaces, and 2, 4 or 8 columns; and
+  // Editor Converter.
   void AppendIndentMenu(wxMenu *menu);
   void BindIndentItems();
   // The options that are on or off (Wrap Lines...).
@@ -92,10 +92,10 @@ private:
   // The option of the preferences that the item with `id` turns on or off;
   // null for another item.
   bool *FindOptionFromId(int id) const;
-  // The Tab and Spaces items of the Indentation menu.
+  // The Tab and Spaces items of the Default Indentation menu.
   void OnIndent(wxCommandEvent &event);
   void OnIndentUI(wxUpdateUIEvent &event);
-  // The 2, 4 and 8 columns items of the Indentation menu.
+  // The 2, 4 and 8 columns items of the Default Indentation menu.
   void OnIndentSize(wxCommandEvent &event);
   void OnIndentSizeUI(wxUpdateUIEvent &event);
   // Adds the menu to the bar while a file is showing, and takes it out

@@ -114,13 +114,14 @@ void EditMenu::AppendOptionItems(wxMenu *menu) {
 
 void EditMenu::AppendIndentMenu(wxMenu *menu) {
   auto *indent = new wxMenu();
-  indent->AppendRadioItem(XRCID("edit-indent-tab"), _("Tab"));
-  indent->AppendRadioItem(XRCID("edit-indent-spaces"), _("Spaces"));
-  indent->AppendSeparator(); // The two groups of radio items
-  indent->AppendRadioItem(XRCID("edit-indent-size-2"), _("2 Columns"));
-  indent->AppendRadioItem(XRCID("edit-indent-size-4"), _("4 Columns"));
-  indent->AppendRadioItem(XRCID("edit-indent-size-8"), _("8 Columns"));
-  menu->AppendSubMenu(indent, _("Indentation"));
+  // Check items: no size is checked while the language chooses it.
+  indent->AppendCheckItem(XRCID("edit-indent-tab"), _("Tab"));
+  indent->AppendCheckItem(XRCID("edit-indent-spaces"), _("Spaces"));
+  indent->AppendSeparator();
+  indent->AppendCheckItem(XRCID("edit-indent-size-2"), _("2 Columns"));
+  indent->AppendCheckItem(XRCID("edit-indent-size-4"), _("4 Columns"));
+  indent->AppendCheckItem(XRCID("edit-indent-size-8"), _("8 Columns"));
+  menu->AppendSubMenu(indent, _("Default Indentation"));
   BindIndentItems();
   menu->Append(XRCID("edit-convert"), _("Editor Converter..."),
                _("Convert the line endings and the indentation"));
@@ -338,12 +339,11 @@ void EditMenu::OnIndent(wxCommandEvent &event) {
 }
 
 void EditMenu::OnIndentUI(wxUpdateUIEvent &event) {
-  // What the editor that is showing does (detected from its text, else the
-  // default), not what the default says: a Makefile has tabs, and the choice
-  // is not for it.
+  // The default; a Makefile has tabs, and the choice is not for it.
   const IEditor *editor = GetActiveEditor();
-  event.Enable(editor != nullptr && !editor->IsIndentFixed());
-  const bool tabs = editor != nullptr && editor->UsesTabs();
+  const bool fixed = editor != nullptr && editor->IsIndentFixed();
+  event.Enable(!fixed);
+  const bool tabs = fixed || AppManager::Get().GetPrefs().indentWithTabs;
   event.Check(event.GetId() == XRCID("edit-indent-tab") ? tabs : !tabs);
 }
 
@@ -366,8 +366,7 @@ void EditMenu::OnIndentSize(wxCommandEvent &event) {
 }
 
 void EditMenu::OnIndentSizeUI(wxUpdateUIEvent &event) {
-  const IEditor *editor = GetActiveEditor();
-  event.Enable(editor != nullptr);
-  event.Check(editor != nullptr &&
-              editor->GetIndentSize() == GetIndentSizeFromId(event.GetId()));
+  // The default; none while the language chooses it (0).
+  event.Check(AppManager::Get().GetPrefs().indentSize ==
+              GetIndentSizeFromId(event.GetId()));
 }
