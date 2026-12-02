@@ -14,7 +14,7 @@ class wxMenuBar;
 //   Close Editor
 //   Reload File
 //   Undo, Redo
-//   Copy, Paste, Select All, Delete Line, Duplicate Line
+//   Copy, Paste, Select All, Delete Line, Duplicate
 //   Bookmarks: Toggle Bookmark (Ctrl+F2), Next Bookmark (F2),
 //              Previous Bookmark (Shift+F2), Clear All (Ctrl+Shift+F2)
 //   Default Indentation: [x] Tab, [ ] Spaces; 2, 4 or 8 columns. The default,
@@ -56,7 +56,7 @@ private:
     kPaste,
     kSelectAll,
     kDeleteLine,
-    kDuplicateLine,
+    kDuplicate,
     kToggleBookmark,
     kNextBookmark,
     kPreviousBookmark,
@@ -64,7 +64,10 @@ private:
     kConvert
   };
   // The action of the item with `id`; none for another item.
-  static std::optional<Action> FindActionFromId(int id);
+  std::optional<Action> FindActionFromId(int id) const;
+  std::optional<Action> FindFileAction(int id) const;
+  std::optional<Action> FindEditingAction(int id) const;
+  std::optional<Action> FindBookmarkAction(int id) const;
   // The size (2, 4 or 8) of the item of the Default Indentation menu with `id`;
   // 0 for another item.
   static int GetIndentSizeFromId(int id);
@@ -85,6 +88,9 @@ private:
   IEditor *GetActiveEditor() const;
   bool CanDo(Action action) const;
   void Do(Action action);
+  bool DoFileAction(Action action, IEditor *editor);
+  bool DoEditingAction(Action action, IEditor *editor);
+  void DoBookmarkAction(Action action, IEditor *editor);
 
   void OnAction(wxCommandEvent &event);
   void OnActionUI(wxUpdateUIEvent &event);

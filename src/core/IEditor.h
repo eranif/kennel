@@ -75,7 +75,8 @@ public:
   virtual void Paste() = 0;
   virtual void SelectAll() = 0;
   virtual void DeleteLine() = 0;
-  virtual void DuplicateLine() = 0;
+  // Duplicates the selection, or the line of the caret without one.
+  virtual void Duplicate() = 0;
   // The bookmark of the line of the caret goes on or off.
   virtual void ToggleBookmark() = 0;
   // From the line of the caret, wrapping around.

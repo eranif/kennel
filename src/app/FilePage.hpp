@@ -156,7 +156,7 @@ public:
   void Paste() override { m_editor->GetCtrl()->Paste(); }
   void SelectAll() override { m_editor->GetCtrl()->SelectAll(); }
   void DeleteLine() override { m_editor->GetCtrl()->LineDelete(); }
-  void DuplicateLine() override { m_editor->GetCtrl()->LineDuplicate(); }
+  void Duplicate() override { m_editor->GetCtrl()->SelectionDuplicate(); }
   // Puts the caret at `line` and `column` (both from 1; the column is a byte
   // offset in the line, as compilers count it) and shows that line in the
   // middle of the editor. A line or a column out of range goes to the nearest

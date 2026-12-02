@@ -70,9 +70,9 @@ void EditMenu::AppendEditItems(wxMenu *menu) {
   menu->Append(XRCID("edit-paste"), _("Paste\tCtrl+V"));
   menu->Append(XRCID("edit-select-all"), _("Select All\tCtrl+A"));
   menu->Append(XRCID("edit-delete-line"), _("Delete Line\tCtrl+L"));
-  menu->Append(XRCID("edit-duplicate-line"), _("Duplicate Line\tCtrl+D"));
+  menu->Append(XRCID("edit-duplicate"), _("Duplicate\tCtrl+D"));
   BindActions({"edit-undo", "edit-redo", "edit-copy", "edit-paste",
-               "edit-select-all", "edit-delete-line", "edit-duplicate-line"});
+               "edit-select-all", "edit-delete-line", "edit-duplicate"});
 }
 
 void EditMenu::AppendBookmarksMenu(wxMenu *menu) {
@@ -172,34 +172,48 @@ IEditor *EditMenu::GetActiveEditor() const {
   return manager ? manager->GetActiveEditor() : nullptr;
 }
 
-std::optional<EditMenu::Action> EditMenu::FindActionFromId(int id) {
+std::optional<EditMenu::Action> EditMenu::FindActionFromId(int id) const {
+  for (const auto action :
+       {FindFileAction(id), FindEditingAction(id), FindBookmarkAction(id)}) {
+    if (action) {
+      return action;
+    }
+  }
+  return std::nullopt;
+}
+
+std::optional<EditMenu::Action> EditMenu::FindFileAction(int id) const {
   if (id == XRCID("edit-close-editor")) {
     return Action::kClose;
   }
   if (id == XRCID("edit-reload-file")) {
     return Action::kReload;
   }
-  if (id == XRCID("edit-undo")) {
-    return Action::kUndo;
+  if (id == XRCID("edit-convert")) {
+    return Action::kConvert;
   }
-  if (id == XRCID("edit-redo")) {
-    return Action::kRedo;
+  return std::nullopt;
+}
+
+std::optional<EditMenu::Action> EditMenu::FindEditingAction(int id) const {
+  const std::pair<int, Action> actions[] = {
+      {XRCID("edit-undo"), Action::kUndo},
+      {XRCID("edit-redo"), Action::kRedo},
+      {XRCID("edit-copy"), Action::kCopy},
+      {XRCID("edit-paste"), Action::kPaste},
+      {XRCID("edit-select-all"), Action::kSelectAll},
+      {XRCID("edit-delete-line"), Action::kDeleteLine},
+      {XRCID("edit-duplicate"), Action::kDuplicate},
+  };
+  for (const auto &[actionId, action] : actions) {
+    if (id == actionId) {
+      return action;
+    }
   }
-  if (id == XRCID("edit-copy")) {
-    return Action::kCopy;
-  }
-  if (id == XRCID("edit-paste")) {
-    return Action::kPaste;
-  }
-  if (id == XRCID("edit-select-all")) {
-    return Action::kSelectAll;
-  }
-  if (id == XRCID("edit-delete-line")) {
-    return Action::kDeleteLine;
-  }
-  if (id == XRCID("edit-duplicate-line")) {
-    return Action::kDuplicateLine;
-  }
+  return std::nullopt;
+}
+
+std::optional<EditMenu::Action> EditMenu::FindBookmarkAction(int id) const {
   if (id == XRCID("edit-bookmark-toggle")) {
     return Action::kToggleBookmark;
   }
@@ -211,9 +225,6 @@ std::optional<EditMenu::Action> EditMenu::FindActionFromId(int id) {
   }
   if (id == XRCID("edit-bookmark-clear")) {
     return Action::kClearBookmarks;
-  }
-  if (id == XRCID("edit-convert")) {
-    return Action::kConvert;
   }
   return std::nullopt;
 }
@@ -253,35 +264,51 @@ void EditMenu::Do(Action action) {
   if (editor == nullptr) {
     return;
   }
+  if (DoFileAction(action, editor) || DoEditingAction(action, editor)) {
+    return;
+  }
+  DoBookmarkAction(action, editor);
+}
+
+bool EditMenu::DoFileAction(Action action, IEditor *editor) {
   switch (action) {
   case Action::kClose:
     // After this event: the page is destroyed, and it may ask a question.
     GetKennelManager()->ScheduleEditorClose(editor->GetEditorUID());
-    break;
+    return true;
   case Action::kReload:
     editor->Reload();
-    break;
-  case Action::kUndo:
-    editor->Undo();
-    break;
-  case Action::kRedo:
-    editor->Redo();
-    break;
-  case Action::kCopy:
-    editor->Copy();
-    break;
-  case Action::kPaste:
-    editor->Paste();
-    break;
-  case Action::kSelectAll:
-    editor->SelectAll();
-    break;
-  case Action::kDeleteLine:
-    editor->DeleteLine();
-    break;
-  case Action::kDuplicateLine:
-    editor->DuplicateLine();
-    break;
+    return true;
+  case Action::kConvert:
+    editor->ShowConverter();
+    return true;
+  default:
+    return false;
+  }
+}
+
+bool EditMenu::DoEditingAction(Action action, IEditor *editor) {
+  using EditorAction = void (IEditor::*)();
+  const std::pair<Action, EditorAction> actions[] = {
+      {Action::kUndo, &IEditor::Undo},
+      {Action::kRedo, &IEditor::Redo},
+      {Action::kCopy, &IEditor::Copy},
+      {Action::kPaste, &IEditor::Paste},
+      {Action::kSelectAll, &IEditor::SelectAll},
+      {Action::kDeleteLine, &IEditor::DeleteLine},
+      {Action::kDuplicate, &IEditor::Duplicate},
+  };
+  for (const auto &[candidate, function] : actions) {
+    if (action == candidate) {
+      (editor->*function)();
+      return true;
+    }
+  }
+  return false;
+}
+
+void EditMenu::DoBookmarkAction(Action action, IEditor *editor) {
+  switch (action) {
   case Action::kToggleBookmark:
     editor->ToggleBookmark();
     break;
@@ -294,8 +321,7 @@ void EditMenu::Do(Action action) {
   case Action::kClearBookmarks:
     editor->ClearBookmarks();
     break;
-  case Action::kConvert:
-    editor->ShowConverter();
+  default:
     break;
   }
 }

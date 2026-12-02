@@ -315,6 +315,8 @@ Highlights:
   while there is more than one selection.
 - **Many carets and selections.** Ctrl+click adds a caret, Ctrl+drag a selection, and
   Alt+Shift+arrows a rectangular one; typing, deleting and pasting go to all of them.
+- **Duplicate** (**Edit → Duplicate**, Ctrl+D) duplicates the selection, or the line at the caret
+  when nothing is selected.
 - **F3 / Shift+F3 with text selected** looks for that text: the search bar shows it and the match
   is the next (previous) one from the selection.
 - **A reload keeps your place.** The bookmarks, the caret and the first visible line are put back

@@ -3,7 +3,6 @@
 ## Must for 3.0
 
 ---
-- [ ] Ctrl-D (duplicate) only duplicate the last line, it should duplicate the entire selection
 - [ ] Implement "File Modified" detection code (copy CodeLite's impl).
 
 ## Low Items
