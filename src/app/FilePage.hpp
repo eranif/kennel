@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/AcceleratorInterceptor.h"
+#include "app/CppCounterpartFinder.hpp"
 #include "app/Editor.h"
 #include "app/EditorCompletion.hpp"
 #include "app/EditorState.hpp"
@@ -17,10 +18,12 @@
 #include "core/lsp/LspReferences.h"
 #include "terminal_theme.h"
 
+#include <atomic>
 #include <memory>
 #include <optional>
 #include <thread>
 #include <unordered_set>
+#include <vector>
 #include <wx/aui/auibar.h>
 #include <wx/panel.h>
 
@@ -49,7 +52,7 @@ public:
   // reselect the existing page.
   FilePage(wxWindow *parent, const wxString &path, const wxTerminalTheme &theme,
            const RemoteHostDetails &remoteHost = {});
-  // Joins the save thread, if one is running.
+  // Stops and joins the save and counterpart lookup threads.
   ~FilePage() override;
 
   // Local file: loads `path` from disk. Returns false on failure.
@@ -224,6 +227,18 @@ public:
 
 private:
   void InitDone();
+  void CreateToolBar();
+  void AddFileTools();
+  void AddEditorTools();
+  void AddBookmarkTools();
+  void BindToolBarEvents();
+  void CreateEditorArea(const wxTerminalTheme &theme);
+  void BindEditorEvents();
+  void BindPageEvents();
+  void BindNotifierEvents();
+  void StopCppCounterpartLookup();
+  void UnbindNotifierEvents();
+  void JoinWorkerThreads();
 
   // Sets the language of the editor from the name of the file, or, when the
   // name says nothing, from the first line of its text (a shebang). The text is
@@ -323,11 +338,21 @@ private:
   // Just below the caret, in the coordinates of the editor: where a menu that
   // is not opened by the mouse goes.
   wxPoint GetCaretPoint() const;
+  // Adds Find Definition, Find References, and a C++ swap item when applicable.
+  void AppendCodeNavigationItems(wxMenu *menu);
+  // Adds the C++ counterpart item only to the editor context menu.
+  void AppendCppSwapItem(wxMenu *menu);
   // The edit commands (Undo ... Select All) in `menu`: each item is added and
   // bound to OnEditCommand() together.
   void AppendEditItems(wxMenu *menu);
   void AppendEditItem(wxMenu *menu, int id, bool enabled);
   void OnEditCommand(wxCommandEvent &event);
+  // Finds the same-folder C++ counterpart on a worker before opening it.
+  void SwapCppFile();
+  // Starts the owned counterpart worker and queues its answer to this page.
+  void StartCppCounterpartLookup(CppCounterpartFinder finder);
+  // Opens a found counterpart while this page is still showing.
+  void OnCppCounterpartFound(CppCounterpartEvent &event);
   // The tools of the bookmarks and of the editor options on the toolbar.
   void OnBookmarkTool(wxCommandEvent &event);
   // Next Bookmark, Previous Bookmark and Clear All are enabled when the file
@@ -384,6 +409,11 @@ private:
   // Joinable, and owned by the page so the page (the event sink) is alive for
   // as long as the thread runs: the destructor joins it.
   std::thread m_saveThread;
+  // The C++ counterpart check observes m_stopCppSwap between candidates.
+  std::thread m_cppSwapThread;
+  // Prevents another counterpart check while this one is running.
+  bool m_cppSwapBusy{false};
+  std::atomic<bool> m_stopCppSwap{false};
   Editor *m_editor{nullptr};
   // The state of the editor before a reload of a remote file, until the text
   // arrives (LoadRemote()) and it is put back.

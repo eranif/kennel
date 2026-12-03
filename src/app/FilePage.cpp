@@ -29,6 +29,7 @@
 
 #include <atomic>
 #include <thread>
+#include <utility>
 
 wxDEFINE_EVENT(wxEVT_WRAP_LINES_CHANGED, wxCommandEvent);
 
@@ -60,7 +61,27 @@ FilePage::FilePage(wxWindow *parent, const wxString &path,
                    const RemoteHostDetails &remoteHost)
     : wxPanel(parent), m_path{path}, m_remoteHost{remoteHost},
       m_uid{FilePageIdCounter++} {
+  CreateToolBar();
+  CreateEditorArea(theme);
+  BindEditorEvents();
+  BindPageEvents();
+  BindNotifierEvents();
+  BindEditorMenu();
+}
+
+void FilePage::CreateToolBar() {
   m_toolbar = new wxAuiToolBar(this);
+  AddFileTools();
+  AddEditorTools();
+  AddBookmarkTools();
+  BindToolBarEvents();
+  AddNavigationTools();
+  AddConvertTool();
+  m_toolbar->Realize();
+  toolbar::ApplyStyle(m_toolbar); // As the toolbar of a session page
+}
+
+void FilePage::AddFileTools() {
   AppManager::Get().GetBitmaps().Get("save", false);
   toolbar::AddTool(m_toolbar, ID_SAVER, _("Save"),
                    AppManager::Get().GetBitmaps().Get("save", false),
@@ -72,6 +93,9 @@ FilePage::FilePage(wxWindow *parent, const wxString &path,
                    AppManager::Get().GetBitmaps().Get("wrap", false),
                    _("Wrap the long lines of the file"), wxITEM_CHECK);
   m_toolbar->ToggleTool(ID_WRAP, AppManager::Get().GetPrefs().wrapLines);
+}
+
+void FilePage::AddEditorTools() {
   toolbar::AddTool(m_toolbar, ID_LINE_NUMBERS, _("Show Line Numbers"),
                    AppManager::Get().GetBitmaps().Get("line-numbers", false),
                    _("Show the line numbers"), wxITEM_CHECK);
@@ -83,6 +107,9 @@ FilePage::FilePage(wxWindow *parent, const wxString &path,
                    wxITEM_CHECK);
   m_toolbar->ToggleTool(ID_HIGHLIGHT_WORD,
                         AppManager::Get().GetPrefs().highlightWord);
+}
+
+void FilePage::AddBookmarkTools() {
   // The bookmarks, as a group (the same as the Bookmarks menu of Edit)
   m_toolbar->AddSeparator();
   auto &bitmaps = AppManager::Get().GetBitmaps();
@@ -99,6 +126,9 @@ FilePage::FilePage(wxWindow *parent, const wxString &path,
   toolbar::AddTool(m_toolbar, ID_BOOKMARK_CLEAR, _("Clear All Bookmarks"),
                    bitmaps.Get("bookmark-clear", false),
                    _("Clear All Bookmarks") + "\nCtrl+Shift+F2");
+}
+
+void FilePage::BindToolBarEvents() {
   m_toolbar->Bind(wxEVT_TOOL, &FilePage::OnSave, this, ID_SAVER);
   m_toolbar->Bind(wxEVT_TOOL, &FilePage::OnReload, this, ID_RELOAD);
   m_toolbar->Bind(wxEVT_TOOL, &FilePage::OnWrapToggled, this, ID_WRAP);
@@ -114,12 +144,10 @@ FilePage::FilePage(wxWindow *parent, const wxString &path,
     m_toolbar->Bind(wxEVT_UPDATE_UI, &FilePage::OnBookmarkUI, this, id);
   }
   m_toolbar->Bind(wxEVT_UPDATE_UI, &FilePage::OnSaveUI, this, ID_SAVER);
-  AddNavigationTools();
-  AddConvertTool();
-  m_toolbar->Realize();
-  toolbar::ApplyStyle(m_toolbar); // As the toolbar of a session page
+}
 
-  m_editor = new Editor(this, EditFileDlg::LangFromPath(path), theme);
+void FilePage::CreateEditorArea(const wxTerminalTheme &theme) {
+  m_editor = new Editor(this, EditFileDlg::LangFromPath(m_path), theme);
   m_searchBar = new SearchBar(this, SearchBar::Kind::kEditor);
   m_searchBar->Hide();
   // The toolbar is horizontal, above the editor and the search bar.
@@ -130,17 +158,26 @@ FilePage::FilePage(wxWindow *parent, const wxString &path,
   outer->Add(body, wxSizerFlags(1).Expand());
   body->Add(m_editor, wxSizerFlags(1).Expand());
   body->Add(m_searchBar, wxSizerFlags(0).Expand());
+}
 
+void FilePage::BindEditorEvents() {
   wxStyledTextCtrl *ctrl = m_editor->GetCtrl();
   m_acceleratorInterceptor = std::make_unique<AcceleratorInterceptor>(ctrl);
   m_completion = std::make_unique<EditorCompletion>(this, ctrl);
   ctrl->Bind(wxEVT_KEY_DOWN, &FilePage::OnKeyDown, this);
   ctrl->Bind(wxEVT_STC_SAVEPOINTLEFT, &FilePage::OnSavePointChanged, this);
   ctrl->Bind(wxEVT_STC_SAVEPOINTREACHED, &FilePage::OnSavePointChanged, this);
+}
+
+void FilePage::BindPageEvents() {
   Bind(wxEVT_SEARCHBAR_FIND, &FilePage::OnSearchBarFind, this);
   Bind(wxEVT_SEARCHBAR_CLOSE, &FilePage::OnSearchBarClose, this);
   Bind(wxEVT_SEARCHBAR_REPLACE, &FilePage::OnSearchBarReplace, this);
   Bind(wxEVT_SEARCHBAR_REPLACE_ALL, &FilePage::OnSearchBarReplaceAll, this);
+  Bind(wxEVT_CPP_COUNTERPART_FOUND, &FilePage::OnCppCounterpartFound, this);
+}
+
+void FilePage::BindNotifierEvents() {
   EventNotifier::Get()->Bind(wxEVT_WRAP_LINES_CHANGED,
                              &FilePage::OnWrapLinesChanged, this);
   EventNotifier::Get()->Bind(wxEVT_EDITOR_OPTIONS_CHANGED,
@@ -149,7 +186,6 @@ FilePage::FilePage(wxWindow *parent, const wxString &path,
                              &FilePage::OnSemanticTokens, this);
   EventNotifier::Get()->Bind(wxEVT_LSP_SERVER_READY,
                              &FilePage::OnLspServerReady, this);
-  BindEditorMenu();
 }
 
 void FilePage::ApplyToolBarStyle() { toolbar::ApplyStyle(m_toolbar); }
@@ -237,6 +273,21 @@ void FilePage::OnWrapLinesChanged(wxCommandEvent &event) {
 }
 
 FilePage::~FilePage() {
+  StopCppCounterpartLookup();
+  UnbindNotifierEvents();
+  JoinWorkerThreads();
+}
+
+void FilePage::StopCppCounterpartLookup() {
+  m_stopCppSwap.store(true);
+  if (m_cppSwapBusy) {
+    if (MainFrame *frame = GetMainFrame()) {
+      frame->ClearActivityText();
+    }
+  }
+}
+
+void FilePage::UnbindNotifierEvents() {
   EventNotifier::Get()->Unbind(wxEVT_WRAP_LINES_CHANGED,
                                &FilePage::OnWrapLinesChanged, this);
   EventNotifier::Get()->Unbind(wxEVT_EDITOR_OPTIONS_CHANGED,
@@ -251,8 +302,14 @@ FilePage::~FilePage() {
                                this);
   EventNotifier::Get()->Unbind(wxEVT_LSP_DOCUMENT_SYMBOLS,
                                &FilePage::OnDocumentSymbols, this);
+}
+
+void FilePage::JoinWorkerThreads() {
   if (m_saveThread.joinable()) {
     m_saveThread.join();
+  }
+  if (m_cppSwapThread.joinable()) {
+    m_cppSwapThread.join();
   }
 }
 
@@ -782,14 +839,7 @@ void FilePage::OnEditorContextMenu(wxContextMenuEvent &event) {
   }
   MoveCaretToMouse(screenPos);
   wxMenu menu;
-  menu.Append(XRCID("find-definition"), _("Find Definition\tF12"));
-  menu.Bind(
-      wxEVT_MENU, [this](wxCommandEvent &) { FindDefinition(); },
-      XRCID("find-definition"));
-  menu.Append(XRCID("find-references"), _("Find References\tShift+F12"));
-  menu.Bind(
-      wxEVT_MENU, [this](wxCommandEvent &) { FindReferences(); },
-      XRCID("find-references"));
+  AppendCodeNavigationItems(&menu);
   menu.AppendSeparator();
   AppendEditItems(&menu);
   wxStyledTextCtrl *ctrl = m_editor->GetCtrl();
@@ -797,6 +847,30 @@ void FilePage::OnEditorContextMenu(wxContextMenuEvent &event) {
   ctrl->PopupMenu(&menu, screenPos == wxDefaultPosition
                              ? GetCaretPoint()
                              : ctrl->ScreenToClient(screenPos));
+}
+
+void FilePage::AppendCodeNavigationItems(wxMenu *menu) {
+  menu->Append(XRCID("find-definition"), _("Find Definition\tF12"));
+  menu->Bind(
+      wxEVT_MENU, [this](wxCommandEvent &) { FindDefinition(); },
+      XRCID("find-definition"));
+  menu->Append(XRCID("find-references"), _("Find References\tShift+F12"));
+  menu->Bind(
+      wxEVT_MENU, [this](wxCommandEvent &) { FindReferences(); },
+      XRCID("find-references"));
+  AppendCppSwapItem(menu);
+}
+
+void FilePage::AppendCppSwapItem(wxMenu *menu) {
+  const CppCounterpartFinder finder{GetAccount(), GetAccountPath()};
+  if (!finder.IsKnownCppFile()) {
+    return;
+  }
+  const int id = XRCID("swap-cpp-file");
+  menu->Append(id, finder.IsHeader() ? _("Swap To Source File")
+                                     : _("Swap To Header File"))
+      ->Enable(!m_cppSwapBusy);
+  menu->Bind(wxEVT_MENU, [this](wxCommandEvent &) { SwapCppFile(); }, id);
 }
 
 void FilePage::AppendEditItems(wxMenu *menu) {
@@ -811,6 +885,55 @@ void FilePage::AppendEditItems(wxMenu *menu) {
   AppendEditItem(menu, wxID_PASTE, ctrl->CanPaste());
   menu->AppendSeparator();
   AppendEditItem(menu, wxID_SELECTALL, true);
+}
+
+void FilePage::SwapCppFile() {
+  CppCounterpartFinder finder{GetAccount(), GetAccountPath()};
+  if (!finder.IsKnownCppFile() || m_cppSwapBusy) {
+    return;
+  }
+  if (m_cppSwapThread.joinable()) {
+    m_cppSwapThread.join();
+  }
+  StartCppCounterpartLookup(std::move(finder));
+}
+
+void FilePage::StartCppCounterpartLookup(CppCounterpartFinder finder) {
+  m_cppSwapBusy = true;
+  m_stopCppSwap.store(false);
+  GetMainFrame()->SetActivityText(_("Looking for the C++ counterpart"));
+  wxEvtHandler *target = GetEventHandler();
+  m_cppSwapThread =
+      std::thread([finder = std::move(finder), target, stop = &m_stopCppSwap] {
+        const StatusOr<wxString> result = finder.Find(*stop);
+        if (stop->load()) {
+          return;
+        }
+        CppCounterpartEvent event(wxEVT_CPP_COUNTERPART_FOUND);
+        event.SetStatus(result.ok() ? Status::Ok() : result.status());
+        if (result.ok()) {
+          event.SetPath(result.value());
+        }
+        wxQueueEvent(target, event.Clone());
+      });
+}
+
+void FilePage::OnCppCounterpartFound(CppCounterpartEvent &event) {
+  m_cppSwapBusy = false;
+  GetMainFrame()->ClearActivityText();
+  if (!IsShownOnScreen()) {
+    return;
+  }
+  if (!event.GetStatus().ok()) {
+    GetMainFrame()->SetActivityText(event.GetStatus().message());
+    return;
+  }
+  if (event.GetPath().empty()) {
+    GetMainFrame()->SetActivityText(_("No C++ counterpart found"));
+    return;
+  }
+  GetMainView()->GetSessionsBook()->FindOrOpenFile(GetAccount(),
+                                                   {event.GetPath()});
 }
 
 void FilePage::AppendEditItem(wxMenu *menu, int id, bool enabled) {

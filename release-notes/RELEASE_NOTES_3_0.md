@@ -304,6 +304,8 @@ Highlights:
   coloured.
 - **The editor has a context menu** of its own: Find Definition, Find References, Undo, Redo, Cut,
   Copy, Paste and Select All.
+- **C++ source and header files can be swapped** from the editor context menu. **Swap To Source
+  File** and **Swap To Header File** open the same-basename counterpart in the same folder.
 - **Bookmarks.** **Edit → Bookmarks**: Toggle (Ctrl+F2), Next (F2), Previous (Shift+F2) and Clear
   All (Ctrl+Shift+F2), also as a group of tools on the file toolbar. A bookmark is a magenta mark
   in a margin of its own. Ctrl is Cmd on macOS (Control+F2 belongs to the system there). Next,

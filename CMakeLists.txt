@@ -354,6 +354,7 @@ set(KENNEL_APP_SOURCES
     src/app/AssetBootstrap.cpp
     src/app/AboutDialog.cpp
     src/app/EditFileDlg.cpp
+    src/app/CppCounterpartFinder.cpp
     src/app/FilePage.cpp
     src/app/GotoAnythingBar.cpp
     src/app/PageSwitcherDlg.cpp
