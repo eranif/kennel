@@ -4,7 +4,6 @@
 
 ---
 - [ ] Implement "File Modified" detection code (copy CodeLite's impl).
-- [x] For C++, add support for "Swap To Source File" / "Swap To Header File", editor's context menu only.
 
 ## Low Items
 
