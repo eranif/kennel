@@ -27,8 +27,10 @@
 wxDEFINE_EVENT(wxEVT_SESSIONHOST_PAGE_SHOWN, wxCommandEvent);
 
 namespace {
+const int kIdCopyPath = wxWindow::NewControlId();
 const int kIdCopyNativePath = wxWindow::NewControlId();
 const int kIdCloseOtherFiles = wxWindow::NewControlId();
+const int kIdRevealInExplorer = wxWindow::NewControlId();
 } // namespace
 
 SessionHost::SessionHost(wxWindow *parent) : SessionHostBase(parent) {
@@ -264,7 +266,12 @@ void SessionHost::ShowFileMenu(const FilePage &file) {
   AppendCloseItems(menu);
   menu.AppendSeparator();
   AppendCopyItems(menu, file);
+  const Account account = file.GetAccount();
   const int chosen = m_book->GetPopupMenuSelectionFromUser(menu);
+  if (chosen == kIdRevealInExplorer) {
+    RevealInExplorer(account, path);
+    return;
+  }
   RunFileMenuChoice(chosen, uid, path, nativePath);
 }
 
@@ -278,7 +285,9 @@ void SessionHost::AppendCloseItems(wxMenu &menu) const {
 
 void SessionHost::AppendCopyItems(wxMenu &menu, const FilePage &file) const {
   const bool hasPath = !file.IsUntitled();
-  menu.Append(wxID_COPY, _("Copy Path"))->Enable(hasPath);
+  menu.Append(kIdRevealInExplorer, _("Reveal In File Explorer"))
+      ->Enable(hasPath);
+  menu.Append(kIdCopyPath, _("Copy Path"))->Enable(hasPath);
   // The path of a file of WSL is a Linux path; the share of the distribution
   // is the path that a Windows program uses.
   if (file.GetAccount().IsWSL()) {
@@ -289,7 +298,7 @@ void SessionHost::AppendCopyItems(wxMenu &menu, const FilePage &file) const {
 void SessionHost::RunFileMenuChoice(int chosen, FilePageUID uid,
                                     const wxString &path,
                                     const wxString &nativePath) {
-  if (chosen == wxID_COPY) {
+  if (chosen == kIdCopyPath) {
     CopyToClipboard(path);
   } else if (chosen == kIdCopyNativePath) {
     CopyToClipboard(nativePath);
@@ -311,6 +320,14 @@ void SessionHost::RunCloseChoice(int chosen, FilePageUID uid) const {
   } else if (chosen == kIdCloseOtherFiles) {
     manager->ScheduleCloseSessionEditors(session->GetSessionUID(), uid);
   }
+}
+
+void SessionHost::RevealInExplorer(const Account &account,
+                                   const wxString &path) {
+  FileEvent event(wxEVT_FILE_REVEAL_REQUESTED);
+  event.SetPath(path);
+  event.SetAccount(account);
+  EventNotifier::Get()->AddPendingEvent(event);
 }
 
 void SessionHost::CopyToClipboard(const wxString &text) {

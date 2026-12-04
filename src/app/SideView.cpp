@@ -52,6 +52,7 @@ SideView::SideView(wxWindow *parent) : SideViewBase(parent) {
   notifier->Bind(wxEVT_FILETREE_SET_ROOT, &SideView::OnChangeFolder, this);
   notifier->Bind(wxEVT_GITVIEW_CHANGE_FOLDER, &SideView::OnChangeFolder, this);
   notifier->Bind(wxEVT_FILE_SAVED, &SideView::OnFileSaved, this);
+  notifier->Bind(wxEVT_FILE_REVEAL_REQUESTED, &SideView::OnRevealFile, this);
   notifier->Bind(wxEVT_CLOSE_ALL_FILES_STARTED,
                  &SideView::OnCloseAllFilesStarted, this);
   notifier->Bind(wxEVT_CLOSE_ALL_FILES_ENDED, &SideView::OnCloseAllFilesEnded,
@@ -81,6 +82,7 @@ SideView::~SideView() {
   notifier->Unbind(wxEVT_GITVIEW_CHANGE_FOLDER, &SideView::OnChangeFolder,
                    this);
   notifier->Unbind(wxEVT_FILE_SAVED, &SideView::OnFileSaved, this);
+  notifier->Unbind(wxEVT_FILE_REVEAL_REQUESTED, &SideView::OnRevealFile, this);
   notifier->Unbind(wxEVT_CLOSE_ALL_FILES_STARTED,
                    &SideView::OnCloseAllFilesStarted, this);
   notifier->Unbind(wxEVT_CLOSE_ALL_FILES_ENDED, &SideView::OnCloseAllFilesEnded,
@@ -424,17 +426,18 @@ void SideView::OnSessionPageShown(SessionPageEvent &event) {
   CHECK_NOT_NULL_RETURN(context);
 
   ShowContext(*context);
-  if (const IEditor *editor = manager->GetActiveEditor()) {
-    RevealEditor(*context, *editor);
-  }
 }
 
-void SideView::RevealEditor(const Context &context, const IEditor &editor) {
+void SideView::OnRevealFile(FileEvent &event) {
+  event.Skip();
+  const Context *context = m_active ? FindContext(*m_active) : nullptr;
   wxString path;
-  if (m_explorerBook->IsShownOnScreen() &&
-      GetTreePath(context, editor.GetAccount(), editor.GetFilePath(), &path)) {
-    context.tree->SelectPath(path);
+  if (context == nullptr ||
+      !GetTreePath(*context, event.GetAccount(), event.GetPath(), &path)) {
+    return;
   }
+  SelectTab(Tab::kFileExplorer);
+  context->tree->SelectPath(path);
 }
 
 // A terminal went to another folder: its tree and its git panel go there.

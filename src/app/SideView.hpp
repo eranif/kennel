@@ -128,9 +128,9 @@ private:
   // A page shows (a session, or a file of one): the side bar asks the manager
   // which session and which file, and follows them.
   void OnSessionPageShown(SessionPageEvent &event);
-  // Selects the file of `editor` in the tree of `context`, when the tree shows
-  // it and the file explorer is on the screen.
-  void RevealEditor(const Context &context, const IEditor &editor);
+  // wxEVT_FILE_REVEAL_REQUESTED: shows the file explorer and selects the file
+  // in the tree of the session that shows, when the tree has it.
+  void OnRevealFile(FileEvent &event);
   void OnSessionPagesCleared(wxCommandEvent &event);
   void OnSessionPageActivity(SessionPageEvent &event);
   void OnSessionPageMoved(SessionPageEvent &event);

@@ -105,6 +105,12 @@ wxDECLARE_EVENT(wxEVT_FILE_SAVE_DONE, FileEvent);
 wxDECLARE_EVENT(wxEVT_CLOSE_ALL_FILES_STARTED, wxCommandEvent);
 wxDECLARE_EVENT(wxEVT_CLOSE_ALL_FILES_ENDED, wxCommandEvent);
 
+// Sent on the EventNotifier (queued) when the user asks to see a file in the
+// file explorer (the menu of the tab of a file): GetPath() is the path in the
+// notation of GetAccount(). The file explorer of the session that shows selects
+// it.
+wxDECLARE_EVENT(wxEVT_FILE_REVEAL_REQUESTED, FileEvent);
+
 // Sent on the EventNotifier by a FilePage when the file became modified or was
 // saved (or reloaded): GetInt() is 1 for modified. The event object is the
 // page; the event is pending, so the page may be gone: compare the pointer
