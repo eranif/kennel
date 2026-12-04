@@ -1409,13 +1409,13 @@ void SessionPage::CreateToolBar() {
 
 void SessionPage::AddSessionTools() {
   auto &bmps = AppManager::Get().GetBitmaps();
-  toolbar::AddTool(m_toolbar, ID_RESTART, _("Restart"),
-                   bmps.Get("restart", false), _("Restart the session"));
   if (m_isTerminalPane) {
     toolbar::AddTool(m_toolbar, ID_CLOSE_PANE, _("Close"),
                      bmps.Get("close", false),
                      _("Hide the terminal (it goes on running)") + "\nF6");
   }
+  toolbar::AddTool(m_toolbar, ID_RESTART, _("Restart"),
+                   bmps.Get("restart", false), _("Restart the session"));
   // Only an agent gets these tools: a terminal has no review buddy, and it is
   // that terminal already.
   if (IsPlainTerminal()) {
