@@ -126,7 +126,6 @@ private:
     wxString localPath;
   };
 
-  static wxString MakeKey(const wxString &path, const Account &account);
   // The path as this machine knows it (a WSL path is a path of its share).
   static wxString GetLocalPath(const wxString &path, const Account &account);
 

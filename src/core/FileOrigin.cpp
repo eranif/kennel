@@ -2,13 +2,12 @@
 
 #include "core/WslPath.h"
 
-FileOrigin::FileOrigin(const wxString &path,
-                       const RemoteHostDetails &remoteHost)
-    : m_path(path), m_remoteHost(remoteHost) {}
+FileOrigin::FileOrigin(const wxString &path, const Account &remoteAccount)
+    : m_path(path), m_remoteAccount(remoteAccount) {}
 
 Account FileOrigin::GetAccount() const {
-  if (!m_remoteHost.host.empty()) {
-    return Account::Remote(m_remoteHost.host, m_remoteHost.user);
+  if (m_remoteAccount.IsRemote()) {
+    return m_remoteAccount;
   }
   wxString distro;
   wxString linuxPath;
@@ -21,7 +20,7 @@ Account FileOrigin::GetAccount() const {
 wxString FileOrigin::GetAccountPath() const {
   wxString distro;
   wxString linuxPath;
-  if (m_remoteHost.host.empty() &&
+  if (!m_remoteAccount.IsRemote() &&
       wsl::ParseSharePath(m_path, &distro, &linuxPath)) {
     return linuxPath;
   }

@@ -77,9 +77,13 @@ wxBitmapBundle IconOf(wxWindow *page) {
 } // namespace
 
 namespace {
-// The key of a file page (see FileEvent::MakeKey) for a saved file.
+// The key of a file page (see Account::GetFileKey) for a saved file.
 wxString KeyOfFile(const SessionFile &file) {
-  return FileEvent::MakeKey(file.path, {file.remoteHost, file.remoteUser});
+  if (file.remoteHost.empty()) {
+    return file.path;
+  }
+  return Account::Remote(file.remoteHost, file.remoteUser)
+      .GetFileKey(file.path);
 }
 
 void PushRecent(std::vector<wxString> &list, const wxString &value,
@@ -504,13 +508,12 @@ FilePage *
 MainNotebook::FindOrOpenFile(const Account &account, const FileLocation &where,
                              const std::vector<wxString> &searchDirs) {
   const bool remote = account.IsRemote();
-  const RemoteHostDetails host{account.GetName(), account.GetUser()};
   // The path of the page: a Windows path for a WSL file.
   const wxString path = remote || !account.IsWSL()
                             ? where.path
                             : wsl::ToWindowsPath(account.GetName(), where.path);
-  const wxString key = remote ? FileEvent::MakeKey(where.path, host)
-                              : wxFileName(path).GetFullPath();
+  const wxString key =
+      remote ? account.GetFileKey(where.path) : wxFileName(path).GetFullPath();
 
   FilePage *page = FindFile(key);
   if (page == nullptr && remote && !where.path.StartsWith("/")) {
@@ -521,7 +524,7 @@ MainNotebook::FindOrOpenFile(const Account &account, const FileLocation &where,
       }
       const wxString candidate =
           dir.EndsWith("/") ? dir + where.path : dir + "/" + where.path;
-      if ((page = FindFile(FileEvent::MakeKey(candidate, host))) != nullptr) {
+      if ((page = FindFile(account.GetFileKey(candidate))) != nullptr) {
         break;
       }
     }
@@ -530,7 +533,9 @@ MainNotebook::FindOrOpenFile(const Account &account, const FileLocation &where,
     if (remote) {
       // Fetched on a worker thread: the page comes later, and the caret goes
       // to `where` when it does.
-      OpenRemoteFile(host, where.path, searchDirs, where.line, where.column,
+      // Without the start folder: the page is of the host, not of a view
+      OpenRemoteFile(Account::Remote(account.GetName(), account.GetUser()),
+                     where.path, searchDirs, where.line, where.column,
                      where.length, where.selectWord);
       return nullptr;
     }
@@ -564,10 +569,10 @@ void MainNotebook::ShowReadOnlyText(const FileEvent &event,
   if (!EnsureCanOpenFile()) {
     return;
   }
-  RemoteHostDetails remote;
+  Account remote;
   const wxString path = GetReadOnlyPath(event, suffix, &remote);
   wxWindowUpdateLocker locker{this};
-  FilePage *page = FindFile(FileEvent::MakeKey(path, remote));
+  FilePage *page = FindFile(remote.GetFileKey(path));
   if (page != nullptr) {
     page->LoadText(event.GetString());
   } else {
@@ -579,7 +584,7 @@ void MainNotebook::ShowReadOnlyText(const FileEvent &event,
 }
 
 FilePage *MainNotebook::MakeReadOnlyPage(const wxString &path,
-                                         const RemoteHostDetails &remote,
+                                         const Account &remote,
                                          const wxString &text) {
   // A diff or a text of git belongs to the session that the user is in.
   SessionHost *host = GetActiveHost();
@@ -595,11 +600,12 @@ FilePage *MainNotebook::MakeReadOnlyPage(const wxString &path,
 
 wxString MainNotebook::GetReadOnlyPath(const FileEvent &event,
                                        const wxString &suffix,
-                                       RemoteHostDetails *remote) const {
+                                       Account *remote) const {
   const Account &account = event.GetAccount();
   wxString path = event.GetPath();
   if (account.IsRemote()) {
-    *remote = {account.GetName(), account.GetUser()};
+    // Without the start folder: the page is of the host, not of a view
+    *remote = Account::Remote(account.GetName(), account.GetUser());
   } else {
     if (account.IsWSL()) {
       path = wsl::ToWindowsPath(account.GetName(), path);
@@ -1087,9 +1093,9 @@ MainNotebook::GetSessionFiles(const SessionHost &host,
     if (file->IsTransient() || file->IsUntitled()) {
       continue; // Not a file (yet)
     }
-    const auto &remote = file->GetRemoteHostDetails();
-    files.push_back(
-        SessionFile{file->GetPath(), remote.host, remote.user, owner});
+    const Account &remote = file->GetRemoteAccount();
+    files.push_back(SessionFile{file->GetPath(), remote.GetName(),
+                                remote.GetUser(), owner});
   }
   return files;
 }
@@ -1422,7 +1428,7 @@ void MainNotebook::OnFileSaveDone(FileEvent &e) {
   }
 }
 
-void MainNotebook::OpenRemoteFile(const RemoteHostDetails &remoteHost,
+void MainNotebook::OpenRemoteFile(const Account &remoteHost,
                                   const wxString &clickedPath,
                                   const std::vector<wxString> &searchDirs,
                                   int line, int column, int length,
@@ -1442,10 +1448,10 @@ void MainNotebook::OpenRemoteFile(const RemoteHostDetails &remoteHost,
   }).detach();
 }
 
-bool MainNotebook::BeginRemoteFetch(const RemoteHostDetails &remoteHost,
+bool MainNotebook::BeginRemoteFetch(const Account &remoteHost,
                                     const wxString &clickedPath,
                                     const FileLocation &where) {
-  const wxString key = FileEvent::MakeKey(clickedPath, remoteHost);
+  const wxString key = remoteHost.GetFileKey(clickedPath);
   if (where.line > 0) {
     m_gotoAfterFetch[key] = where;
   }
@@ -1463,11 +1469,11 @@ bool MainNotebook::BeginRemoteFetch(const RemoteHostDetails &remoteHost,
 }
 
 RemoteReadResult
-MainNotebook::ReadRemoteFile(const RemoteHostDetails &remoteHost,
+MainNotebook::ReadRemoteFile(const Account &remoteHost,
                              const wxString &clickedPath,
                              const std::vector<wxString> &searchDirs) const {
   // On the worker thread: nothing of the UI is used.
-  auto read = SftpClient::ReadFile(remoteHost.host, remoteHost.user,
+  auto read = SftpClient::ReadFile(remoteHost.GetName(), remoteHost.GetUser(),
                                    clickedPath, searchDirs);
   RemoteReadResult result;
   result.remoteHost = remoteHost;
@@ -1482,9 +1488,9 @@ MainNotebook::ReadRemoteFile(const RemoteHostDetails &remoteHost,
   return result;
 }
 
-bool MainNotebook::ReloadRemoteFile(const RemoteHostDetails &remoteHost,
+bool MainNotebook::ReloadRemoteFile(const Account &remoteHost,
                                     const wxString &path) {
-  const wxString key = FileEvent::MakeKey(path, remoteHost);
+  const wxString key = remoteHost.GetFileKey(path);
   if (m_fetchingRemote.count(key) != 0) {
     return false; // Already being fetched.
   }
@@ -1519,8 +1525,7 @@ MainNotebook::TakeRestoringFile(const wxString &key) {
 }
 
 void MainNotebook::OnRemoteFileRead(const RemoteReadResult &result) {
-  const wxString fetchKey =
-      FileEvent::MakeKey(result.clickedPath, result.remoteHost);
+  const wxString fetchKey = result.remoteHost.GetFileKey(result.clickedPath);
   m_fetchingRemote.erase(fetchKey);
   std::optional<FileLocation> target;
   if (auto node = m_gotoAfterFetch.extract(fetchKey)) {
@@ -1578,7 +1583,7 @@ void MainNotebook::OnRemoteFileRead(const RemoteReadResult &result) {
   ShowRemoteFile(result.remoteHost, path, text, editable, reload, restoring,
                  taken);
   if (target) {
-    if (auto *page = FindFile(FileEvent::MakeKey(path, result.remoteHost))) {
+    if (auto *page = FindFile(result.remoteHost.GetFileKey(path))) {
       page->GotoLocation(*target);
     }
   }
@@ -1616,9 +1621,8 @@ FilePage *MainNotebook::MakeLocalFilePage(SessionHost &host,
   return nullptr;
 }
 
-SessionHost *
-MainNotebook::GetHostToOpen(const wxString &path,
-                            const RemoteHostDetails &remote) const {
+SessionHost *MainNotebook::GetHostToOpen(const wxString &path,
+                                         const Account &remote) const {
   // The session that fits the file best, or else the one that the user is in.
   const FileOrigin origin(path, remote);
   SessionHost *host =
@@ -1714,12 +1718,12 @@ void MainNotebook::OpenFileAt(const FileLocation &where) {
   }
 }
 
-void MainNotebook::ShowRemoteFile(const RemoteHostDetails &remoteHost,
+void MainNotebook::ShowRemoteFile(const Account &remoteHost,
                                   const wxString &path, const wxString &text,
                                   bool editable, bool reload, bool restoring,
                                   const std::optional<SessionFile> &pending) {
   wxWindowUpdateLocker locker{this};
-  if (auto *open = FindFile(FileEvent::MakeKey(path, remoteHost))) {
+  if (auto *open = FindFile(remoteHost.GetFileKey(path))) {
     RefreshRemotePage(open, text, editable, reload, restoring);
     return;
   }
@@ -1742,7 +1746,7 @@ void MainNotebook::ShowRemoteFile(const RemoteHostDetails &remoteHost,
 
 FilePage *MainNotebook::MakeRemoteFilePage(SessionHost &host,
                                            const wxString &path,
-                                           const RemoteHostDetails &remoteHost,
+                                           const Account &remoteHost,
                                            const wxString &text, bool editable,
                                            bool atStartup) {
   auto *page =
@@ -2272,7 +2276,8 @@ void MainNotebook::RestoreFile(const SessionFile &file) {
     RestoreLocalFile(*host, file.path, file.atStartup);
   } else {
     m_restoringFiles.push_back(file);
-    OpenRemoteFile({file.remoteHost, file.remoteUser}, file.path, {});
+    OpenRemoteFile(Account::Remote(file.remoteHost, file.remoteUser), file.path,
+                   {});
   }
 }
 

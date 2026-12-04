@@ -57,9 +57,8 @@ const int ID_DEFINITION_FIRST = wxWindow::NewControlId(kMaxDefinitions);
 } // namespace
 
 FilePage::FilePage(wxWindow *parent, const wxString &path,
-                   const wxTerminalTheme &theme,
-                   const RemoteHostDetails &remoteHost)
-    : wxPanel(parent), m_path{path}, m_remoteHost{remoteHost},
+                   const wxTerminalTheme &theme, const Account &remoteAccount)
+    : wxPanel(parent), m_path{path}, m_remoteAccount{remoteAccount},
       m_uid{FilePageIdCounter++} {
   CreateToolBar();
   CreateEditorArea(theme);
@@ -1011,11 +1010,11 @@ wxString FilePage::GetTabLabel() const {
 }
 
 Account FilePage::GetAccount() const {
-  return FileOrigin(m_path, m_remoteHost).GetAccount();
+  return FileOrigin(m_path, m_remoteAccount).GetAccount();
 }
 
 wxString FilePage::GetAccountPath() const {
-  return FileOrigin(m_path, m_remoteHost).GetAccountPath();
+  return FileOrigin(m_path, m_remoteAccount).GetAccountPath();
 }
 
 wxBitmapBundle FilePage::GetTabIcon() const {
@@ -1048,7 +1047,7 @@ wxString FilePage::GetFolder() const {
     if (dir.empty() && m_path.StartsWith("/")) {
       dir = "/"; // A file at the root
     }
-    return m_remoteHost.host + ":" + dir;
+    return m_remoteAccount.GetName() + ":" + dir;
   }
   return wxFileName(m_path).GetPath();
 }
@@ -1071,17 +1070,17 @@ bool FilePage::SaveAsync() {
 
   FileEvent event{wxEVT_FILE_SAVE_STARTED};
   event.SetPath(m_path);
-  event.SetRemoteHostDetails(m_remoteHost);
+  event.SetAccount(m_remoteAccount);
   EventNotifier::Get()->AddPendingEvent(event);
 
   // The thread gets copies of the data it needs, never touches the UI, and
   // reports back by posting an event to this page, which stays alive until the
   // destructor has joined the thread.
   m_saveThread =
-      std::thread([this, remoteHost = m_remoteHost, path = m_path, bytes]() {
+      std::thread([this, remote = m_remoteAccount, path = m_path, bytes]() {
         CallAfter(&FilePage::FileSaved,
-                  SftpClient::WriteFile(remoteHost.host, remoteHost.user, path,
-                                        bytes));
+                  SftpClient::WriteFile(remote.GetName(), remote.GetUser(),
+                                        path, bytes));
       });
   return true;
 }
@@ -1097,7 +1096,7 @@ void FilePage::FileSaved(const Status &status) {
   // not wait for the user to dismiss it.
   FileEvent event{wxEVT_FILE_SAVE_DONE};
   event.SetPath(m_path);
-  event.SetRemoteHostDetails(m_remoteHost);
+  event.SetAccount(m_remoteAccount);
   event.SetStatusCode(status);
   EventNotifier::Get()->AddPendingEvent(event);
   if (status.ok()) {
@@ -1313,7 +1312,7 @@ void FilePage::Reload() {
     // (LoadRemote()): the state is put back then. A state that is still here
     // is of a reload that did not give a text: it is dropped, not put back.
     CancelReload();
-    if (GetMainView()->GetSessionsBook()->ReloadRemoteFile(m_remoteHost,
+    if (GetMainView()->GetSessionsBook()->ReloadRemoteFile(m_remoteAccount,
                                                            m_path)) {
       m_reloadState = std::make_unique<EditorState>(*m_editor);
     }

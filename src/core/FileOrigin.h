@@ -12,8 +12,9 @@
 // session that owns the file. GUI-free.
 class FileOrigin {
 public:
-  // `remoteHost` has no host for a file of this machine or of a WSL share.
-  FileOrigin(const wxString &path, const RemoteHostDetails &remoteHost);
+  // `remoteAccount` is the remote account that the file is read from, or
+  // Account::LocalHost() for a file of this machine or of a WSL share.
+  FileOrigin(const wxString &path, const Account &remoteAccount);
 
   // Whose file it is: this machine, a WSL distribution or a remote host.
   Account GetAccount() const;
@@ -22,5 +23,5 @@ public:
 
 private:
   wxString m_path;
-  RemoteHostDetails m_remoteHost;
+  Account m_remoteAccount;
 };

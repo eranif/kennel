@@ -46,8 +46,8 @@ class WorkspaceStore;
 // thread by value.
 struct RemoteReadResult {
   bool ok{false};
-  wxString error;               // Set when !ok
-  RemoteHostDetails remoteHost; // Where it was read from...
+  wxString error;       // Set when !ok
+  Account remoteHost;   // Where it was read from...
   wxString clickedPath; // ...and the path as it appeared in the terminal
   wxString path;        // The resolved absolute path; set when ok
   std::string content;  // The file's bytes; set when ok
@@ -263,8 +263,7 @@ public:
   // `line` and `column` (from 1; no line: 0) say where the caret goes once the
   // file is shown; `length` (characters, 0: none) is how much is selected from
   // there, and then the column counts characters (see FileLocation).
-  void OpenRemoteFile(const RemoteHostDetails &remoteHost,
-                      const wxString &clickedPath,
+  void OpenRemoteFile(const Account &remoteHost, const wxString &clickedPath,
                       const std::vector<wxString> &searchDirs, int line = 0,
                       int column = 0, int length = 0, bool selectWord = false);
 
@@ -278,7 +277,7 @@ public:
   // the file in m_restoringFiles, when it has one: its owner (the session that
   // the file was saved in) gets the page when it is there. Without one the page
   // goes to the best fit.
-  void ShowRemoteFile(const RemoteHostDetails &remoteHost, const wxString &path,
+  void ShowRemoteFile(const Account &remoteHost, const wxString &path,
                       const wxString &text, bool editable, bool reload = false,
                       bool restoring = false,
                       const std::optional<SessionFile> &pending = std::nullopt);
@@ -286,8 +285,7 @@ public:
   // Fetches `path` again from `remoteHost` and replaces the text of its open
   // page with it, edits included. The caller has asked the user already. False
   // if the file is being fetched already (nothing is started).
-  bool ReloadRemoteFile(const RemoteHostDetails &remoteHost,
-                        const wxString &path);
+  bool ReloadRemoteFile(const Account &remoteHost, const wxString &path);
 
   void CloseFileByKey(const wxString &key);
   // Closes the file of the editor with this ID (asks first when there are
@@ -392,8 +390,7 @@ private:
                                     const wxString &path) const;
   // The host to open the file `path` of `remote` in (see the above), logged
   // when there is none.
-  SessionHost *GetHostToOpen(const wxString &path,
-                             const RemoteHostDetails &remote) const;
+  SessionHost *GetHostToOpen(const wxString &path, const Account &remote) const;
   // Makes and loads the page of the local file `key` in `host`; null (and said
   // to the user, unless `restoring`) when the file can not be read.
   FilePage *MakeLocalFilePage(SessionHost &host, const wxString &key,
@@ -402,18 +399,16 @@ private:
   // The path of the page of a diff or a text of git (`suffix` makes the editor
   // use its language); `remote` is set for a file of a remote host.
   wxString GetReadOnlyPath(const FileEvent &event, const wxString &suffix,
-                           RemoteHostDetails *remote) const;
+                           Account *remote) const;
   // Makes the page of a diff or a text of git in the session that the user is
   // in, with `text`; null when there is none.
-  FilePage *MakeReadOnlyPage(const wxString &path,
-                             const RemoteHostDetails &remote,
+  FilePage *MakeReadOnlyPage(const wxString &path, const Account &remote,
                              const wxString &text);
   // Makes the page of a remote file in `host`, with the text that was fetched.
   // `atStartup`: see AddFilePage().
   FilePage *MakeRemoteFilePage(SessionHost &host, const wxString &path,
-                               const RemoteHostDetails &remoteHost,
-                               const wxString &text, bool editable,
-                               bool atStartup);
+                               const Account &remoteHost, const wxString &text,
+                               bool editable, bool atStartup);
   // The index of the tab of the session `ref` names (a file is no tab of the
   // book), or wxNOT_FOUND.
   int FindSessionTabIndex(const SessionRef &ref) const;
@@ -633,12 +628,11 @@ private:
   void ClearAfterClosingAll();
   // Registers the fetch of a remote file: false when one is going on already
   // (the file is shown when it comes). `where` is where the caret goes.
-  bool BeginRemoteFetch(const RemoteHostDetails &remoteHost,
-                        const wxString &clickedPath, const FileLocation &where);
+  bool BeginRemoteFetch(const Account &remoteHost, const wxString &clickedPath,
+                        const FileLocation &where);
   // Reads the file on the worker thread (nothing of the UI is used).
   RemoteReadResult
-  ReadRemoteFile(const RemoteHostDetails &remoteHost,
-                 const wxString &clickedPath,
+  ReadRemoteFile(const Account &remoteHost, const wxString &clickedPath,
                  const std::vector<wxString> &searchDirs) const;
   void SaveCloseAction(CloseAction action);
   bool ConfirmCloseSessions(size_t count);
@@ -842,7 +836,7 @@ private:
   // started for them succeeds (the user chose "Save" when closing).
   std::set<wxString> m_closeAfterSave;
 
-  // Keys (see FileEvent::MakeKey) of remote files currently being fetched.
+  // Keys (see Account::GetFileKey) of remote files currently being fetched.
   std::set<wxString> m_fetchingRemote;
   // The ones of those that are a reload (see ReloadRemoteFile()).
   std::set<wxString> m_reloadingRemote;

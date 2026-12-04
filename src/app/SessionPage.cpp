@@ -2052,7 +2052,7 @@ void SessionPage::OpenLatestReview() {
     }
     // Fetched every time: the agent rewrites the review file on the host.
     mainView->GetSessionsBook()->OpenRemoteFile(
-        RemoteHostDetails{m_agent->remoteHost, m_agent->remoteUser}, relative,
+        Account::Remote(m_agent->remoteHost, m_agent->remoteUser), relative,
         searchDirs);
     return;
   }

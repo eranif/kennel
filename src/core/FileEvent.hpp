@@ -9,13 +9,6 @@
 
 #include <string>
 
-// Where a remote file lives. Empty (no host) means "not remote". The same
-// information as an Account of the kind HostType::kRemote.
-struct RemoteHostDetails {
-  wxString host; // Host name, or an ~/.ssh/config alias
-  wxString user; // Empty -> the ssh default
-};
-
 // Event about a file or a folder: which one (the path, and the Account it is
 // on), plus the usual wxCommandEvent payload (GetInt()/GetString()). Sent by
 // the file views (FileTreeCtrl, see its events) and by FilePage (the save
@@ -78,32 +71,12 @@ public:
   void SetAccount(const Account &account) { m_account = account; }
 
   bool IsRemote() const { return m_account.IsRemote(); }
-  // The remote host (and user) of the file, empty for a file that is not on a
-  // remote account. Kept for the code that works with RemoteHostDetails; the
-  // account holds it.
-  RemoteHostDetails GetRemoteHostDetails() const {
-    if (!m_account.IsRemote()) {
-      return {};
-    }
-    return {m_account.GetName(), m_account.GetUser()};
-  }
-  void SetRemoteHostDetails(const RemoteHostDetails &details) {
-    m_account = details.host.empty()
-                    ? Account::LocalHost()
-                    : Account::Remote(details.host, details.user);
-  }
-
   // Outcome of the operation the event reports (e.g. a save).
   const Status &GetStatusCode() const { return m_status; }
   void SetStatusCode(const Status &status) { m_status = status; }
 
-  // Identifies the file across opens: "<path>" locally, "<host>:<path>"
-  // remotely.
-  wxString GetKey() const { return MakeKey(m_path, GetRemoteHostDetails()); }
-  static wxString MakeKey(const wxString &path,
-                          const RemoteHostDetails &remoteHost) {
-    return remoteHost.host.empty() ? path : remoteHost.host + ":" + path;
-  }
+  // Identifies the file across opens: see Account::GetFileKey().
+  wxString GetKey() const { return m_account.GetFileKey(m_path); }
 
 private:
   wxString m_path;

@@ -37,10 +37,6 @@ FileWatcher &FileWatcher::Get() {
   return watcher;
 }
 
-wxString FileWatcher::MakeKey(const wxString &path, const Account &account) {
-  return account.IsLocalHost() ? path : account.GetName() + ":" + path;
-}
-
 wxString FileWatcher::GetLocalPath(const wxString &path,
                                    const Account &account) {
   return account.IsWSL() ? wsl::ToWindowsPath(account.GetName(), path) : path;
@@ -61,7 +57,7 @@ Status FileWatcher::AddFile(const wxString &path, const Account &account,
   file.account = account;
   file.owner = owner;
   // Replaces the file when it was watched: it starts again without a baseline
-  m_files[MakeKey(path, account)] = file;
+  m_files[account.GetFileKey(path)] = file;
   KLOG_DEBUG() << "FileWatcher | watching " << path;
   return Status::Ok();
 }
@@ -73,13 +69,13 @@ Status FileWatcher::SetFile(const wxString &path, const Account &account,
 }
 
 void FileWatcher::RemoveFile(const wxString &path, const Account &account) {
-  if (m_files.erase(MakeKey(path, account)) != 0) {
+  if (m_files.erase(account.GetFileKey(path)) != 0) {
     KLOG_DEBUG() << "FileWatcher | not watching " << path << " any more";
   }
 }
 
 bool FileWatcher::Contains(const wxString &path, const Account &account) const {
-  return m_files.count(MakeKey(path, account)) != 0;
+  return m_files.count(account.GetFileKey(path)) != 0;
 }
 
 void FileWatcher::Start() {

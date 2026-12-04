@@ -94,6 +94,13 @@ public:
     return wxEmptyString;
   }
 
+  // Tells one file apart, on any account: `path` on this machine, and
+  // "<GetId()>:<path>" on the others ("ssh:me@host:/src/a.cpp"). Fit to be the
+  // key of a map.
+  wxString GetFileKey(const wxString &path) const {
+    return IsLocalHost() ? path : GetId() + ":" + path;
+  }
+
   // Whether `path` (in the notation of the account) is the start folder or is
   // inside it. False when the account has no start folder.
   bool IsInRootDir(const wxString &path) const {

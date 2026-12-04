@@ -47,11 +47,11 @@ class SessionHost;
 
 class FilePage : public wxPanel, public SearchablePage, public IEditor {
 public:
-  // `remoteHost` is empty for a local file. The page's key (GetKey()) is
-  // FileEvent::MakeKey(path, remoteHost), so re-opening the same file can
-  // reselect the existing page.
+  // `remoteAccount` is Account::LocalHost() for a local file. The page's key
+  // (GetKey()) is remoteAccount.GetFileKey(path), so re-opening the same file
+  // can reselect the existing page.
   FilePage(wxWindow *parent, const wxString &path, const wxTerminalTheme &theme,
-           const RemoteHostDetails &remoteHost = {});
+           const Account &remoteAccount = Account::LocalHost());
   // Stops and joins the save and counterpart lookup threads.
   ~FilePage() override;
 
@@ -74,11 +74,11 @@ public:
   void LoadUntitled();
   bool IsUntitled() const { return m_untitled; }
 
-  wxString GetKey() const { return FileEvent::MakeKey(m_path, m_remoteHost); }
+  wxString GetKey() const { return m_remoteAccount.GetFileKey(m_path); }
   const wxString &GetPath() const { return m_path; }
   // The start of the first line of the text (for the icon of the tab).
   wxString GetFirstLine() const;
-  const RemoteHostDetails &GetRemoteHostDetails() const { return m_remoteHost; }
+  const Account &GetRemoteAccount() const { return m_remoteAccount; }
   // The folder and the name: "c/file.cpp" for a/b/c/file.cpp.
   wxString GetDisplayName() const;
   // The text of the tab of the page: the name of the file, or the folder and
@@ -112,7 +112,7 @@ public:
   }
   FilePageUID GetEditorUID() const override { return m_uid; }
   void NotifyLspTerminated() override;
-  bool IsRemote() const { return !m_remoteHost.host.empty(); }
+  bool IsRemote() const { return m_remoteAccount.IsRemote(); }
   // The session of the host that this page is in, found by the parents of the
   // window.
   ISession *GetSession() const override;
@@ -397,7 +397,7 @@ private:
   bool SaveAs();
 
   wxString m_path;
-  RemoteHostDetails m_remoteHost;
+  Account m_remoteAccount;
   bool m_saving{false};
   // See LoadText().
   bool m_transient{false};
