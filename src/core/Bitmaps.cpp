@@ -140,6 +140,7 @@ const std::unordered_map<wxString, wxString> kMimeByExt = {
     {"ini", "ini"},
     {"lock", "lock"},
     {"db", "database"},
+    {"sqlite", "database"},
     {"sqlite3", "database"},
     // Images
     {"bmp", "bmp"},
@@ -174,9 +175,9 @@ const std::unordered_map<wxString, wxString> kMimeByExt = {
 
 // The mime icon of a script, by the interpreter of its first line.
 const std::unordered_map<wxString, wxString> kMimeByInterpreter = {
-    {"python", "python"}, {"pypy", "python"}, {"bash", "sh"},
-    {"sh", "sh"},         {"zsh", "sh"},      {"ksh", "sh"},
-    {"dash", "sh"},       {"ash", "sh"},      {"node", "js"},
+    {"python", "python"}, {"pypy", "python"}, {"bash", "sh"}, {"sh", "sh"},
+    {"zsh", "sh"},        {"ksh", "sh"},      {"dash", "sh"}, {"ash", "sh"},
+    {"node", "js"},       {"nodejs", "js"},   {"php", "php"},
 };
 
 // A bitmap with one version for a dark UI and one for a light UI (see

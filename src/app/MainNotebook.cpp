@@ -485,8 +485,19 @@ void MainNotebook::OnFileTreeActivated(FileEvent &event) {
   if (event.IsDir()) {
     return; // The tree opens or closes the folder
   }
+  if (event.NeedsDefaultApp()) {
+    OpenWithDefaultApp(event);
+    return;
+  }
   FindOrOpenFile(event.GetAccount(), {event.GetPath(), event.GetLine(),
                                       event.GetColumn(), event.GetLength()});
+}
+
+void MainNotebook::OpenWithDefaultApp(const FileEvent &event) const {
+  const wxString path = event.GetLocalPath();
+  if (!::wxLaunchDefaultApplication(path)) {
+    KLOG_WARN() << "Could not open " << path;
+  }
 }
 
 FilePage *

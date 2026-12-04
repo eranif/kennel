@@ -33,6 +33,10 @@ public:
   const wxString &GetPath() const { return m_path; }
   void SetPath(const wxString &path) { m_path = path; }
 
+  // GetPath() as this machine knows it: a WSL path is a Linux path, Windows
+  // needs the path of its share. A remote path is returned as it is.
+  wxString GetLocalPath() const;
+
   // wxEVT_FILE_PATH_CHANGED: the path the page had (in the notation of
   // GetAccount()), when GetPath() is the new one.
   const wxString &GetOldPath() const { return m_oldPath; }
@@ -46,6 +50,15 @@ public:
   // Whether the path is a folder.
   bool IsDir() const { return m_isDir; }
   void SetIsDir(bool isDir) { m_isDir = isDir; }
+
+  // wxEVT_FILETREE_ACTIVATED: the user asked for the built-in editor, whatever
+  // the type of the file is.
+  void SetOpenInEditor(bool openInEditor) { m_openInEditor = openInEditor; }
+  // Whether activating the file hands it to the default application of this
+  // machine: an image, a movie, a PDF, an archive, a font or a database (known
+  // by the extension, nothing is read). Not for a remote file, a place in a
+  // file (a line) or when the editor was asked for.
+  bool NeedsDefaultApp() const;
 
   // Where the caret goes when the file is opened, both counted from 1. No line
   // (0, the default): the file is only opened.
@@ -97,6 +110,7 @@ private:
   wxString m_oldPath;
   FilePageUID m_editorUID{0};
   bool m_isDir{false};
+  bool m_openInEditor{false};
   int m_line{0};
   int m_column{0};
   int m_length{0};

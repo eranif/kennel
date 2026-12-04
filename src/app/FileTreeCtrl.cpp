@@ -36,6 +36,7 @@ int s_lastRequestId = 0;
 
 const int kIdCopyPath = wxWindow::NewControlId();
 const int kIdOpenDefault = wxWindow::NewControlId();
+const int kIdOpenInEditor = wxWindow::NewControlId();
 const int kIdRefresh = wxWindow::NewControlId();
 const int kIdSetRoot = wxWindow::NewControlId();
 const int kIdNewFolder = wxWindow::NewControlId();
@@ -816,10 +817,9 @@ void FileTreeCtrl::OnActivated(wxDataViewEvent &event) {
 
 void FileTreeCtrl::OnContextMenu(wxDataViewEvent &event) {
   // On empty space the item is not ok: the event has no path.
-  SendFileEvent(wxEVT_FILETREE_MENU, event.GetItem());
   const wxDataViewItem item = event.GetItem();
-  const Node *node = NodeOf(item);
-  if (node == nullptr) {
+  SendFileEvent(wxEVT_FILETREE_MENU, item);
+  if (NodeOf(item) == nullptr) {
     return;
   }
   if (const wxDataViewItemArray selected = SelectedItems();
@@ -827,90 +827,162 @@ void FileTreeCtrl::OnContextMenu(wxDataViewEvent &event) {
     ShowMultiSelectionMenu(selected);
     return;
   }
+  ShowItemMenu(item);
+}
+
+void FileTreeCtrl::ShowItemMenu(const wxDataViewItem &item) {
+  const Node *node = NodeOf(item);
   const wxString path = node->file.path;
-  const bool isFolder = node->file.IsFolder();
   // The top of the tree is not deleted from here.
   const bool isTop = !m_tree->GetItemParent(item).IsOk();
-
   wxMenu menu;
-  const auto separate = [&menu] {
-    if (menu.GetMenuItemCount() > 0) {
-      menu.AppendSeparator();
-    }
-  };
-  // The commands change the items of the tree: they run after the menu, not
-  // while the tree handles the event.
-  const auto bind = [this, &menu](int id, auto fn) {
-    menu.Bind(wxEVT_MENU, [this, fn](wxCommandEvent &) { CallAfter(fn); }, id);
-  };
-  if (isFolder) {
-    menu.Append(kIdRefresh, _("Refresh"));
-    bind(kIdRefresh, [this, item] { RefreshFolder(item); });
-    if (!isTop) {
-      // The host moves the tree and the git view (see SideView).
-      menu.Append(kIdSetRoot, _("Set This Folder as Root"));
-      menu.Bind(
-          wxEVT_MENU,
-          [this, path](wxCommandEvent &) {
-            FileEvent event{wxEVT_FILETREE_SET_ROOT};
-            event.SetEventObject(this);
-            event.SetPath(path);
-            event.SetIsDir(true);
-            event.SetAccount(m_account);
-            EventNotifier::Get()->AddPendingEvent(event);
-          },
-          kIdSetRoot);
-    }
-    separate();
-    menu.Append(kIdNewFolder, _("New Folder..."));
-    bind(kIdNewFolder, [this, item] { NewEntry(item, /*isFolder=*/true); });
-    menu.Append(kIdNewFile, _("New File..."));
-    bind(kIdNewFile, [this, item] { NewEntry(item, /*isFolder=*/false); });
+  if (node->file.IsFolder()) {
+    AppendFolderCommands(menu, item, path, isTop);
+  } else if (!m_account.IsRemote()) {
+    AppendOpenCommands(menu, path);
   }
-  // A remote file is on another machine: this computer cannot show or open
-  // it. A WSL path is a Linux path: Windows needs the path of its share.
-  const bool isLocal = !m_account.IsRemote();
-  const wxString localPath =
-      m_account.IsWSL() ? wsl::ToWindowsPath(m_account.GetName(), path) : path;
-  if (isLocal && !isFolder) {
-    separate();
-    menu.Append(kIdOpenDefault, _("Open with Default App"));
-    menu.Bind(
-        wxEVT_MENU,
-        [localPath](wxCommandEvent &) {
-          ::wxLaunchDefaultApplication(localPath);
-        },
-        kIdOpenDefault);
+  AppendCommonCommands(menu, item, path, isTop);
+  m_tree->PopupMenu(&menu);
+}
+
+void FileTreeCtrl::SeparateMenuGroup(wxMenu &menu) const {
+  if (menu.GetMenuItemCount() > 0) {
+    menu.AppendSeparator();
   }
-  const auto appendCopyPath = [&menu, &separate, path] {
-    separate();
-    menu.Append(kIdCopyPath, _("Copy Path"));
-    menu.Bind(
-        wxEVT_MENU, [path](wxCommandEvent &) { CopyText(path); }, kIdCopyPath);
-  };
+}
+
+// The commands change the items of the tree: they run after the menu, not while
+// the tree handles the event.
+void FileTreeCtrl::AppendFolderCommands(wxMenu &menu,
+                                        const wxDataViewItem &item,
+                                        const wxString &path, bool isTop) {
+  menu.Append(kIdRefresh, _("Refresh"));
+  menu.Bind(
+      wxEVT_MENU,
+      [this, item](wxCommandEvent &) {
+        CallAfter([this, item] { RefreshFolder(item); });
+      },
+      kIdRefresh);
+  if (!isTop) {
+    AppendSetRoot(menu, path);
+  }
+  AppendNewCommands(menu, item);
+}
+
+// The host moves the tree and the git view (see SideView).
+void FileTreeCtrl::AppendSetRoot(wxMenu &menu, const wxString &path) {
+  menu.Append(kIdSetRoot, _("Set This Folder as Root"));
+  menu.Bind(
+      wxEVT_MENU,
+      [this, path](wxCommandEvent &) {
+        FileEvent event{wxEVT_FILETREE_SET_ROOT};
+        event.SetEventObject(this);
+        event.SetPath(path);
+        event.SetIsDir(true);
+        event.SetAccount(m_account);
+        EventNotifier::Get()->AddPendingEvent(event);
+      },
+      kIdSetRoot);
+}
+
+void FileTreeCtrl::AppendNewCommands(wxMenu &menu, const wxDataViewItem &item) {
+  SeparateMenuGroup(menu);
+  menu.Append(kIdNewFolder, _("New Folder..."));
+  menu.Bind(
+      wxEVT_MENU,
+      [this, item](wxCommandEvent &) {
+        CallAfter([this, item] { NewEntry(item, /*isFolder=*/true); });
+      },
+      kIdNewFolder);
+  menu.Append(kIdNewFile, _("New File..."));
+  menu.Bind(
+      wxEVT_MENU,
+      [this, item](wxCommandEvent &) {
+        CallAfter([this, item] { NewEntry(item, /*isFolder=*/false); });
+      },
+      kIdNewFile);
+}
+
+// For a file of this machine (a remote one cannot be opened by it).
+void FileTreeCtrl::AppendOpenCommands(wxMenu &menu, const wxString &path) {
+  menu.Append(kIdOpenInEditor, _("Open in Editor"));
+  menu.Bind(
+      wxEVT_MENU,
+      [this, path](wxCommandEvent &) {
+        CallAfter([this, path] { SendOpenInEditor(path); });
+      },
+      kIdOpenInEditor);
+  menu.Append(kIdOpenDefault, _("Open with Default App"));
+  const wxString localPath = GetLocalPath(path);
+  menu.Bind(
+      wxEVT_MENU,
+      [localPath](wxCommandEvent &) {
+        ::wxLaunchDefaultApplication(localPath);
+      },
+      kIdOpenDefault);
+}
+
+void FileTreeCtrl::SendOpenInEditor(const wxString &path) {
+  FileEvent event(wxEVT_FILETREE_ACTIVATED, GetId());
+  event.SetEventObject(this);
+  event.SetAccount(m_account);
+  event.SetPath(path);
+  event.SetOpenInEditor(true);
+  ProcessWindowEvent(event);
+}
+
+// A WSL path is a Linux path: Windows needs the path of its share.
+wxString FileTreeCtrl::GetLocalPath(const wxString &path) const {
+  return m_account.IsWSL() ? wsl::ToWindowsPath(m_account.GetName(), path)
+                           : path;
+}
+
+void FileTreeCtrl::AppendCommonCommands(wxMenu &menu,
+                                        const wxDataViewItem &item,
+                                        const wxString &path, bool isTop) {
   // Delete is never the first entry (nor the last when it can be helped), so
   // that a click near the edge of the menu does not hit it.
   const bool copyPathFirst = menu.GetMenuItemCount() == 0;
   if (copyPathFirst) {
-    appendCopyPath();
+    AppendCopyPath(menu, path);
   }
   if (!isTop) {
-    separate();
-    menu.Append(kIdDelete, _("Delete..."));
-    bind(kIdDelete, [this, item] { DeleteEntry(item); });
+    AppendDelete(menu, item);
   }
-  if (isLocal) {
-    separate();
-    menu.Append(kIdShowInFileManager, ShowInFileManagerLabel());
-    menu.Bind(
-        wxEVT_MENU,
-        [localPath](wxCommandEvent &) { ShowInFileManager(localPath); },
-        kIdShowInFileManager);
+  if (!m_account.IsRemote()) {
+    AppendShowInFileManager(menu, path);
   }
   if (!copyPathFirst) {
-    appendCopyPath();
+    AppendCopyPath(menu, path);
   }
-  m_tree->PopupMenu(&menu);
+}
+
+void FileTreeCtrl::AppendCopyPath(wxMenu &menu, const wxString &path) {
+  SeparateMenuGroup(menu);
+  menu.Append(kIdCopyPath, _("Copy Path"));
+  menu.Bind(
+      wxEVT_MENU, [path](wxCommandEvent &) { CopyText(path); }, kIdCopyPath);
+}
+
+void FileTreeCtrl::AppendDelete(wxMenu &menu, const wxDataViewItem &item) {
+  SeparateMenuGroup(menu);
+  menu.Append(kIdDelete, _("Delete..."));
+  menu.Bind(
+      wxEVT_MENU,
+      [this, item](wxCommandEvent &) {
+        CallAfter([this, item] { DeleteEntry(item); });
+      },
+      kIdDelete);
+}
+
+void FileTreeCtrl::AppendShowInFileManager(wxMenu &menu, const wxString &path) {
+  SeparateMenuGroup(menu);
+  menu.Append(kIdShowInFileManager, ShowInFileManagerLabel());
+  const wxString localPath = GetLocalPath(path);
+  menu.Bind(
+      wxEVT_MENU,
+      [localPath](wxCommandEvent &) { ShowInFileManager(localPath); },
+      kIdShowInFileManager);
 }
 
 void FileTreeCtrl::NewEntry(const wxDataViewItem &folder, bool isFolder) {

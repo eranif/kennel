@@ -29,7 +29,7 @@
 //                             receiver
 //   wxEVT_FILETREE_MENU:      the user asked for a context menu on an entry.
 //                             The tree shows its own menu too (Copy Path,
-//                             Open with Default App).
+//                             Open in Editor, Open with Default App).
 //   The
 //                             path is empty when it was on empty space
 wxDECLARE_EVENT(wxEVT_FILETREE_SELECTED, FileEvent);
@@ -319,6 +319,23 @@ private:
   void OnSelectionChanged(wxDataViewEvent &event);
   void OnActivated(wxDataViewEvent &event);
   void OnContextMenu(wxDataViewEvent &event);
+  // The context menu of one entry, and the groups of commands it is made of.
+  void ShowItemMenu(const wxDataViewItem &item);
+  void SeparateMenuGroup(wxMenu &menu) const;
+  void AppendFolderCommands(wxMenu &menu, const wxDataViewItem &item,
+                            const wxString &path, bool isTop);
+  void AppendSetRoot(wxMenu &menu, const wxString &path);
+  void AppendNewCommands(wxMenu &menu, const wxDataViewItem &item);
+  void AppendOpenCommands(wxMenu &menu, const wxString &path);
+  void AppendCommonCommands(wxMenu &menu, const wxDataViewItem &item,
+                            const wxString &path, bool isTop);
+  void AppendCopyPath(wxMenu &menu, const wxString &path);
+  void AppendDelete(wxMenu &menu, const wxDataViewItem &item);
+  void AppendShowInFileManager(wxMenu &menu, const wxString &path);
+  // wxEVT_FILETREE_ACTIVATED for `path`, to be opened in the built-in editor.
+  void SendOpenInEditor(const wxString &path);
+  // `path` as this machine knows it.
+  wxString GetLocalPath(const wxString &path) const;
 
   Account m_account;
   // Used by the thread of the tree, one job at a time. The UI thread only asks

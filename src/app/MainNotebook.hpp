@@ -498,6 +498,8 @@ private:
   void OnSideDirChanged(SessionPageEvent &event);
   // A file or a folder of the file explorer was double clicked.
   void OnFileTreeActivated(FileEvent &event);
+  // Hands the file of `event` to the default application of this machine.
+  void OpenWithDefaultApp(const FileEvent &event) const;
   void OnShowDiff(FileEvent &event);
   void OnShowGitText(FileEvent &event);
   // Shows the text of `event` (GetString()) in a read-only page of the file
