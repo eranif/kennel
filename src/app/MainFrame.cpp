@@ -1258,6 +1258,8 @@ void MainFrame::OnSettings(wxCommandEvent &evt) {
     prefs.terminalOptimizedDrawing = settingsDlg.OptimizeTerminalDrawing();
     prefs.checkForUpdatesOnStartup = settingsDlg.GetCheckForUpdatesOnStartup();
     prefs.scrollbackLines = settingsDlg.GetScrollBackLines();
+    prefs.reviewMaxRounds = settingsDlg.GetReviewMaxRounds();
+    prefs.reviewTimeoutMinutes = settingsDlg.GetReviewTimeoutMinutes();
     prefs.tabHasCloseButton = settingsDlg.IsCloseButtonOnTab();
     prefs.tabPosition = settingsDlg.GetTabPosition();
     prefs.tabHeight = settingsDlg.GetTabHeight();

@@ -229,6 +229,8 @@ private:
     InitMultipleCarets();
     UpdateLineNumbers();
   }
+  // How Backspace, Shift+Tab and Ctrl+Shift+Up/Down edit the text.
+  void ApplyEditingKeys();
   // The look of the mark of the highlighted word, in the colours of the theme.
   void InitWordHighlight();
   // The look of the underline of a link, in the colours of the theme.

@@ -194,6 +194,8 @@ SettingsDlg::SettingsDlg(wxWindow *parent) : SettingsDlgBase(parent) {
   m_checkBoxBlockCaret->SetValue(prefs.blockCursor);
   m_checkBoxForNewVersionOnStartup->SetValue(prefs.checkForUpdatesOnStartup);
   m_spinCtrlScrollBackLines->SetValue(prefs.scrollbackLines);
+  m_spinCtrlReviewRounds->SetValue(prefs.reviewMaxRounds);
+  m_spinCtrlReviewTimeout->SetValue(prefs.reviewTimeoutMinutes);
   m_textCtrlShellWorkingDir->SetValue(prefs.terminalHomeDir);
 
   m_checkBoxTmuxEnabled->SetValue(prefs.tmuxEnabled);

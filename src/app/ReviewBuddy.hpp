@@ -83,6 +83,10 @@ private:
   using Actions = std::vector<ReviewLoop::Action>;
 
   void OnPoll(wxTimerEvent &);
+  // No progress for as long as the preferences say.
+  bool IsTimedOut() const;
+  // Looks for the marker that the loop waits for.
+  void CheckMarker();
   void OnEnterTimer(wxTimerEvent &);
 
   void Execute(Actions actions, size_t from = 0);

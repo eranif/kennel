@@ -3,6 +3,8 @@
 #include "core/JsonUtil.h"
 #include "core/Logger.h"
 
+#include <algorithm>
+
 namespace {
 
 using jsonutil::GetBool;
@@ -48,6 +50,8 @@ json ToJson(const UiPrefs &p) {
       {"appTheme", ToUtf8(p.appTheme)},
       {"terminalOptimizedDrawing", p.terminalOptimizedDrawing},
       {"checkForUpdatesOnStartup", p.checkForUpdatesOnStartup},
+      {"reviewMaxRounds", p.reviewMaxRounds},
+      {"reviewTimeoutMinutes", p.reviewTimeoutMinutes},
       {"closeReviewBuddyOnDismiss", p.closeReviewBuddyOnDismiss},
       {"recentWorkingDirs", toStrArr(p.recentWorkingDirs)},
       {"recentHosts", toStrArr(p.recentHosts)},
@@ -163,6 +167,10 @@ void ParsePrefs(const json &root, UiPrefs &p) {
       GetBool(root, "checkForUpdatesOnStartup", p.checkForUpdatesOnStartup);
   p.closeReviewBuddyOnDismiss =
       GetBool(root, "closeReviewBuddyOnDismiss", p.closeReviewBuddyOnDismiss);
+  p.reviewMaxRounds =
+      std::max(GetInt(root, "reviewMaxRounds", p.reviewMaxRounds), 1);
+  p.reviewTimeoutMinutes =
+      std::max(GetInt(root, "reviewTimeoutMinutes", p.reviewTimeoutMinutes), 1);
   auto parseStrArr = [&](const char *key, std::vector<wxString> &out) {
     if (auto it = root.find(key); it != root.end() && it->is_array()) {
       for (const auto &el : *it) {

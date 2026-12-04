@@ -23,7 +23,6 @@ constexpr int kRemotePollMs = 4000;
 // The delay between typing a line and pressing Enter: some TUIs take text and
 // Enter that arrive together as one paste, and do not submit it.
 constexpr int kEnterDelayMs = 400;
-constexpr auto kStallTimeout = std::chrono::minutes(20);
 constexpr int kMaxRemoteErrors = 5;
 
 wxString JoinPath(const wxString &dir, const wxString &name) {
@@ -174,7 +173,8 @@ void ReviewBuddy::Begin() {
   if (m_loop || m_stopped) {
     return;
   }
-  m_loop = std::make_unique<ReviewLoop>(ReviewLoop::NewId());
+  m_loop = std::make_unique<ReviewLoop>(
+      ReviewLoop::NewId(), AppManager::Get().GetPrefs().reviewMaxRounds);
   KLOG_DEBUG() << "Review buddy " << m_loop->Id() << " starts in '"
                << m_target.workingDir << "'" << (m_remote ? " (remote)" : "");
   AddIgnoreRule();
@@ -214,11 +214,20 @@ void ReviewBuddy::OnPoll(wxTimerEvent &) {
   if (!IsRunning() || m_ioBusy) {
     return;
   }
-  if (std::chrono::steady_clock::now() - m_lastProgress > kStallTimeout) {
+  if (IsTimedOut()) {
     Execute(m_loop->OnSlow());
     return;
   }
+  CheckMarker();
+}
 
+bool ReviewBuddy::IsTimedOut() const {
+  const std::chrono::minutes timeout{
+      AppManager::Get().GetPrefs().reviewTimeoutMinutes};
+  return std::chrono::steady_clock::now() - m_lastProgress > timeout;
+}
+
+void ReviewBuddy::CheckMarker() {
   const wxString marker = m_loop->WatchedMarker();
   const wxString fileToRead = m_loop->FileToRead();
   if (m_remote) {

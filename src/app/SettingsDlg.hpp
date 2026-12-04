@@ -46,6 +46,11 @@ public:
     return m_checkBoxForNewVersionOnStartup->IsChecked();
   }
 
+  int GetReviewMaxRounds() const { return m_spinCtrlReviewRounds->GetValue(); }
+  int GetReviewTimeoutMinutes() const {
+    return m_spinCtrlReviewTimeout->GetValue();
+  }
+
   size_t GetScrollBackLines() const {
     return m_spinCtrlScrollBackLines->GetValue();
   }

@@ -241,6 +241,11 @@ private:
   // Reloads the file that changed on disk; asks first when there are unsaved
   // changes.
   void ApplyDiskChange();
+  // Tells that the file could not be read and, when `mayRetry`, asks the
+  // watcher to report the change again.
+  void HandleFailedReload(bool mayRetry);
+  // The title of the main window: the path, marked when it is modified.
+  void ShowPathInTitle();
   bool AskToDiscardChanges();
   // Reads the local file again and puts the view back. False if it failed.
   bool LoadAgain();

@@ -459,6 +459,10 @@ protected:
   wxSpinCtrl *m_spinCtrlScrollBackLines;
   wxCheckBox *m_checkBoxBlockCaret;
   wxCheckBox *m_checkBoxOptimizeDrawings;
+  wxStaticText *m_staticTextReviewRounds;
+  wxSpinCtrl *m_spinCtrlReviewRounds;
+  wxStaticText *m_staticTextReviewTimeout;
+  wxSpinCtrl *m_spinCtrlReviewTimeout;
   wxCheckBox *m_checkBoxForNewVersionOnStartup;
   wxPanel *m_panelTmux;
   wxCheckBox *m_checkBoxTmuxEnabled;
@@ -528,6 +532,12 @@ public:
   wxCheckBox *GetCheckBoxOptimizeDrawings() {
     return m_checkBoxOptimizeDrawings;
   }
+  wxStaticText *GetStaticTextReviewRounds() { return m_staticTextReviewRounds; }
+  wxSpinCtrl *GetSpinCtrlReviewRounds() { return m_spinCtrlReviewRounds; }
+  wxStaticText *GetStaticTextReviewTimeout() {
+    return m_staticTextReviewTimeout;
+  }
+  wxSpinCtrl *GetSpinCtrlReviewTimeout() { return m_spinCtrlReviewTimeout; }
   wxCheckBox *GetCheckBoxForNewVersionOnStartup() {
     return m_checkBoxForNewVersionOnStartup;
   }

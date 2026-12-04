@@ -199,12 +199,25 @@ void FilePage::OnWatchedFileChanged(FileEvent &event) {
 }
 
 void FilePage::ApplyDiskChange() {
-  if (IsModified() && !AskToDiscardChanges()) {
+  const bool ask = IsModified();
+  if (ask && !AskToDiscardChanges()) {
     return;
   }
+  const wxLogNull quiet; // No dialog of wx: HandleFailedReload() tells
   if (!LoadAgain()) {
-    KLOG_WARN() << "Could not reload " << m_path;
+    HandleFailedReload(!ask); // A retry would ask again, and again
   }
+}
+
+void FilePage::HandleFailedReload(bool mayRetry) {
+  // The program that writes the file may still hold it.
+  const bool retrying =
+      mayRetry && m_watch != nullptr && m_watch->ReportAgain();
+  KLOG_WARN() << "Could not reload " << m_path;
+  GetMainFrame()->SetActivityText(wxString::Format(
+      retrying ? _("Could not reload %s, trying again")
+               : _("Could not reload %s: it differs from the file on disk"),
+      m_path));
 }
 
 bool FilePage::AskToDiscardChanges() {
@@ -1350,6 +1363,13 @@ void FilePage::OnSavePointChanged(wxStyledTextEvent &event) {
   changed.SetPath(m_path);
   changed.SetInt(IsModified() ? 1 : 0);
   EventNotifier::Get()->AddPendingEvent(changed);
+  // A file that is reloaded in the background does not take the title.
+  if (IsShownOnScreen()) {
+    ShowPathInTitle();
+  }
+}
+
+void FilePage::ShowPathInTitle() {
   wxFrame *frame = static_cast<wxFrame *>(wxTheApp->GetTopWindow());
   frame->SetLabel((m_editor->GetCtrl()->IsModified()
                        ? wxString::FromUTF8("💾 ") // U+1F4BE floppy disk

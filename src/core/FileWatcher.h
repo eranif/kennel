@@ -100,6 +100,10 @@ public:
   void RemoveFile(const wxString &path) {
     RemoveFile(path, Account::LocalHost());
   }
+  // The owner could not read the file after a change: the next check reports
+  // it again. False when the file is not watched, or this was asked for
+  // kMaxRetries times since the last change.
+  bool ReportAgain(const wxString &path, const Account &account);
   bool Contains(const wxString &path, const Account &account) const;
   bool Contains(const wxString &path) const {
     return Contains(path, Account::LocalHost());
@@ -125,6 +129,9 @@ private:
     unsigned generation{0};
     bool known{false};
     bool missing{false};
+    // See ReportAgain().
+    bool reportAgain{false};
+    unsigned retries{0};
     size_t size{0};
     time_t modified{0};
   };
@@ -152,6 +159,8 @@ private:
   void ApplyContent(WatchedFile &file, const FileObservation &observation);
   void SendEvent(const WatchedFile &file, wxEventType type);
 
+  static constexpr unsigned kMaxRetries = 10;
+
   bool m_notifyGlobally{false};
   std::map<wxString, WatchedFile> m_files;
   unsigned m_lastGeneration{0};
@@ -170,6 +179,9 @@ public:
                     wxEvtHandler *owner, FilePageUID editorUID,
                     FileWatcher *watcher = nullptr);
   ~WatchedFileLocker();
+
+  // FileWatcher::ReportAgain() for this file.
+  bool ReportAgain();
 
   WatchedFileLocker(const WatchedFileLocker &) = delete;
   WatchedFileLocker &operator=(const WatchedFileLocker &) = delete;

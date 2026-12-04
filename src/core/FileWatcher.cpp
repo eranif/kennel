@@ -176,10 +176,24 @@ void FileWatcher::ApplyMissing(WatchedFile &file) {
   }
 }
 
+bool FileWatcher::ReportAgain(const wxString &path, const Account &account) {
+  const auto found = m_files.find(account.GetFileKey(path));
+  if (found == m_files.end() || found->second.retries >= kMaxRetries) {
+    return false;
+  }
+  ++found->second.retries;
+  found->second.reportAgain = true;
+  return true;
+}
+
 void FileWatcher::ApplyContent(WatchedFile &file,
                                const FileObservation &observation) {
-  const bool changed = file.known && (file.size != observation.size ||
+  const bool differs = file.known && (file.size != observation.size ||
                                       file.modified != observation.modified);
+  if (differs) {
+    file.retries = 0;
+  }
+  const bool changed = std::exchange(file.reportAgain, false) || differs;
   file.known = true;
   file.missing = false;
   file.size = observation.size;
@@ -215,6 +229,10 @@ WatchedFileLocker::WatchedFileLocker(const wxString &path,
   if (!m_watcher->AddFile(path, account, owner, editorUID).ok()) {
     m_watcher = nullptr; // Nothing to remove
   }
+}
+
+bool WatchedFileLocker::ReportAgain() {
+  return m_watcher != nullptr && m_watcher->ReportAgain(m_path, m_account);
 }
 
 WatchedFileLocker::~WatchedFileLocker() {

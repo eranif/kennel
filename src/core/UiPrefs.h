@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/Helpers.h"
+#include "core/ReviewLoop.h"
 #include "core/TmuxCommands.h"
 #include <vector>
 #include <wx/arrstr.h>
@@ -76,6 +77,10 @@ struct UiPrefs {
   // chosen.
   wxString appTheme{"terminal"};
   bool checkForUpdatesOnStartup{true};
+  // A review of the Review Buddy ends after this number of rounds.
+  int reviewMaxRounds{ReviewLoop::kDefaultMaxRounds};
+  // The user is told when a review makes no progress for this long.
+  int reviewTimeoutMinutes{20};
   // The last answer to the dialog at the end of a review: also close the
   // Review Buddy?
   bool closeReviewBuddyOnDismiss{false};

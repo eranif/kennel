@@ -78,6 +78,18 @@ Editor::Editor(wxWindow *parent, EditorLang lang, const wxTerminalTheme &theme)
   EventNotifier::Get()->Bind(wxEVT_EDITOR_OPTIONS_CHANGED,
                              &Editor::OnOptionsChanged, this);
   InitEditor();
+  ApplyEditingKeys();
+}
+
+void Editor::ApplyEditingKeys() {
+  // Backspace and Shift+Tab in the indentation take a step of it back.
+  m_ctrl->SetBackSpaceUnIndents(true);
+  m_ctrl->SetTabIndents(true);
+  // Ctrl+Shift+Up/Down (Cmd on macOS) move the lines of the selection.
+  m_ctrl->CmdKeyAssign(wxSTC_KEY_UP, wxSTC_KEYMOD_CTRL | wxSTC_KEYMOD_SHIFT,
+                       wxSTC_CMD_MOVESELECTEDLINESUP);
+  m_ctrl->CmdKeyAssign(wxSTC_KEY_DOWN, wxSTC_KEYMOD_CTRL | wxSTC_KEYMOD_SHIFT,
+                       wxSTC_CMD_MOVESELECTEDLINESDOWN);
 }
 
 Editor::~Editor() {

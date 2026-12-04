@@ -1839,6 +1839,55 @@ SettingsDlgBase::SettingsDlgBase(wxWindow *parent, wxWindowID id,
   flexGridSizer364->Add(m_checkBoxOptimizeDrawings, 0, wxALL | wxEXPAND,
                         WXC_FROM_DIP(5));
 
+  wxStaticBoxSizer *staticBoxSizerReview = new wxStaticBoxSizer(
+      new wxStaticBox(m_panel361, wxID_ANY, _("Review Buddy:")), wxVERTICAL);
+
+  boxSizer367->Add(staticBoxSizerReview, 0, wxALL | wxEXPAND, WXC_FROM_DIP(5));
+
+  wxFlexGridSizer *flexGridSizerReview = new wxFlexGridSizer(0, 2, 0, 0);
+  flexGridSizerReview->SetFlexibleDirection(wxBOTH);
+  flexGridSizerReview->SetNonFlexibleGrowMode(wxFLEX_GROWMODE_SPECIFIED);
+  flexGridSizerReview->AddGrowableCol(1);
+
+  staticBoxSizerReview->Add(flexGridSizerReview, 1, wxALL | wxEXPAND,
+                            WXC_FROM_DIP(10));
+
+  m_staticTextReviewRounds = new wxStaticText(
+      m_panel361, wxID_ANY, _("Maximum Rounds:"), wxDefaultPosition,
+      wxDLG_UNIT(m_panel361, wxSize(-1, -1)), 0);
+
+  flexGridSizerReview->Add(m_staticTextReviewRounds, 0,
+                           wxALL | wxALIGN_RIGHT | wxALIGN_CENTER_VERTICAL,
+                           WXC_FROM_DIP(5));
+
+  m_spinCtrlReviewRounds =
+      new wxSpinCtrl(m_panel361, wxID_ANY, wxT("5"), wxDefaultPosition,
+                     wxDLG_UNIT(m_panel361, wxSize(-1, -1)), wxSP_ARROW_KEYS);
+  m_spinCtrlReviewRounds->SetToolTip(
+      _("A review ends after this number of rounds"));
+  m_spinCtrlReviewRounds->SetRange(1, 100);
+  m_spinCtrlReviewRounds->SetValue(5);
+
+  flexGridSizerReview->Add(m_spinCtrlReviewRounds, 0, wxALL, WXC_FROM_DIP(5));
+
+  m_staticTextReviewTimeout = new wxStaticText(
+      m_panel361, wxID_ANY, _("Timeout (minutes):"), wxDefaultPosition,
+      wxDLG_UNIT(m_panel361, wxSize(-1, -1)), 0);
+
+  flexGridSizerReview->Add(m_staticTextReviewTimeout, 0,
+                           wxALL | wxALIGN_RIGHT | wxALIGN_CENTER_VERTICAL,
+                           WXC_FROM_DIP(5));
+
+  m_spinCtrlReviewTimeout =
+      new wxSpinCtrl(m_panel361, wxID_ANY, wxT("20"), wxDefaultPosition,
+                     wxDLG_UNIT(m_panel361, wxSize(-1, -1)), wxSP_ARROW_KEYS);
+  m_spinCtrlReviewTimeout->SetToolTip(
+      _("You are told when a review makes no progress for this long"));
+  m_spinCtrlReviewTimeout->SetRange(1, 1440);
+  m_spinCtrlReviewTimeout->SetValue(20);
+
+  flexGridSizerReview->Add(m_spinCtrlReviewTimeout, 0, wxALL, WXC_FROM_DIP(5));
+
   wxStaticBoxSizer *staticBoxSizer502 = new wxStaticBoxSizer(
       new wxStaticBox(m_panel361, wxID_ANY, _("Misc:")), wxVERTICAL);
 
