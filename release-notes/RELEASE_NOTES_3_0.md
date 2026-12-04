@@ -43,7 +43,8 @@ Highlights:
   numbers, Highlight Word and many carets; and the type of a file without an extension from its
   first line (a shebang, or `<?php`).
 - **A file tree that never blocks the window**: everything it does with files runs on a worker
-  thread, and the file explorer follows the file that is showing, in the tree of its session.
+  thread. It has a toolbar with **Collapse All** and **Refresh**, and opens images, movies, PDFs
+  and other such files with the default application.
 - **Duplicate with Summary**, **Refresh All Sessions** and **Broadcast**.
 - **ripgrep is installed by Kennel**, in the same version everywhere, after confirmation.
 - A new **main toolbar** with grouped buttons, a new **Archive** button, and the shortcut of each
@@ -156,8 +157,9 @@ Highlights:
 - **Saved with the session.** At the next start, each file opens again in its session, in its place
   among the tabs. **Archive** keeps the list of the files, and **Restore** opens them again.
 - **The menu of a file tab** has **Close**, **Close Other Files** and **Close All Files**, which
-  act on the files of that session only, and **Copy Path**, in the notation of the machine of the
-  file. For a file in WSL it also has **Copy Windows Path**.
+  act on the files of that session only, **Reveal In File Explorer** (see "The file explorer"),
+  and **Copy Path**, in the notation of the machine of the file. For a file in WSL it also has
+  **Copy Windows Path**.
 - **The Side Bar follows the session** of the page that is showing, also when it is a file.
 
 ### Find in Files
@@ -196,14 +198,15 @@ Highlights:
   supported.
 - **Confirmation first.** When ripgrep is missing (or is another version), the dialog asks
   **Download and Install ripgrep?** and states the destination. Nothing is downloaded or written
-  before confirmation; **No** closes the dialog.
+  before confirmation; **No** closes the dialog. **Open Resource** asks the same question, as it
+  lists the files with ripgrep.
 - **The download is verified.** It comes from the ripgrep release on GitHub and is compared with
   a SHA-256 checksum that is part of Kennel. A file that does not match is discarded and nothing
   is written. The program is written under a temporary name and then renamed, so a failed
   installation never leaves a file that appears to be installed. A remote machine does not need
   internet access: this computer downloads the file and uploads it.
 
-### The file explorer never blocks the window
+### The file explorer
 
 - **All the work of the file tree is done on a worker thread.** Each tree has one thread and a
   queue of jobs (connect, list a folder, make a file or a folder, delete, read the first line of
@@ -213,15 +216,22 @@ Highlights:
   busy cursor, and opens by itself when its listing arrives. A refreshed folder comes back open,
   with the folders in it that were open. This also holds on a remote host, where the tree is
   connected by a job of the thread (the detached thread is gone).
-- **The file that is showing is selected in the file explorer** of its session, and scrolled into
-  view once the folders on the way are listed. A file outside the folder of the tree is not
-  selected. The file is selected only when the file explorer is on the screen.
+- **Reveal In File Explorer**, in the menu of a file tab, shows the File Explorer of the Side Bar,
+  selects the file and scrolls it into view once the folders on the way are listed. It does nothing
+  for a file outside the folder of the tree.
+- **A toolbar with Collapse All and Refresh.** **Collapse All** closes every folder below the top
+  one. **Refresh** also forgets what was listed, so that each folder is read again when it is next
+  opened.
+- **Files that the editor cannot show open with the default application.** A double click on an
+  image, a movie, a PDF, an archive, a font or a database of this computer or of WSL hands it to
+  the application of the system. **Open in Editor**, in the context menu of a file, opens it in
+  the editor instead. A file on an ssh host always opens in the editor.
+- **More icons:** images, movies, PowerShell scripts, executables, shared and static libraries,
+  TOML, YAML, INI and lock files, databases, licenses, Swift, Objective-C++ and fonts.
 - **The root item shows the full path** of its folder, not only its name.
 - **Files without an extension have the icon of their type** (see "The editor"). The first
   lines of such files are read by a job after the tree is built; over ssh they are read with SFTP,
   on a connection of their own.
-- **Close All Files is lighter.** The file explorer does not follow every page that is shown while
-  the files are closed one after the other.
 
 ### Language servers
 
@@ -281,8 +291,8 @@ Highlights:
   to keep the symbols that hold each word, and press Enter to jump to one.
 - **Open Resource** (Ctrl+Shift+R, on any page of a session, also a terminal) searches the files of
   the folder of the session and the symbols of the workspace as you type. The files are listed with
-  ripgrep, so it must be installed on the machine (Find in Files installs it); files that git
-  ignores and hidden files are left out.
+  ripgrep, which Kennel offers to install when the machine does not have it; files that git ignores
+  and hidden files are left out.
 
 ### The editor
 
@@ -349,8 +359,9 @@ Highlights:
 
 - **File → Toggle Session Terminal** (F6) opens a terminal below the session, on the machine of
   its agent and in its folder. The session and its files share it: it stays below while a file
-  shows, and F6 works there too: it shows the terminal, moves the focus to it when the focus is
-  elsewhere, and hides it when the focus is in it. While the focus is in it, Find searches that
+  shows. F6 and the **Terminal** button, on the toolbar of the session and of a file, show it with
+  the focus in it, or hide it when it is shown. The toolbar of the terminal has a **Close** button
+  that hides it; the terminal goes on running. While the focus is in it, Find searches that
   terminal, and the Edit menu leaves the menu bar, so that its keys (Ctrl+R, Ctrl+W...) are the
   ones of the terminal.
 - **Duplicate with Summary...** in the menu of a session tab. The agent of the session writes a
@@ -519,7 +530,8 @@ Highlights:
   searches, so a late answer of a replaced search is ignored. `FindInFilesDlg` is the dialog and
   `FindResultsView` the results. `Ripgrep` and `ToolDescription` pin the release and its SHA-256
   checksums for Linux, macOS and Windows (`.zip` assets, read by `ZipArchive`; `.tar.gz` by
-  `TarGz`).
+  `TarGz`). `ripgrep::CheckInstalledOrPrompt()` checks, asks and installs, for Find in Files and
+  Open Resource.
 - **`RemoteInstaller`** installs one tool of a `ToolDescription` into a folder of an account: it
   queries the machine, checks the installed version, downloads once on this computer, verifies the
   checksum, and uploads the file, without blocking the UI thread. It is GUI-free, works for any
@@ -580,6 +592,10 @@ Highlights:
 - **`SessionPageEvent`** (in `core/PageViewEvent.hpp`) and **`FileEvent`** are in `src/core`. They
   carry the working directory, the page type (file, session, terminal), the path of a file and the
   ID of its editor, and are sent for files too.
+- **`Account::GetFileKey()`** is the key of a file on any machine, and `Account` replaces
+  `RemoteHostDetails`.
+- **`FileWatcher`** (in `src/core/`, borrowed from CodeLite) watches local files for changes. It is
+  not connected to the application yet.
 - **`SessionHost`** holds a session page and the files of the session in an inner `wxAuiNotebook`.
   `ISession` (implemented by `SessionPage`) and `IManager` tell the core and the menus the active
   session and editor.
@@ -642,8 +658,8 @@ Highlights:
   **Rename Session** (F2) is disabled while a file is showing, because F2 is Next Bookmark there.
 - **The Review Buddy button is not in the toolbar of a terminal.** An agent session still has it,
   as does the new Review Buddy menu.
-- **The first search on a machine downloads ripgrep.** This computer needs internet access for
-  it, once for each machine that is searched, and Kennel asks for confirmation first. The file is
+- **The first search or Open Resource on a machine downloads ripgrep.** This computer needs internet access for
+  it, once for each such machine, and Kennel asks for confirmation first. The file is
   written into `~/.kennel/bin` on that machine.
 - **Sessions run in tmux by default** (except the sessions on this computer). **tmux 3.3 or newer
   must be installed** on every machine that holds sessions (the WSL distributions and the ssh
