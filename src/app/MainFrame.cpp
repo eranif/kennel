@@ -145,6 +145,12 @@ void MainFrame::DoGiveHelp(const wxString &text, bool show) {
     firstLine.RemoveLast();
   }
   wxFrame::DoGiveHelp(firstLine, show);
+  // The help stays while it shows. The text that it hid comes back after it,
+  // and is emptied after a while too.
+  if (const wxStatusBar *bar = GetStatusBar()) {
+    ExpireStatusText(kFieldText,
+                     show ? wxString() : bar->GetStatusText(kFieldText));
+  }
 }
 
 void MainFrame::OnStartupTimer(wxTimerEvent &event) {

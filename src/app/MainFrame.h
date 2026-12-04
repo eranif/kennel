@@ -1,6 +1,7 @@
 #pragma once
 
 #include "MainView.hpp"
+#include "app/AppUIGlobals.hpp"
 #include "app/SessionStatusEvent.hpp"
 #include "core/Config.h"
 #include "core/JobScheduler.h"
@@ -36,14 +37,21 @@ public:
 
   JobScheduler *GetJobScheduler() { return m_jobScheduler.get(); }
 
-  // A message in the main text of the status bar, until something else is
-  // shown there (the help of a menu item uses it too). ClearActivityText()
-  // empties it.
+  // A message in the main text of the status bar, for a few seconds (the help
+  // of a menu item uses the field too). ClearActivityText() empties it at once.
   void SetActivityText(const wxString &text) {
     SetStatusText(text, kFieldText);
   }
 
   void ClearActivityText() { SetStatusText(wxEmptyString, kFieldText); }
+
+  // `text` was written to `field` of the status bar. The main text is emptied
+  // after a while; the other fields tell a state and stay.
+  void ExpireStatusText(int field, const wxString &text) {
+    if (field == kFieldText) {
+      m_statusTextTimer.ClearLater(GetStatusBar(), field, text);
+    }
+  }
 
   void StartActivityIndicator() {
     m_activityBusy = true;
@@ -266,6 +274,7 @@ private:
 
   // Fires once, 500ms after the frame is constructed (see FinaliseStartup()).
   static constexpr int kStartupTimerId = wxID_HIGHEST + 100;
+  StatusTextTimer m_statusTextTimer;
   wxTimer m_startupTimer;
 
   // Parallel to the toolbar tools: m_clientToolIds[i] is the adapter id for the

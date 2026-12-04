@@ -3,6 +3,23 @@
 #include "core/Helpers.h"
 #include <wx/app.h>
 
+void StatusTextTimer::ClearLater(wxStatusBar *statusBar, int field,
+                                 const wxString &text) {
+  m_statusBar = statusBar;
+  m_field = field;
+  if (text.empty()) {
+    Stop();
+    return;
+  }
+  StartOnce(kDelayMs);
+}
+
+void StatusTextTimer::Notify() {
+  CHECK_NOT_NULL_RETURN(m_statusBar);
+  // Directly: SetStatusText() below would start the wait again.
+  m_statusBar->SetStatusText(wxEmptyString, m_field);
+}
+
 void SetStatusText(const wxString &text, int field, wxStatusBar *statusBar) {
   if (statusBar == nullptr) {
     auto *mainFrame = dynamic_cast<MainFrame *>(wxTheApp->GetTopWindow());
@@ -13,6 +30,9 @@ void SetStatusText(const wxString &text, int field, wxStatusBar *statusBar) {
   }
 
   statusBar->SetStatusText(text, field);
+  if (auto *frame = dynamic_cast<MainFrame *>(statusBar->GetParent())) {
+    frame->ExpireStatusText(field, text);
+  }
 #ifndef __WXMAC__
   wxTheApp->SafeYield(wxTheApp->GetTopWindow(), true);
 #endif
