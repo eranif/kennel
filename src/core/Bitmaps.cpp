@@ -36,6 +36,149 @@ const wxBitmapBundle &Bitmaps::Get(const wxString &name,
 }
 
 namespace {
+// The mime icon of files that their whole name tells apart. Dotfiles have no
+// extension: ".bashrc" is a shell script.
+const std::unordered_map<wxString, wxString> kMimeByFileName = {
+    {".bashrc", "sh"},
+    {".bash_profile", "sh"},
+    {".bash_aliases", "sh"},
+    {".bash_logout", "sh"},
+    {".zshrc", "sh"},
+    {".zprofile", "sh"},
+    {".zshenv", "sh"},
+    {".profile", "sh"},
+    // Its extension is "txt", but it is a CMake file.
+    {"cmakelists.txt", "cmake"},
+    // Configuration files that are only a name.
+    {".clang-format", "yaml"},
+    {".clang-tidy", "yaml"},
+    {".clangd", "yaml"},
+    {".editorconfig", "ini"},
+    {"license", "license"},
+    {"license.rtf", "license"},
+    {"copying", "license"},
+};
+
+// The mime icon by the extension. "bmp" is the icon of every image, "dll" of a
+// shared library and "lib" of a static one.
+const std::unordered_map<wxString, wxString> kMimeByExt = {
+    {"as", "as"},
+    {"c", "c"},
+    {"cpp", "cpp"},
+    {"cc", "cpp"},
+    {"cxx", "cpp"},
+    {"c++", "cpp"},
+    {"cp", "cpp"},
+    {"h", "h"},
+    {"hpp", "h"},
+    {"hh", "h"},
+    {"hxx", "h"},
+    {"h++", "h"},
+    {"cs", "csharp"},
+    {"css", "css"},
+    {"scss", "css"},
+    {"less", "css"},
+    {"go", "go"},
+    {"html", "html"},
+    {"htm", "html"},
+    {"java", "java"},
+    {"js", "js"},
+    {"mjs", "js"},
+    {"cjs", "js"},
+    {"jsx", "js"},
+    {"md", "md"},
+    {"markdown", "md"},
+    {"php", "php"},
+    {"py", "python"},
+    {"pyw", "python"},
+    {"sh", "sh"},
+    {"bash", "sh"},
+    {"zsh", "sh"},
+    {"rs", "rust"},
+    {"ksh", "sh"},
+    {"fish", "sh"},
+    {"sql", "sql"},
+    {"svg", "svg"},
+    {"ts", "ts"},
+    {"tsx", "ts"},
+    {"txt", "txt"},
+    {"log", "txt"},
+    {"text", "txt"},
+    {"xml", "xml"},
+    {"xsl", "xml"},
+    {"xslt", "xml"},
+    {"xrc", "xml"},
+    {"xsd", "xml"},
+    {"plist", "xml"},
+    {"cmake", "cmake"},
+    {"json", "json"},
+    {"wxcp", "json"},
+    {"jsonl", "json"},
+    {"workspace", "json"},
+    {"jsonc", "json"},
+    {"diff", "diff"},
+    {"patch", "diff"},
+    {"toml", "toml"},
+    {"yml", "yaml"},
+    {"yaml", "yaml"},
+    {"ps1", "powershell"},
+    {"psm1", "powershell"},
+    {"psd1", "powershell"},
+    // Apple
+    {"swift", "swift"},
+    {"mm", "mm"},
+    // Fonts
+    {"ttf", "font"},
+    {"otf", "font"},
+    {"ttc", "font"},
+    {"woff", "font"},
+    {"woff2", "font"},
+    {"eot", "font"},
+    {"fon", "font"},
+    {"fnt", "font"},
+    // Settings, lock files and databases
+    {"ini", "ini"},
+    {"lock", "lock"},
+    {"db", "database"},
+    {"sqlite3", "database"},
+    // Images
+    {"bmp", "bmp"},
+    {"png", "bmp"},
+    {"gif", "bmp"},
+    {"jpg", "bmp"},
+    {"jpeg", "bmp"},
+    {"ico", "bmp"},
+    {"icns", "bmp"},
+    {"webp", "bmp"},
+    {"tif", "bmp"},
+    {"tiff", "bmp"},
+    // Movies
+    {"mp4", "video"},
+    {"m4v", "video"},
+    {"mov", "video"},
+    {"avi", "video"},
+    {"mkv", "video"},
+    {"webm", "video"},
+    {"wmv", "video"},
+    {"flv", "video"},
+    {"mpg", "video"},
+    {"mpeg", "video"},
+    // Binaries
+    {"exe", "exe"},
+    {"dll", "dll"},
+    {"so", "dll"},
+    {"dylib", "dll"},
+    {"lib", "lib"},
+    {"a", "lib"},
+};
+
+// The mime icon of a script, by the interpreter of its first line.
+const std::unordered_map<wxString, wxString> kMimeByInterpreter = {
+    {"python", "python"}, {"pypy", "python"}, {"bash", "sh"},
+    {"sh", "sh"},         {"zsh", "sh"},      {"ksh", "sh"},
+    {"dash", "sh"},       {"ash", "sh"},      {"node", "js"},
+};
+
 // A bitmap with one version for a dark UI and one for a light UI (see
 // Bitmaps::Load()). It picks the version when the bitmap is asked for, so the
 // toolbars and the lists follow the theme of the application when they are
@@ -136,63 +279,24 @@ const wxBitmapBundle &Bitmaps::GetByAlias(const wxString &name,
 wxString Bitmaps::GetMimeName(const wxString &path,
                               const wxString &firstLine) const {
   const wxString file = path.AfterLast('/').AfterLast('\\').Lower();
-
-  // Dotfiles have no extension: ".bashrc" is a shell script.
-  static const std::unordered_map<wxString, wxString> kByName = {
-      {".bashrc", "sh"},
-      {".bash_profile", "sh"},
-      {".bash_aliases", "sh"},
-      {".bash_logout", "sh"},
-      {".zshrc", "sh"},
-      {".zprofile", "sh"},
-      {".zshenv", "sh"},
-      {".profile", "sh"},
-      // Its extension is "txt", but it is a CMake file.
-      {"cmakelists.txt", "cmake"},
-  };
-  if (auto it = kByName.find(file); it != kByName.end()) {
+  if (auto it = kMimeByFileName.find(file); it != kMimeByFileName.end()) {
     return it->second;
   }
-
-  static const std::unordered_map<wxString, wxString> kByExt = {
-      {"as", "as"},      {"bmp", "bmp"},     {"c", "c"},
-      {"cpp", "cpp"},    {"cc", "cpp"},      {"cxx", "cpp"},
-      {"c++", "cpp"},    {"cp", "cpp"},      {"h", "h"},
-      {"hpp", "h"},      {"hh", "h"},        {"hxx", "h"},
-      {"h++", "h"},      {"cs", "csharp"},   {"css", "css"},
-      {"scss", "css"},   {"less", "css"},    {"go", "go"},
-      {"html", "html"},  {"htm", "html"},    {"java", "java"},
-      {"js", "js"},      {"mjs", "js"},      {"cjs", "js"},
-      {"jsx", "js"},     {"md", "md"},       {"markdown", "md"},
-      {"php", "php"},    {"py", "python"},   {"pyw", "python"},
-      {"sh", "sh"},      {"bash", "sh"},     {"zsh", "sh"},
-      {"rs", "rust"},    {"ksh", "sh"},      {"fish", "sh"},
-      {"sql", "sql"},    {"svg", "svg"},     {"ts", "ts"},
-      {"tsx", "ts"},     {"txt", "txt"},     {"log", "txt"},
-      {"text", "txt"},   {"xml", "xml"},     {"xsl", "xml"},
-      {"xslt", "xml"},   {"xrc", "xml"},     {"xsd", "xml"},
-      {"plist", "xml"},  {"cmake", "cmake"}, {"json", "json"},
-      {"wxcp", "json"},  {"jsonl", "json"},  {"workspace", "json"},
-      {"jsonc", "json"}, {"diff", "diff"},   {"patch", "diff"},
-  };
-
   const int dot = file.Find('.', /*fromEnd=*/true);
   if (dot > 0) {
-    if (auto it = kByExt.find(file.Mid(dot + 1)); it != kByExt.end()) {
+    if (auto it = kMimeByExt.find(file.Mid(dot + 1)); it != kMimeByExt.end()) {
       return it->second;
     }
   }
-
   // The name says nothing: a script has its type in the first line.
+  return GetMimeNameFromFirstLine(firstLine);
+}
+
+wxString Bitmaps::GetMimeNameFromFirstLine(const wxString &firstLine) const {
   if (!firstLine.empty()) {
-    static const std::unordered_map<wxString, wxString> kByInterpreter = {
-        {"python", "python"}, {"pypy", "python"}, {"bash", "sh"}, {"sh", "sh"},
-        {"zsh", "sh"},        {"ksh", "sh"},      {"dash", "sh"}, {"ash", "sh"},
-        {"node", "js"},       {"nodejs", "js"},   {"php", "php"},
-    };
     const Shebang shebang(firstLine);
-    if (auto it = kByInterpreter.find(shebang.GetInterpreter());
-        it != kByInterpreter.end()) {
+    if (auto it = kMimeByInterpreter.find(shebang.GetInterpreter());
+        it != kMimeByInterpreter.end()) {
       return it->second;
     }
   }

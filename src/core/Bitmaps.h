@@ -40,6 +40,8 @@ private:
   wxString FixName(const wxString &filename) const;
   // The name of the mime icon (mime-<name>.svg) of a file.
   wxString GetMimeName(const wxString &path, const wxString &firstLine) const;
+  // The same, by the first line of the file only; "txt" when it says nothing.
+  wxString GetMimeNameFromFirstLine(const wxString &firstLine) const;
 
   BitmapsTable m_menuBitmaps;
   BitmapsTable m_toolbarBitmaps;
