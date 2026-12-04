@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "format": {
+    "width": 1920,
+    "height": 1080,
+    "platform": "generic"
+  },
+  "direction": {
+    "audience": "Developers who run several AI CLI agents",
+    "promise": "One app to find, run, watch, review and edit alongside your agents",
+    "visualConcept": "The real Kennel window on a dark stage with a camera that moves to the detail being named",
+    "movementPrinciple": "One steady camera move per beat; cuts carried by the persistent window and caption position"
+  },
+  "shots": [
+    {
+      "id": "hook",
+      "start": 0,
+      "end": 5,
+      "motionIntent": "continuous",
+      "subjectMotion": "Headline and agent chips rise in",
+      "backgroundMotion": "Slow glow drift",
+      "cameraPath": "Gentle push on the chips",
+      "velocityBridges": [
+        "The push continues into the window fade-in"
+      ],
+      "boundaryToNext": {
+        "mode": "motivated-cut",
+        "carrier": "forward scale",
+        "intent": "The scattered chips give way to the product"
+      }
+    },
+    {
+      "id": "detect",
+      "start": 5,
+      "end": 12,
+      "motionIntent": "continuous",
+      "subjectMotion": "Real discovery dialog and result",
+      "backgroundMotion": "Slow glow drift",
+      "cameraPath": "Push to dialog, pull back while scanning, push to result",
+      "velocityBridges": [
+        "Window stays in place"
+      ],
+      "boundaryToNext": {
+        "mode": "motivated-cut",
+        "carrier": "window and caption position",
+        "intent": "From found agents to running sessions"
+      }
+    },
+    {
+      "id": "sessions",
+      "start": 12,
+      "end": 32.5,
+      "motionIntent": "continuous",
+      "subjectMotion": "Activity states, groups collapse on top, tabs move left and collapse there",
+      "backgroundMotion": "Slow glow drift",
+      "cameraPath": "Wide, then push to the tabs",
+      "velocityBridges": [
+        "Window stays in place"
+      ],
+      "boundaryToNext": {
+        "mode": "motivated-cut",
+        "carrier": "window and caption position",
+        "intent": "From tabs to the keyboard"
+      }
+    },
+    {
+      "id": "keyboard",
+      "start": 32.5,
+      "end": 51.7,
+      "motionIntent": "continuous",
+      "subjectMotion": "Ctrl+Tab, Goto Anything, Open Resource, sidebar toggle",
+      "backgroundMotion": "Slow glow drift",
+      "cameraPath": "A push on each popup",
+      "velocityBridges": [
+        "Window stays in place"
+      ],
+      "boundaryToNext": {
+        "mode": "motivated-cut",
+        "carrier": "window and caption position",
+        "intent": "From finding files to browsing them"
+      }
+    },
+    {
+      "id": "explorer",
+      "start": 51.7,
+      "end": 77.1,
+      "motionIntent": "continuous",
+      "subjectMotion": "A side bar tab is docked, then Explorer and Git view follow the active session",
+      "backgroundMotion": "Slow glow drift",
+      "cameraPath": "Nearly wide so tabs and tree are both seen",
+      "velocityBridges": [
+        "Window stays in place"
+      ],
+      "boundaryToNext": {
+        "mode": "motivated-cut",
+        "carrier": "window and caption position",
+        "intent": "The changes get a reviewer"
+      }
+    },
+    {
+      "id": "review",
+      "start": 77.1,
+      "end": 88.5,
+      "motionIntent": "continuous",
+      "subjectMotion": "Review, findings, fix and clean verdict",
+      "backgroundMotion": "Slow glow drift",
+      "cameraPath": "Push to the terminals then the verdict",
+      "velocityBridges": [
+        "Window stays in place"
+      ],
+      "boundaryToNext": {
+        "mode": "motivated-cut",
+        "carrier": "window and caption position",
+        "intent": "Reviewed code opens in the editor"
+      }
+    },
+    {
+      "id": "ide",
+      "start": 88.5,
+      "end": 99.1,
+      "motionIntent": "continuous",
+      "subjectMotion": "Completion, outline and references",
+      "backgroundMotion": "Slow glow drift",
+      "cameraPath": "A slow push on each feature",
+      "velocityBridges": [
+        "Window stays in place"
+      ],
+      "boundaryToNext": {
+        "mode": "motivated-cut",
+        "carrier": "window and caption position",
+        "intent": "The same editor on Linux"
+      }
+    },
+    {
+      "id": "linux",
+      "start": 99.1,
+      "end": 105.3,
+      "motionIntent": "continuous",
+      "subjectMotion": "WSL file then SSH session",
+      "backgroundMotion": "Slow glow drift",
+      "cameraPath": "Slow push",
+      "velocityBridges": [
+        "Window stays in place"
+      ],
+      "boundaryToNext": {
+        "mode": "intentional-stop",
+        "intent": "The product stops so the name can land"
+      }
+    },
+    {
+      "id": "close",
+      "start": 105.3,
+      "end": 110.3,
+      "motionIntent": "continuous",
+      "subjectMotion": "Logo, name and link settle",
+      "backgroundMotion": "Slow glow drift",
+      "cameraPath": "Very slow push",
+      "velocityBridges": [
+        "Final hold"
+      ]
+    }
+  ],
+  "regions": [],
+  "reviewMoments": [],
+  "intentionalStillness": []
+}

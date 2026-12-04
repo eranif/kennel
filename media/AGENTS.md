@@ -1,177 +1,284 @@
-# Media: screenshots and the promo video
+# Media: the promo video
 
-This folder holds the real screenshots of Kennel and the promo video (a 60 second animated
-page built from them). This file says how to make them again for a new release.
+How the Kennel 3.0 promo was made. Follow the same steps for the next one.
 
 ```
 media/
-  AGENTS.md              this file
-  screenshots/*.jpg      real screenshots of the running app (used by README.md and the promo)
-  promo/build.py         builds promo/kennel-promo.html (scenes, captions, timings, camera)
-  promo/kennel-promo.html  the promo: one HTML file, the screenshots are inside (about 3 MB)
-  promo/kennel-promo.mp4   a recording of the promo, for README.md (about 6 MB)
-  promo/teaser.gif       the 18 second animated teaser at the top of README.md (links to the video)
-  demo/setup-demo.sh     makes the demo environment (fake agents, git repos, config)
-  demo/capture.sh        one screenshot of the real app
-  demo/capture-all.sh    all the screenshots, saved in screenshots/
-  demo/record-promo.sh   records the promo page and writes promo/kennel-promo.mp4
-  demo/trim-video.swift  cuts and encodes the recording (macOS has no ffmpeg)
-  demo/frames.swift      prints frames of a video as PNG files, to check it
-  demo/winpos.js         finds the window to capture
-  demo/park-mouse.js     moves the mouse pointer out of the recording
-  demo/demo-hook.patch   a temporary patch: opens dialogs for a screenshot (never commit it)
+  promo/kennel-3.0-promo.mp4       the promo (1920x1080, 30 fps, about 110 s, music)
+  promo/kennel-3.0-promo-4k.mp4    the same in 3840x2160
+  promo/captures/                  the raw takes (needed to cut)
+  promo/kennel-3.0/                the editable video project
+    project.tsx  project-4k.tsx    the 1080p and 4K render settings
+    scene.tsx                      the video: clips, camera moves, captions, title and end cards
+    motion-plan.json               the shot list the video tool validates
+    format-profile.json review.tsx imported by scene.tsx (from the tool's scaffold)
+    cut-clips.ps1                  cuts the raw takes into public/*.mp4
+    public/                        the clips and the logo that scene.tsx plays
+    music/awesome/                 the music and its license metadata
+    capture/setup.sh               builds the throw-away demo environment
+    capture/agent.sh               the scripted stand-in for the AI agents
+    capture/reset.ps1 k.ps1        start/stop the demo app; clicks, keys, screenshots, recording
 ```
+
+## Tools
+
+| Tool | Version | Job |
+|---|---|---|
+| [Claude Code](https://claude.com/claude-code) | | the AI agent that planned, recorded, edited and checked the video |
+| [ai-promo-video](https://github.com/MendesCorporation/ai-promo-video) (MCP server, CLI, `create-ai-promo-video` skill) | 0.7.1 | project scaffold, plan validation, rendering, music search and mixing |
+| Revideo (part of ai-promo-video) | 0.11.0 | renders `scene.tsx` (TypeScript) to video |
+| ffmpeg / ffprobe | 9.0.2 | screen recording (`gdigrab`), cutting, contact sheets, the long music track |
+| PowerShell | 7.7.0 | drives the app (Win32 mouse and keyboard calls) and runs the scripts |
+| Node.js (MSYS2 `clang64`) | 26.13.1 | runs ai-promo-video |
+| MSYS2 bash, WSL, SSH | | the demo projects and the Linux and remote sessions |
+
+Project page of ai-promo-video: <https://github.com/MendesCorporation/ai-promo-video>
+
+Install it with:
+
+```powershell
+npx.cmd --yes @apptrix/ai-promo-video install
+```
+
+It lives in `%LOCALAPPDATA%\ai-promo-video` (MCP server `dist\mcp\server.js`, CLI `dist\cli.js`);
+the skill is in `%USERPROFILE%\.claude\skills\create-ai-promo-video`.
+
+## How the video was made
+
+1. In Claude Code: `/create-ai-promo-video`, "create a promo video for Kennel. We should focus on
+   the agent session management, auto-detection, review-buddy, language server (kennel as IDE)".
+2. The agent built a demo environment (`capture/setup.sh`), drove a build of Kennel on it and
+   recorded its window, one take per feature.
+3. It cut the takes (`cut-clips.ps1`), composed them (`scene.tsx`, `motion-plan.json`), rendered,
+   added music and looked at sampled frames.
+4. The user watched and asked for changes until it was right.
+
+## Rules from the user's review
+
+- The tabs stay **on top** for the whole video. One segment shows that they can be moved, then the
+  video goes on with them on top.
+- Show collapsing groups. The group that holds the active tab **cannot** be collapsed: collapse
+  only the others.
+- Keep the sidebar **thin**, so that the session view stays wide.
+- Show that a sidebar tab can be dragged and docked elsewhere (Activity under Git / File Explorer).
+- The point of the File Explorer (and Git view) is that it **follows the active session**.
+- No "Coming soon" on the end card.
 
 ## What is real and what is not
 
-- Every picture of the app is a **real screenshot** of the built app, taken by `screencapture`.
-- The **content** of the sessions comes from one of two modes of `setup-demo.sh`:
-  - **Real agents (`DEMO_REAL=1`, what the 2.0 pictures use):** `claude` (two sessions) and
-    `opencode` run for real, with a cheap model and a first prompt that depends on the project
-    (see the wrappers in `setup-demo.sh`). The wrappers run with your real `HOME`, so the tools are
-    logged in; Kennel itself still runs with the throw-away `HOME`. Each launch resets the repo
-    (`git stash`) so the work is the same every time. Codex is not used.
-    Before the first run, trust the projects once: `cd /tmp/k && claude` (and the same in
-    `/tmp/k/docs`), choose "Yes, I trust this folder". The history of these runs lands in your real
-    `~/.claude` and `~/.local/share/opencode`.
-  - **Fake agents (default):** small scripts that print an agent-like screen and report a status.
-    They are named like the real tools, so Kennel treats them as the real ones.
-  - In both modes `kiro-cli` is a script: it is the **blocked** session (an orange pulse needs an
-    agent that waits at an exact moment) and the Review Buddy reviewer (the real one shows upgrade
-    banners and an approval prompt).
-  The demo never touches your real `~/.kennel`.
-  **Look at every real-agent picture before you commit it:** banners can show an account, an email,
-  a user name or a real path (the real runs showed the plan name only, no email). The capture takes
-  about 10 minutes: `DEMO_WAIT=40 ./media/demo/capture-all.sh` (seconds to wait after each start).
+- The video shows the **real app**, recorded from the screen.
+- The **agents are scripted** (`capture/agent.sh`): same names as the real tools, a status report
+  (OSC 7501) and fixed text. The end card says "Demo footage uses scripted agent sessions". Keep
+  that line while the agents are scripted.
+- Agent discovery over WSL and SSH, the Review Buddy loop, clangd, the file explorer and git are
+  the app doing its work.
+- The demo uses a temporary `HOME` (`C:\msys64\tmp\kdemo\home`). It never touches your `~/.kennel`.
 
-## Requirements
+## Requirements (Windows)
 
-- macOS (the scripts use `open`, `screencapture`, `sips`, `osascript`).
-- **Screen Recording permission** for the terminal (or the agent) that runs `capture.sh`.
-  Without it `screencapture` fails with "could not create image from display".
-- A build of Kennel in `.build-release/kennel.app` (`./build.sh`).
-- `python3`, `git`, and Google Chrome (only to check the promo).
-- macOS does not let a script click or type in another app without the Accessibility
-  permission. That is why the dialogs are opened by the demo hook, not by key presses.
+| What | Notes |
+|---|---|
+| A build of Kennel | `.build-release\installer\bin\kennel.exe` |
+| MSYS2 in `C:\msys64` | `bash`, `git`, `ssh-keyscan`; `clang64` with `clangd` and `node` |
+| ripgrep for Kennel | `%USERPROFILE%\.kennel\bin\rg.exe` (copied into the demo `HOME`) |
+| WSL distribution | `Ubuntu-24.04`, with `git` and `clangd` |
+| SSH server in that distribution | reachable as `127.0.0.1` with your Windows user name; key `%USERPROFILE%\.ssh\id_rsa` is authorized (referenced by path, never copied) |
+| `ffmpeg`, `ffprobe` | on `PATH` |
+| PowerShell 7, ai-promo-video | see above |
 
-## 1. Make the screenshots
+`setup.sh` deletes and recreates `C:\msys64\tmp\kdemo` and `/tmp/kdemo` in the distribution.
 
-```bash
-DEMO_REAL=1 ./media/demo/setup-demo.sh   # (without DEMO_REAL: fake agents) + 4 git repos in /tmp/k + HOME in /tmp/kennel-demo
-git apply media/demo/demo-hook.patch  # TEMPORARY: lets the demo open the dialogs
-./build.sh
-./media/demo/capture-all.sh           # writes media/screenshots/*.jpg (takes about 2 minutes)
-git apply -R media/demo/demo-hook.patch && ./build.sh   # take the hook out again
+## 1. Record
+
+Recording **needs the screen, mouse and keyboard**: ask the user first. Every action checks that
+the demo window is in front, and stops if it is not. Only the demo window's rectangle is recorded
+(ffmpeg `gdigrab`, 30 fps, H.264 CRF 16) into `media/promo/captures/`.
+
+```powershell
+. media\promo\kennel-3.0\capture\reset.ps1
+Reset-Demo                      # rebuild the demo and start the app
+Save-Shot look                  # captures\look.png: read the positions from it
+Send-Click 815 107              # x, y inside the window; -Right for the right button
+Send-Hover 951 107              # rest the pointer there
+Send-Drag 1784 108 1665 1120    # drag from, to
+Stop-DemoTree
 ```
 
-Do not touch the mouse or the keyboard while it runs, and keep the window of Kennel in front:
-the script captures a rectangle of the screen when a dialog is open.
+**Click positions are fixed pixels** in a 1920x1200 window, found on a scaled (about 150 %)
+display. Take a screenshot before and after each step, and fix the numbers if the UI changed.
 
-What the hook does (`KENNEL_DEMO=<mode>`, four seconds after the start): `switch` opens the
-Ctrl+Tab dialog (and keeps it open without Ctrl held), `goto` opens Goto Anything with the text
-of `KENNEL_DEMO_TEXT`, `explorer` selects the File Explorer tab of the side bar, `review` starts
-Review Buddy with the agent `kiro-cli`. The patch only touches `src/app/` and is marked
-`DEMO-TMP`. **Check `git status` before a commit: the hook must not be in it.**
+### The takes
 
-The hook has more modes: `start` (the Start Agent dialog) and `wizard` (the New Agent Wizard).
-`capture-all.sh` cuts these two dialogs out of the screen, so close other windows first (a window
-of another application behind the dialog shows at its edge).
+These are the commands that made the 3.0 takes. Run them take by take, in this order; each block
+starts in the state the one above left, unless it begins with `Reset-Demo`. Watch every take.
 
-Look at every picture (open the files) before you go on. Things that went wrong before:
+```powershell
+# shot1-discovery: the first-start scan for agents (WSL, SSH)
+Reset-Demo
+Start-Rec shot1-discovery 12; Start-Sleep 1; Send-Click 533 651 1200; Send-Click 1202 716 300; Wait-Rec
+Send-Click 1289 645 800; Send-Click 1784 108 1200          # close the result, Activity tab
+
+# shot2-sessions: switching sessions, the Activity View
+Start-Rec shot2-sessions 15; Start-Sleep 2; Send-Click 815 107 2200; Send-Click 1060 107 2000
+Send-Click 1280 107 2000; Send-Click 388 107 1800; Send-Click 160 107 1500; Wait-Rec
+
+# shot7-groups: tabs on top, collapsing and expanding groups
+Start-Rec shot7-groups 13; Start-Sleep 1; Send-Hover 200 107 1300; Send-Hover 815 107 800
+Send-Click 951 107 1100; Send-Hover 990 107 700; Send-Click 1118 107 1400
+Send-Click 945 116 1200; Send-Hover 600 600 100; Send-Click 850 116 1200; Wait-Rec
+
+# shot14-left: move the tabs to the left, collapse groups there
+Send-Click 951 107; Send-Click 1118 107                    # the menu needs empty tab bar space
+Start-Rec shot14-left 18; Start-Sleep 1; Send-Click 1200 107 900 -Right; Send-Hover 1400 209 900
+Send-Click 1631 279 1500; Send-Click 150 268 1200; Send-Click 150 347 1200; Send-Hover 150 91 1200
+Send-Click 150 347 1100; Send-Click 150 347 1100; Wait-Rec
+Send-Click 200 700 900 -Right; Send-Hover 400 802 900; Send-Click 630 802 1500   # back to the top
+
+# shot8-switcher: Ctrl+Tab (Ctrl is held down so the switcher stays open)
+Send-Click 190 107 800; Send-Hover 600 700 600
+Start-Rec shot8-switcher 11; Start-Sleep 1; Send-CtrlTab 3 900; Start-Sleep 1; Send-CtrlTab 2 900; Wait-Rec
+
+# shot9-goto: Goto Anything
+Send-Click 190 107 800; Send-Hover 600 700 600
+Start-Rec shot9-goto 10; Start-Sleep 1; Send-Keys '^+p' 1500; Send-Text 'sess' 220; Start-Sleep 1
+Send-Keys '{BACKSPACE}{BACKSPACE}{BACKSPACE}{BACKSPACE}' 300; Send-Text 'infra' 180
+Start-Sleep -Milliseconds 800; Send-Keys '{ENTER}' 1000; Wait-Rec
+
+# shot10-resource: Open Resource
+Send-Click 190 107 800; Send-Hover 600 700 600
+Start-Rec shot10-resource 10; Start-Sleep 1; Send-Keys '^+r' 2000; Send-Text 'sched' 220
+Start-Sleep 1; Send-Keys '{ENTER}' 1500; Wait-Rec
+
+# shot12-sidebar: hide and show the sidebar
+Send-Click 1650 108 1200; Send-Hover 900 900 600           # File Explorer tab
+Start-Rec shot12-sidebar 8; Start-Sleep 1; Send-Keys '^m' 2500; Send-Keys '^m' 2500; Wait-Rec
+
+# shot11-explorer: the File Explorer follows the active session
+Start-Rec shot11-explorer 17; Start-Sleep 2; Send-Click 400 107 2800; Send-Click 815 107 2800
+Send-Click 1280 107 3000; Send-Click 190 107 2500; Wait-Rec
+
+# shot13-git: the Git view follows the session, then a diff
+Send-Click 1490 108 1500; Send-Click 125 163 1000          # Git tab; the agent, not the file
+Start-Rec shot13-git 16; Start-Sleep 1; Send-Click 400 107 2500; Send-Click 590 107 2500
+Send-Click 190 107 2200; Send-Click 1658 297 80; Send-Click 1658 297 3500; Wait-Rec
+
+# shot15-dock: drag the Activity tab under Git and File Explorer
+Reset-Demo; Send-Click 1326 716 1500; Send-Click 1784 108 1500     # cancel the scan, Activity tab
+Send-Hover 900 900 600
+Start-Rec shot15-dock 17; Start-Sleep -Milliseconds 1500; Send-Drag 1784 108 1665 1120 60 2200
+Send-Click 1727 108 2000; Send-Click 400 107 2800; Send-Click 190 107 2000; Wait-Rec
+
+# shot3-review: Review Buddy: review, findings, fix, clean
+Reset-Demo; Send-Click 1326 716 1500; Send-Click 1784 108 1500; Send-Click 141 151 1800
+Start-Rec shot3-review 36; Start-Sleep 3; Send-Click 865 624 800; Send-Click 888 713 500; Wait-Rec
+Send-Click 951 611 900                                     # Ok, Close Review Buddy
+
+# shot4-ide: completion, Find Definition, Document Outline, references (clangd)
+Send-Keys '^+r' 1200; Send-Text 'main.cpp' 80; Start-Sleep 1; Send-Keys '{ENTER}' 3500
+Send-Hover 900 900 500
+Start-Rec shot4-ide 34; Start-Sleep 1; Send-Click 600 678 600; Send-Text '  scheduler.' 110
+Start-Sleep 3; Send-Keys '{DOWN}' 500; Send-Keys '{DOWN}' 800; Send-Keys '{ESC}' 500
+Send-Keys '+{HOME}' 200; Send-Keys '{BACKSPACE}' 700; Send-Click 557 570 700
+Send-Keys '{F12}' 3000; Send-Keys '^+o' 2000; Send-Text 'next' 150; Start-Sleep 2
+Send-Keys '{ENTER}' 1500; Send-Keys '+{F12}' 3500; Wait-Rec
+
+# shot5-linux: a file in WSL, a session over SSH
+Reset-Demo; Send-Click 1326 716 1500; Send-Click 1650 108 800; Send-Click 1060 107 4000
+Send-Hover 900 900 500
+Start-Rec shot5-linux 24; Start-Sleep 2; Send-Keys '^+r' 2000; Send-Text 'sched' 150; Start-Sleep 2
+Send-Keys '{ENTER}' 4500; Send-Click 1280 107 3500; Wait-Rec
+Stop-DemoTree
+```
+
+How the app behaves while it is driven:
+
+- The sidebar width is the `auiLayout` line (`dock_size(2,0,0)`) in the demo `.persist.json`,
+  written by `setup.sh`.
+- On top tabs, the collapse button shows only while a tab is hovered. The tab bar menu
+  (Tab Position) opens on an **empty** place of the bar.
+- A sidebar tab docks below the others when it is dropped near the bottom of the sidebar.
+
+## 2. Cut the clips
+
+```powershell
+pwsh media\promo\kennel-3.0\cut-clips.ps1
+```
+
+Each line is `name, take, in, out, length` (shorter than `out-in` plays faster). New takes have
+other timings: make a contact sheet, find the seconds, and edit the lines.
+
+```powershell
+ffmpeg -i media\promo\captures\shot3-review.mp4 -vf "fps=1,scale=420:-1,tile=4x9" -frames:v 1 sheet.png
+```
+
+The crop (`1902:1160`) removes the status bar, which shows `user@host`.
+
+## 3. Edit the video
+
+- `scene.tsx`: the `clips` list (order, length, camera moves in clip pixels, captions) and the title
+  and end cards (version, tagline).
+- A clip length must not be longer than the file cut for it plus its 1 s held last frame.
+- `motion-plan.json`: keep shot times equal to the sum of the clip lengths (the title card is 5 s,
+  the end card 5 s).
+
+## 4. Render
+
+```powershell
+$p = "$PWD\media\promo\kennel-3.0"
+$r = "$env:LOCALAPPDATA\ai-promo-video"
+# Needed under MSYS2's node, which looks for a rolldown binding that is not installed:
+$env:NAPI_RS_NATIVE_LIBRARY_PATH = "$r\node_modules\@rolldown\binding-win32-x64-msvc\rolldown-binding.win32-x64-msvc.node"
+
+node "$r\dist\cli.js" advanced:validate-plan "$p\motion-plan.json"
+node "$r\dist\cli.js" advanced:render "$p\project.tsx" --output "$p\render-silent.mp4" --max-render-time 1800
+node "$r\dist\cli.js" advanced:render "$p\project-4k.tsx" --output "$p\render-4k.mp4" --max-render-time 5400
+```
+
+`project-4k.tsx` only differs in its size; `scene.tsx` scales its 1920x1080 layout to it. The takes
+are screen pixels (1902x1160), so in 4K the close zooms are enlarged footage, while captions and
+cards are drawn at full resolution.
+
+## 5. Add the music
+
+Use the `mix_music` tool of the MCP server once for each render:
+
+- `inputVideo` `render-silent.mp4`, `output` `..\kennel-3.0-promo.mp4`
+  (4K: `render-4k.mp4` to `..\kennel-3.0-promo-4k.mp4`)
+- `music` `music\awesome\awesome-long.mp3`, `baseVolume` 0.4, `loop` false
+- `envelope` (time:volume) 0:0, 1:1, end−5:1, end−4.2:1.15, end−2.3:0.9, end−0.1:0
+  (the last point must be inside the video)
+
+The track is "Awesome electronic beat" by eliot-beats, **CC0 1.0**,
+<https://freesound.org/people/eliot-beats/sounds/544847>, found with the tool's `search_music`
+and fetched with `download_music`. Keep the license metadata next to the track.
+
+`awesome-long.mp3` (131 s) is that track with its middle repeated, because alone (59 s) it is
+shorter than the video. It was made with:
+
+```powershell
+$t = "$p\music\awesome\openverse-d815d2a1-5bca-4912-8436-59eb47cd9a9d.mp3"
+ffmpeg -y -i $t -filter_complex "[0:a]atrim=1:56,asetpts=PTS-STARTPTS[a];[0:a]atrim=16:56,asetpts=PTS-STARTPTS[b];[0:a]atrim=16:56,asetpts=PTS-STARTPTS[c];[a][b]acrossfade=d=2:c1=qsin:c2=qsin[ab];[ab][c]acrossfade=d=2:c1=qsin:c2=qsin[o]" -map "[o]" -b:a 192k "$p\music\awesome\awesome-long.mp3"
+```
+
+## 6. Check
+
+Make contact sheets of the final video and look at them. Look for private data (user names, hosts,
+real paths, other windows).
+
+```powershell
+ffmpeg -i media\promo\kennel-3.0-promo.mp4 -vf "fps=1/2,scale=480:-1,tile=4x5" sheet-%d.png
+```
+
+Delete the `render-*` files and `.vite` in the project folder after.
+
+## Problems we hit
 
 | Problem | Cause and fix |
 |---|---|
-| Dim text that is hard to read | The "bright black" of the terminal theme is almost the background of Mariana. The fake agents use `38;5;249` for dim text. Keep that. |
-| An agent shows a spinner, not the pulse | A resume flag made the fake script take the wrong branch. `kiro-cli` is the reviewer only when an argument is longer than 40 characters (the review prompt). |
-| A long temp path in the status line | The projects are in `/tmp/k` on purpose: the status line shows the folder. |
-| The window is grey (inactive) | The app was not in front. Use `capture.sh` (it starts the app with `open`, which brings it to the front). |
-| A dialog is missing | The hook did not run: `git apply` it, rebuild, and check that the build is the one in `.build-release/kennel.app`. |
-| The first-start scan shows nothing | Take it right after the start (the scan takes less than a second). `capture-all.sh` uses 1 second. |
-
-To capture another state, copy a `shot` line in `capture-all.sh`. `capture.sh` takes the session
-that is selected at the start (`api-refactor`, `docs-site`, `infra`, `web`). Statuses come from the
-fake agents: they print an OSC 7501 report (`state=working:progress=40`, `done`, `blocked`, `idle`),
-see `setup-demo.sh`.
-
-## 2. Build the promo
-
-```bash
-python3 media/promo/build.py     # writes media/promo/kennel-promo.html
-open media/promo/kennel-promo.html
-```
-
-The page is a 1280x720 stage scaled to the window. Each scene is a real screenshot with a
-virtual camera (`cam(...)`: key frames `time:centerX,centerY,zoom`), highlight boxes (`spot`s, in
-percent of the screenshot), a caption and optional key caps. Everything is a function of the time,
-so the slider can seek. The scenes are listed in `promo/build.py` after `var scenes = [];`:
-
-1. Title - 2. First start (agent scan) - 3. One window (Ctrl+Tab) - 4. Working, done, blocked -
-5. Resume - 6. File Explorer and git follow the session - 7. Review Buddy - 8. Goto Anything -
-9. Terminal - 10. Outro. The total is 60 seconds: if you change a scene length, change the
-`TOTAL` and the slider `max` too.
-
-Rules that kept it good:
-- A caption must not cover what a highlight box shows. The caption has `right` (bottom right) and a
-  `flip` time (moves to the top left); see the Review Buddy scene.
-- Zoom only as far as needed. The camera is clamped to the screenshot, so a point near an edge
-  cannot be centred.
-- Say what is real. Keep the captions short and true (no feature that is not in the release).
-
-### Record the video
-
-README.md links to `promo/kennel-promo.mp4`, a recording of the page. Make it after the page is final:
-
-```bash
-./media/demo/record-promo.sh      # takes about 80 seconds; writes media/promo/kennel-promo.mp4
-```
-
-It opens the page in Chrome in its own window (`#rec@<time>`: no controls, and the clock starts at
-a given time while the page shows its first frame, so the recording can start before it), records
-that rectangle of the screen with `screencapture -v`, and cuts and encodes it with
-`demo/trim-video.swift` (H.264, 1920x1080, 3000 kbit/s: about 21 MB; the screen is captured at 2x, so the text stays sharp). While it runs: do not touch the
-mouse or the keyboard, and close windows with private content that could show if the window moves
-(the first version of the video had an IDE in its first frame, because the recording started before
-the window was up: the script now waits for the window).
-
-Look at the video before you commit it. This prints frames at the given seconds as PNG files:
-
-```bash
-swift media/demo/frames.swift media/promo/kennel-promo.mp4 /tmp/frame 0 10 30 58   
-```
-
-`demo/frames.swift` uses `AVAssetImageGenerator` (one PNG per time). 
-### The teaser GIF
-
-GitHub does not play a video from the repository inside a README, but it shows a GIF. Make the
-teaser from the finished video (a few clips, 720 pixels wide, 8 frames per second, about 3 MB):
-
-```bash
-# Look at the video first (every 1.5 s) to find the times of the highlights, then:
-swift media/demo/make-gif.swift media/promo/kennel-promo.mp4 media/promo/teaser.gif 720 8 \
-  9.0-10.8 15.0-17.4 22.4-23.8 24.2-26.0 33.3-38.8 43.0-44.8 46.0-47.2 49.0-50.8
-```
-
-The times of the video are not the times of the page (the recording starts before the page does):
-find them in the video, with `demo/frames.swift`, not in `build.py`.
-
-### Check the promo without a screen
-
-Chrome can render a frame at a given time (the `#t<seconds>` hash stops the clock and removes
-the fades):
-
-```bash
-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu \
-  --screenshot=/tmp/frame.png --window-size=1300,820 "file://$PWD/media/promo/kennel-promo.html#t44"
-```
-
-Look at one frame per scene. For a JavaScript error add `--enable-logging=stderr --v=0 --dump-dom`
-and search the output for `CONSOLE`.
-
-## 3. Release checklist
-
-1. Build the release, run `setup-demo.sh`, make the screenshots, take the hook out (above).
-2. Check that the version in the status line of the screenshots is the new one.
-3. Update the captions of the promo and the "Screenshots" section of `README.md` for what is new.
-4. Build the promo, check one frame per scene, then publish the HTML (it is one file).
-5. Commit `media/` (sign off, no `Co-Authored-By:`). The screenshots are about 2.3 MB: do not add
-   more than needed. Re-use the file names, so the README links stay valid.
+| The renderer fails to start | The rolldown binding under MSYS2's node: set `NAPI_RS_NATIVE_LIBRARY_PATH` (step 4). |
+| `setup.sh` fails: `kennel.log` is busy | A demo process that just ended still holds it. `reset.ps1` waits and retries. |
+| A screenshot shows only a tooltip | The tooltip became the "main window". `k.ps1` stores the window handle at the start. |
+| Open Resource: "The files could not be listed" | No `rg.exe` in the demo `HOME` (see Requirements). |
+| Stray `C:` folders appear in the repo | MSYS converted a path given to `wsl.exe`. `setup.sh` sets `MSYS2_ARG_CONV_EXCL="*"`. |
+| The music ends before the video | Extend the track (step 5). |
+| The WSL terminal shows `/mnt/c/tmp/kdemo/engine` | The session is `/tmp/kdemo/engine`; a `C:\tmp\kdemo\engine` existed. Not investigated. |

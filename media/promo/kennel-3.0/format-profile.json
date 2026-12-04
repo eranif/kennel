@@ -1,0 +1,23 @@
+{
+  "id": "landscape",
+  "width": 1920,
+  "height": 1080,
+  "aspectRatio": "16:9",
+  "guidance": [
+    "Keep product details large enough to read.",
+    "Protect at least the outer five percent."
+  ],
+  "platform": "generic",
+  "safeArea": {
+    "top": 0.05,
+    "right": 0.05,
+    "bottom": 0.05,
+    "left": 0.05
+  },
+  "safeAreaPixels": {
+    "top": 54,
+    "right": 96,
+    "bottom": 54,
+    "left": 96
+  }
+}
