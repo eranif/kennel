@@ -313,6 +313,8 @@ private:
   void OnOutlineTool(wxCommandEvent &event);
   // The tool of the Editor Converter, after the navigation tools.
   void AddConvertTool();
+  // Shows or hides the terminal pane of the session.
+  void AddTerminalTool();
   void OnConvertTool(wxCommandEvent &event);
   void OnConvertUI(wxUpdateUIEvent &event);
   void OnNavigateTool(wxCommandEvent &event);
@@ -382,6 +384,8 @@ private:
   void SendSaved();
   void OnSave(wxCommandEvent &event);
   void OnSaveUI(wxUpdateUIEvent &event);
+  void OnTerminalTool(wxCommandEvent &event);
+  void OnTerminalToolUI(wxUpdateUIEvent &event);
   void OnReload(wxCommandEvent &event);
   // The user toggled Wrap Lines on the toolbar of this page.
   void OnWrapToggled(wxCommandEvent &event);

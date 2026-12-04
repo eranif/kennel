@@ -46,6 +46,7 @@ const int ID_BOOKMARK_TOGGLE = wxWindow::NewControlId();
 const int ID_BOOKMARK_NEXT = wxWindow::NewControlId();
 const int ID_BOOKMARK_PREVIOUS = wxWindow::NewControlId();
 const int ID_BOOKMARK_CLEAR = wxWindow::NewControlId();
+const int ID_TERMINAL = wxWindow::NewControlId();
 const int ID_OUTLINE = wxWindow::NewControlId();
 const int ID_CONVERT = wxWindow::NewControlId();
 const int ID_NAVIGATE_BACK = wxWindow::NewControlId();
@@ -76,6 +77,7 @@ void FilePage::CreateToolBar() {
   BindToolBarEvents();
   AddNavigationTools();
   AddConvertTool();
+  AddTerminalTool();
   m_toolbar->Realize();
   toolbar::ApplyStyle(m_toolbar); // As the toolbar of a session page
 }
@@ -715,6 +717,28 @@ void FilePage::AddNavigationTools() {
 }
 
 void FilePage::OnOutlineTool(wxCommandEvent &) { ShowOutline(); }
+
+void FilePage::AddTerminalTool() {
+  // The terminal pane is shared by all the pages of the session
+  m_toolbar->AddSeparator();
+  toolbar::AddTool(m_toolbar, ID_TERMINAL, _("Terminal"),
+                   AppManager::Get().GetBitmaps().Get("terminal", false),
+                   _("Show or hide the terminal of this session") + "\nF6");
+  m_toolbar->Bind(wxEVT_TOOL, &FilePage::OnTerminalTool, this, ID_TERMINAL);
+  m_toolbar->Bind(wxEVT_UPDATE_UI, &FilePage::OnTerminalToolUI, this,
+                  ID_TERMINAL);
+}
+
+void FilePage::OnTerminalTool(wxCommandEvent &) {
+  if (SessionHost *host = GetHost()) {
+    host->ToggleTerminalPane();
+  }
+}
+
+void FilePage::OnTerminalToolUI(wxUpdateUIEvent &event) {
+  const SessionHost *host = GetHost();
+  event.Enable(host != nullptr && host->CanToggleTerminalPane());
+}
 
 void FilePage::AddConvertTool() {
   m_toolbar->AddSeparator();

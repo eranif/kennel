@@ -384,6 +384,8 @@ private:
   void OnToolRestart(wxCommandEvent &event);
   // SessionHost::ToggleTerminalPane().
   void OnToolTerminal(wxCommandEvent &event);
+  // The Close button of the terminal pane: hides the pane.
+  void OnToolClosePane(wxCommandEvent &event);
   // Tells the main notebook about the session (it is found, not kept): the
   // events of wxEVT_SESSION_*. A page in a terminal pane tells only its host
   // that it ended.
@@ -430,6 +432,7 @@ private:
     ID_RESTART = wxID_HIGHEST + 1000,
     ID_REVIEW_BUDDY,
     ID_TERMINAL,
+    ID_CLOSE_PANE,
     ID_COPY,
     ID_PASTE,
     ID_FIND,

@@ -1411,6 +1411,11 @@ void SessionPage::AddSessionTools() {
   auto &bmps = AppManager::Get().GetBitmaps();
   toolbar::AddTool(m_toolbar, ID_RESTART, _("Restart"),
                    bmps.Get("restart", false), _("Restart the session"));
+  if (m_isTerminalPane) {
+    toolbar::AddTool(m_toolbar, ID_CLOSE_PANE, _("Close"),
+                     bmps.Get("close", false),
+                     _("Hide the terminal (it goes on running)") + "\nF6");
+  }
   // Only an agent gets these tools: a terminal has no review buddy, and it is
   // that terminal already.
   if (IsPlainTerminal()) {
@@ -1444,6 +1449,8 @@ void SessionPage::BindToolActions() {
   m_toolbar->Bind(wxEVT_TOOL, &SessionPage::OnToolReviewBuddy, this,
                   ID_REVIEW_BUDDY);
   m_toolbar->Bind(wxEVT_TOOL, &SessionPage::OnToolTerminal, this, ID_TERMINAL);
+  m_toolbar->Bind(wxEVT_TOOL, &SessionPage::OnToolClosePane, this,
+                  ID_CLOSE_PANE);
   m_toolbar->Bind(wxEVT_TOOL, &SessionPage::OnToolCopy, this, ID_COPY);
   m_toolbar->Bind(wxEVT_TOOL, &SessionPage::OnToolPaste, this, ID_PASTE);
   m_toolbar->Bind(wxEVT_TOOL, &SessionPage::OnToolFind, this, ID_FIND);
@@ -1477,6 +1484,13 @@ void SessionPage::OnToolRestart(wxCommandEvent &) {
 
 void SessionPage::OnToolTerminal(wxCommandEvent &) {
   if (SessionHost *host = GetHost()) {
+    host->ToggleTerminalPane();
+  }
+}
+
+void SessionPage::OnToolClosePane(wxCommandEvent &) {
+  // This page is the pane: GetHost() is null for it
+  if (SessionHost *host = SessionHost::FindHostFrom(this)) {
     host->ToggleTerminalPane();
   }
 }
