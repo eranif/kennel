@@ -146,6 +146,9 @@ private:
   // Find (and Replace, in the search bar of a file): the page that is
   // showing handles them.
   void OnFind(wxCommandEvent &e);
+  void AppendReplaceItem(wxMenu *searchMenu);
+  void OnReplace(wxCommandEvent &e);
+  void OnReplaceUI(wxUpdateUIEvent &e);
   void OnFindNext(wxCommandEvent &e);
   void OnFindUI(wxUpdateUIEvent &e);
   // Go to Line: the box on top of the file that is showing.

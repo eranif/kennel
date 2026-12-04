@@ -1,7 +1,6 @@
 #pragma once
 #include "GlyphBook.h"
 #include "app/AsyncGuard.hpp"
-#include "app/FileViewState.hpp"
 #include "app/PageSwitcherDlg.hpp"
 #include "app/SearchablePage.hpp"
 #include "app/SessionHandoff.hpp"
@@ -35,7 +34,6 @@
 class AdapterRegistry;
 class ArchiveDlg;
 class FilePage;
-class GotoAnythingBar;
 struct LspWorkspaceSymbol;
 class SessionHost;
 class SessionPage;
@@ -181,11 +179,14 @@ public:
   void ShowArchiveDialog();
 
   // ---- Files -------------------------------------------------------------
-  // Go to a line of the file that is showing: opens the box on top of the page
-  // with ":" in it (GotoAnythingBar); the caret follows what the user types.
+  // Asks for a line of the file that is showing and goes there.
   // CanGotoLine() is for the menu item and the key.
   void GotoLine();
   bool CanGotoLine() const;
+  // Shows the search bar of the file that is showing, ready for the
+  // replacement. CanShowReplace() is for the menu item and the key.
+  void ShowReplace();
+  bool CanShowReplace() const;
   // Find Definition: asks the language server where the symbol at the caret of
   // the file that is showing is defined. CanFindDefinition() is for the menu
   // item: true while a file is showing.
@@ -508,9 +509,6 @@ private:
   void ShowReadOnlyText(const FileEvent &event, const wxString &suffix);
   void OnAppPrefsSaved(wxCommandEvent &event);
 
-  // What the user types in the GotoAnythingBar, and how it closed.
-  void OnGotoChanged(wxCommandEvent &event);
-  void OnGotoClosed(wxCommandEvent &event);
   // The file that is showing and its caret; nothing for another page and for a
   // file that has no name or no file (see FilePage::GetNavigationPlace()).
   std::optional<NavigationPlace> GetCurrentPlace() const;
@@ -606,6 +604,8 @@ private:
   // The file that the commands of a file act on (Go to Line...): the one that
   // shows, unless the focus is in the terminal pane below it.
   FilePage *FindCommandFile() const;
+  // FindCommandFile() when its text can be replaced, else null.
+  FilePage *FindReplaceFile() const;
   // The file of the editor with this ID, or null when it is not open.
   FilePage *FindFileByUID(FilePageUID uid) const;
   // Closes the files `keys` as one step: the views that follow the page that
@@ -796,13 +796,6 @@ private:
   WorkspaceStore *m_workspaceStore{nullptr};
   AppPaths m_paths;
 
-  // The box on top of the page (Go to line, later quick open). It is the first
-  // item of the sizer, and shown only while it is open.
-  GotoAnythingBar *m_gotoBar{nullptr};
-  // The file the box was opened on, and what the user saw in it: Escape puts it
-  // back (only in that file).
-  wxString m_gotoFileKey;
-  FileViewState m_gotoView;
   // Where the user was before each jump (see JumpTo()).
   NavigationHistory m_history;
   // Pages by name, most recently used first: the Ctrl+Tab order, persisted

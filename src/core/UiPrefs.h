@@ -99,6 +99,11 @@ struct UiPrefs {
   bool tabHasCloseButton{false};
   // What the close button of the tab of an agent session does.
   CloseAction sessionCloseAction{CloseAction::Ask};
+  // The progress bar of a terminal has these colours ("#RRGGBB"), not those of
+  // the theme.
+  bool customProgressColours{false};
+  wxString progressEdgeColour{"#F9AE58"};
+  wxString progressColour{"#99C794"};
   size_t scrollbackLines{5000};
   wxString terminalLoginShell = ::FindShells().GetDefaultShellCmd();
   wxString terminalHomeDir = ::wxGetHomeDir();

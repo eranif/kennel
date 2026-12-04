@@ -24,12 +24,37 @@ TerminalManager::CreateTerminal(wxWindow *parent,
   auto *terminal = new wxTerminalViewCtrl(
       parent, shellCommand, BuildEnvironment(options.env), options.cwd);
 
+  ApplySettings(terminal, options);
+  FocusOnClick(terminal);
+  return terminal;
+}
+
+void TerminalOptions::SetProgressColoursFrom(const UiPrefs &prefs) {
+  if (prefs.customProgressColours) {
+    progressEdgeColour = wxColour(prefs.progressEdgeColour);
+    progressColour = wxColour(prefs.progressColour);
+  }
+}
+
+void TerminalManager::ApplySettings(wxTerminalViewCtrl *terminal,
+                                    const TerminalOptions &options) const {
   const auto &prefs = AppManager::Get().GetPrefs();
   terminal->EnableSafeDrawing(!prefs.terminalOptimizedDrawing);
   if (auto theme = ThemeManager::Get().ActiveTheme()) {
     terminal->SetTheme(*theme);
   }
   terminal->SetBufferSize(prefs.scrollbackLines);
+  ApplyProgressColours(terminal, options);
+}
+
+void TerminalManager::ApplyProgressColours(
+    wxTerminalViewCtrl *terminal, const TerminalOptions &options) const {
+  terminal->SetProgressEdgeColour(
+      options.progressEdgeColour.value_or(wxNullColour));
+  terminal->SetProgressColour(options.progressColour.value_or(wxNullColour));
+}
+
+void TerminalManager::FocusOnClick(wxTerminalViewCtrl *terminal) const {
   // The terminal takes the focus when the mouse goes down in it (it does so
   // on release too), so the one the user clicks is the one that gets the keys.
   terminal->Bind(wxEVT_LEFT_DOWN, [terminal](wxMouseEvent &event) {
@@ -38,7 +63,6 @@ TerminalManager::CreateTerminal(wxWindow *parent,
       terminal->SetFocus();
     }
   });
-  return terminal;
 }
 
 std::optional<wxTerminalViewCtrl::EnvironmentList>

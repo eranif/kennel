@@ -357,7 +357,6 @@ set(KENNEL_APP_SOURCES
     src/app/EditFileDlg.cpp
     src/app/CppCounterpartFinder.cpp
     src/app/FilePage.cpp
-    src/app/GotoAnythingBar.cpp
     src/app/PageSwitcherDlg.cpp
     src/app/ReviewBuddy.cpp
     src/app/ReviewBuddyEvent.cpp

@@ -591,6 +591,7 @@ void MainFrame::BuildSearchMenu(wxMenuBar *menuBar) {
                      _("Find text in the file or the terminal"));
   searchMenu->Append(XRCID("find-next"), _("Find Next\tF3"));
   searchMenu->Append(XRCID("find-previous"), _("Find Previous\tShift+F3"));
+  AppendReplaceItem(searchMenu);
   Bind(wxEVT_MENU, &MainFrame::OnFind, this, wxID_FIND);
   Bind(wxEVT_MENU, &MainFrame::OnFindNext, this, XRCID("find-next"));
   Bind(wxEVT_MENU, &MainFrame::OnFindNext, this, XRCID("find-previous"));
@@ -1258,6 +1259,7 @@ void MainFrame::OnSettings(wxCommandEvent &evt) {
     prefs.terminalOptimizedDrawing = settingsDlg.OptimizeTerminalDrawing();
     prefs.checkForUpdatesOnStartup = settingsDlg.GetCheckForUpdatesOnStartup();
     prefs.scrollbackLines = settingsDlg.GetScrollBackLines();
+    settingsDlg.StoreProgressColours(prefs);
     prefs.reviewMaxRounds = settingsDlg.GetReviewMaxRounds();
     prefs.reviewTimeoutMinutes = settingsDlg.GetReviewTimeoutMinutes();
     prefs.tabHasCloseButton = settingsDlg.IsCloseButtonOnTab();
@@ -1419,6 +1421,21 @@ void MainFrame::OnNextSessionUI(wxUpdateUIEvent &e) {
 void MainFrame::OnFind(wxCommandEvent &e) {
   wxUnusedVar(e);
   m_mainView->GetSessionsBook()->ShowFind();
+}
+
+void MainFrame::AppendReplaceItem(wxMenu *searchMenu) {
+  searchMenu->Append(XRCID("find-replace"), _("Replace...\tCtrl+H"),
+                     _("Find and replace text in the file"));
+  Bind(wxEVT_MENU, &MainFrame::OnReplace, this, XRCID("find-replace"));
+  Bind(wxEVT_UPDATE_UI, &MainFrame::OnReplaceUI, this, XRCID("find-replace"));
+}
+
+void MainFrame::OnReplace(wxCommandEvent &) {
+  m_mainView->GetSessionsBook()->ShowReplace();
+}
+
+void MainFrame::OnReplaceUI(wxUpdateUIEvent &e) {
+  e.Enable(m_mainView->GetSessionsBook()->CanShowReplace());
 }
 
 void MainFrame::OnFindInFiles(wxCommandEvent &) {

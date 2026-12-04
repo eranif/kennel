@@ -274,6 +274,8 @@ private:
   void AddToPane(wxPanel *pane, wxTerminalViewCtrl *terminal);
   void SetStatus(SessionStatus status);
   void OnProgramStatus(wxTerminalEvent &evt);
+  // The terminals that run take the colours of the progress bar at once.
+  void OnPrefsChanged(wxCommandEvent &event);
   /// Handle OSC-52 events
   void OnAppSelectionChanged(wxTerminalEvent &event);
   // Tells MainView (wxEVT_SESSION_PROGRAM) when the activity changed.
@@ -363,6 +365,15 @@ private:
   // What the terminal of this page is made from. A shell of the session that is
   // gone is forgotten.
   TerminalOptions MakeTerminalOptions();
+  // The steps of StartReviewer().
+  TerminalOptions MakeReviewerOptions(const AgentDef &reviewer,
+                                      const wxString &folder);
+  // `base`/`folder`, with one separator between them.
+  wxString AppendFolder(const wxString &base, const wxString &folder) const;
+  void SendReviewerCommands(const AgentDef &reviewer, const wxString &dir,
+                            const wxString &prompt);
+  void BindReviewerEvents();
+  void ShowReviewerPane(const wxString &reviewerName);
   void ApplySessionShell(TerminalOptions &options);
   // Whether the shell that the session has can be run.
   bool CanRunSessionShell() const;

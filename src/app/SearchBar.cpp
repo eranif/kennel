@@ -172,6 +172,13 @@ void SearchBar::Activate(const wxString &text) {
   m_find->SelectAll();
 }
 
+void SearchBar::FocusReplace() {
+  if (m_replace != nullptr) {
+    m_replace->SetFocus();
+    m_replace->SelectAll();
+  }
+}
+
 void SearchBar::SetText(const wxString &text) { m_find->ChangeValue(text); }
 
 wxString SearchBar::GetText() const { return m_find->GetValue(); }

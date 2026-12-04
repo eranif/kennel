@@ -1291,20 +1291,6 @@ void FilePage::AdoptPath(const wxString &path) {
 
 void FilePage::FocusEditor() { m_editor->GetCtrl()->SetFocus(); }
 
-FileViewState FilePage::GetViewState() const {
-  const wxStyledTextCtrl *ctrl = m_editor->GetCtrl();
-  return {ctrl->GetAnchor(), ctrl->GetCurrentPos(),
-          ctrl->GetFirstVisibleLine()};
-}
-
-void FilePage::SetViewState(const FileViewState &state) {
-  ++m_viewSerial; // A centring that is still pending would undo this
-  wxStyledTextCtrl *ctrl = m_editor->GetCtrl();
-  ctrl->SetAnchor(state.anchor);
-  ctrl->SetCurrentPos(state.caret);
-  ctrl->SetFirstVisibleLine(state.firstLine);
-}
-
 void FilePage::GotoLine(int line, int column, int length) {
   m_editor->GotoLine(line, column, length);
   // Deferred: a page that was not showing yet has no size to centre in. Only
@@ -1461,6 +1447,11 @@ SearchTarget FilePage::GetSearchTarget() const {
   return {account, folder};
 }
 
+void FilePage::ShowReplace() {
+  ShowFind();
+  m_searchBar->FocusReplace();
+}
+
 void FilePage::ShowFind() {
   if (!m_searchBar->IsShown()) {
     m_searchBar->SetOptions(m_findOptions);
@@ -1608,33 +1599,36 @@ void FilePage::OnSearchBarReplace(wxCommandEvent &event) {
 
 void FilePage::OnSearchBarReplaceAll(wxCommandEvent &event) {
   TakeSearch(event);
-  const wxString what = m_findText;
-  if (!CanReplace() || what.empty()) {
+  if (!CanReplace() || m_findText.empty()) {
     return;
   }
+  ReportReplaced(ReplaceAll(m_searchBar->GetReplaceText()));
+  CloseSearchBar();
+}
 
+int FilePage::ReplaceAll(const wxString &with) {
   wxStyledTextCtrl *ctrl = m_editor->GetCtrl();
-  const wxString with = m_searchBar->GetReplaceText();
   ctrl->SetSearchFlags(FindSearchFlags());
   int count = 0;
   int from = 0;
-  // One undo step for all of them.
   ctrl->BeginUndoAction();
-  for (;;) {
+  for (;; ++count) {
     ctrl->SetTargetStart(from);
     ctrl->SetTargetEnd(ctrl->GetLength());
-    if (ctrl->SearchInTarget(what) == wxNOT_FOUND) {
+    if (ctrl->SearchInTarget(m_findText) == wxNOT_FOUND) {
       break;
     }
     const int start = ctrl->GetTargetStart();
     // The length (in bytes) of the replacement: the search goes on after it.
     from = start + ctrl->ReplaceTarget(with);
-    ++count;
   }
   ctrl->EndUndoAction();
+  return count;
+}
 
+void FilePage::ReportReplaced(int count) {
   GetMainFrame()->SetActivityText(
-      count == 0 ? wxString::Format(_("\"%s\" was not found"), what)
+      count == 0 ? wxString::Format(_("\"%s\" was not found"), m_findText)
                  : wxString::Format(wxPLURAL("Replaced %d occurrence",
                                              "Replaced %d occurrences", count),
                                     count));
@@ -1642,6 +1636,10 @@ void FilePage::OnSearchBarReplaceAll(wxCommandEvent &event) {
 
 void FilePage::OnSearchBarClose(wxCommandEvent &event) {
   wxUnusedVar(event);
+  CloseSearchBar();
+}
+
+void FilePage::CloseSearchBar() {
   m_searchBar->Hide();
   Layout();
   FocusEditor();

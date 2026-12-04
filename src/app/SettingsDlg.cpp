@@ -194,6 +194,7 @@ SettingsDlg::SettingsDlg(wxWindow *parent) : SettingsDlgBase(parent) {
   m_checkBoxBlockCaret->SetValue(prefs.blockCursor);
   m_checkBoxForNewVersionOnStartup->SetValue(prefs.checkForUpdatesOnStartup);
   m_spinCtrlScrollBackLines->SetValue(prefs.scrollbackLines);
+  ShowProgressColours(prefs);
   m_spinCtrlReviewRounds->SetValue(prefs.reviewMaxRounds);
   m_spinCtrlReviewTimeout->SetValue(prefs.reviewTimeoutMinutes);
   m_textCtrlShellWorkingDir->SetValue(prefs.terminalHomeDir);
@@ -211,6 +212,24 @@ SettingsDlg::SettingsDlg(wxWindow *parent) : SettingsDlgBase(parent) {
 }
 
 SettingsDlg::~SettingsDlg() {}
+
+void SettingsDlg::ShowProgressColours(const UiPrefs &prefs) {
+  m_checkBoxProgressColours->SetValue(prefs.customProgressColours);
+  m_colourPickerProgressEdge->SetColour(wxColour(prefs.progressEdgeColour));
+  m_colourPickerProgressBar->SetColour(wxColour(prefs.progressColour));
+}
+
+void SettingsDlg::StoreProgressColours(UiPrefs &prefs) const {
+  prefs.customProgressColours = m_checkBoxProgressColours->IsChecked();
+  prefs.progressEdgeColour =
+      m_colourPickerProgressEdge->GetColour().GetAsString(wxC2S_HTML_SYNTAX);
+  prefs.progressColour =
+      m_colourPickerProgressBar->GetColour().GetAsString(wxC2S_HTML_SYNTAX);
+}
+
+void SettingsDlg::OnProgressColourUI(wxUpdateUIEvent &event) {
+  event.Enable(m_checkBoxProgressColours->IsChecked());
+}
 
 void SettingsDlg::OnChoiceTheme(wxCommandEvent &event) {
   int selection = event.GetSelection();

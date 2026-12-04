@@ -14,7 +14,6 @@
 #include "app/FilePage.hpp"
 #include "app/FileTreeCtrl.hpp"
 #include "app/GitPanel.hpp"
-#include "app/GotoAnythingBar.hpp"
 #include "app/MainFrame.h"
 #include "app/PageNames.h"
 #include "app/PageSwitcherDlg.hpp"
@@ -44,6 +43,7 @@
 
 #include "core/Helpers.h"
 #include <algorithm>
+#include <limits>
 #include <optional>
 #include <thread>
 #include <wx/choicdlg.h>
@@ -51,6 +51,7 @@
 #include <wx/fontdlg.h>
 #include <wx/menu.h>
 #include <wx/msgdlg.h>
+#include <wx/numdlg.h>
 #include <wx/richmsgdlg.h>
 #include <wx/settings.h>
 #include <wx/sizer.h>
@@ -124,11 +125,6 @@ MainNotebook::MainNotebook(wxWindow *parent, wxWindowID winid,
 
   Create(parent, winid, pos, size, style, name);
   SetSizer(new wxBoxSizer(wxVERTICAL));
-  // Above the pages; hidden until it is asked for.
-  m_gotoBar = new GotoAnythingBar(this);
-  GetSizer()->Add(m_gotoBar, wxSizerFlags(0).Expand());
-  m_gotoBar->Hide();
-
   m_book = new GlyphBook(
       this, wxID_ANY, wxDefaultPosition, wxDefaultSize,
       wxAUI_NB_CLOSE_ON_ACTIVE_TAB | wxAUI_NB_TAB_MOVE |
@@ -184,8 +180,6 @@ MainNotebook::MainNotebook(wxWindow *parent, wxWindowID winid,
                              &MainNotebook::OnFileModifiedChanged, this);
   EventNotifier::Get()->Bind(wxEVT_FILE_PATH_CHANGED,
                              &MainNotebook::OnFilePathChanged, this);
-  Bind(wxEVT_GOTOANYTHING_CHANGED, &MainNotebook::OnGotoChanged, this);
-  Bind(wxEVT_GOTOANYTHING_CLOSED, &MainNotebook::OnGotoClosed, this);
   Bind(wxEVT_PAGE_SWITCHER_DONE, &MainNotebook::OnPageSwitcherDone, this);
   Bind(wxEVT_SESSION_EXITED, &MainNotebook::OnSessionExited, this);
   Bind(wxEVT_SESSION_CLOSE_REQUESTED, &MainNotebook::OnSessionCloseRequested,
@@ -2550,18 +2544,34 @@ void MainNotebook::GotoLine() {
   if (file == nullptr) {
     return;
   }
-  if (!m_gotoBar->IsShown()) {
-    // Not when it is open already (Ctrl+G in the box): the caret has followed
-    // the text by now, and Escape must go back to where the user was.
-    m_gotoFileKey = file->GetKey();
-    m_gotoView = file->GetViewState();
-    m_gotoBar->Show();
-    Layout();
+  const FilePageUID uid = file->GetEditorUID();
+  const long line = ::wxGetNumberFromUser(
+      wxEmptyString, _("Line:"), _("Go to Line"), file->GetCaretLine(), 0,
+      std::numeric_limits<int>::max(), wxGetTopLevelParent(this));
+  file = FindFileByUID(uid); // The dialog ran the events
+  if (line < 0 || file == nullptr) {
+    return; // Cancelled
   }
-  m_gotoBar->SetInitialText(":");
+  file->GotoLine(std::clamp(static_cast<int>(line), 1, file->GetLineCount()));
+  file->FocusEditor();
 }
 
 bool MainNotebook::CanGotoLine() const { return FindCommandFile() != nullptr; }
+
+void MainNotebook::ShowReplace() {
+  if (FilePage *file = FindReplaceFile()) {
+    file->ShowReplace();
+  }
+}
+
+bool MainNotebook::CanShowReplace() const {
+  return FindReplaceFile() != nullptr;
+}
+
+FilePage *MainNotebook::FindReplaceFile() const {
+  FilePage *file = FindCommandFile();
+  return file != nullptr && file->CanReplace() ? file : nullptr;
+}
 
 void MainNotebook::FindDefinition() {
   if (FilePage *file = FindCommandFile()) {
@@ -2671,41 +2681,6 @@ bool MainNotebook::CanNavigateBack() const {
 
 bool MainNotebook::CanNavigateForward() const {
   return GetCurrentPlace() && m_history.CanGoForward();
-}
-
-void MainNotebook::OnGotoChanged(wxCommandEvent &event) {
-  // ":12" or ":12:5": the caret follows as the user types.
-  const wxString text = event.GetString();
-  auto *file = dynamic_cast<FilePage *>(GetCurrentPage());
-  int line = 0;
-  int column = 0;
-  if (file != nullptr && text.StartsWith(":") &&
-      ParseLineColumn(text.Mid(1), &line, &column)) {
-    file->GotoLine(line, std::max(column, 1));
-  }
-}
-
-void MainNotebook::OnGotoClosed(wxCommandEvent &event) {
-  // The bar has hidden itself already: take its place back, whatever the page.
-  Layout();
-  auto *file = dynamic_cast<FilePage *>(GetCurrentPage());
-  if (file == nullptr) {
-    return;
-  }
-  switch (event.GetInt()) {
-  case GotoAnythingBar::kCancelled:
-    if (file->GetKey() == m_gotoFileKey) {
-      file->SetViewState(m_gotoView); // As it was before the box opened
-    }
-    file->FocusEditor();
-    break;
-  case GotoAnythingBar::kAccepted:
-    OnGotoChanged(event); // The last text, if it was not shown yet
-    file->FocusEditor();
-    break;
-  default:
-    break; // The user clicked somewhere: leave the caret and the focus
-  }
 }
 
 // ---------------------------------------------------------------------------

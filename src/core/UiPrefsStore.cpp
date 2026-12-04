@@ -35,6 +35,9 @@ json ToJson(const UiPrefs &p) {
       {"auiLayout", p.auiLayout},
       {"sideBookLayout", ToUtf8(p.sideBookLayout)},
       {"scrollbackLines", p.scrollbackLines},
+      {"customProgressColours", p.customProgressColours},
+      {"progressEdgeColour", ToUtf8(p.progressEdgeColour)},
+      {"progressColour", ToUtf8(p.progressColour)},
       {"tabHasCloseButton", p.tabHasCloseButton},
       {"sessionCloseAction", static_cast<int>(p.sessionCloseAction)},
       {"localAgentsScanned", p.localAgentsScanned},
@@ -122,6 +125,11 @@ void ParsePrefs(const json &root, UiPrefs &p) {
   p.sideBarTabPosition = static_cast<wxDirection>(GetInt(
       root, "sideBarTabPosition", static_cast<int>(p.sideBarTabPosition)));
   p.scrollbackLines = GetSizeT(root, "scrollbackLines", p.scrollbackLines);
+  p.customProgressColours =
+      GetBool(root, "customProgressColours", p.customProgressColours);
+  p.progressEdgeColour =
+      GetStr(root, "progressEdgeColour", p.progressEdgeColour);
+  p.progressColour = GetStr(root, "progressColour", p.progressColour);
   p.lastSelectedSession =
       GetStr(root, "lastSelectedSession", p.lastSelectedSession);
   p.terminalTheme = GetStr(root, "terminalTheme", p.terminalTheme);

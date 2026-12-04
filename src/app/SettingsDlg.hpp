@@ -51,6 +51,9 @@ public:
     return m_spinCtrlReviewTimeout->GetValue();
   }
 
+  // Puts the choice of the colours of the progress bar in `prefs`.
+  void StoreProgressColours(UiPrefs &prefs) const;
+
   size_t GetScrollBackLines() const {
     return m_spinCtrlScrollBackLines->GetValue();
   }
@@ -105,6 +108,9 @@ protected:
   // Both are disabled when the list has no answers.
   void OnRemoveAnswerUI(wxUpdateUIEvent &event) override;
   void OnRemoveAllAnswersUI(wxUpdateUIEvent &event) override;
+  // The colours can be picked when custom ones are asked for.
+  void OnProgressColourUI(wxUpdateUIEvent &event) override;
+  void ShowProgressColours(const UiPrefs &prefs);
 
   // Shows the stored answers (DialogAnswers) in the list of the "Answers" page.
   void ShowAnswers();

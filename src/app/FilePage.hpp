@@ -5,7 +5,6 @@
 #include "app/Editor.h"
 #include "app/EditorCompletion.hpp"
 #include "app/EditorState.hpp"
-#include "app/FileViewState.hpp"
 #include "app/SearchablePage.hpp"
 #include "core/Account.h"
 #include "core/FileEvent.hpp"
@@ -192,11 +191,9 @@ public:
   // OnDocumentSymbols()). Says so in the status bar when the file has no
   // language server that can answer.
   void ShowOutline();
-  // Saved before a move of the caret that may be taken back (GotoLine() as the
-  // user types), and put back with SetViewState(). That also cancels the
-  // centring that GotoLine() has still to do.
-  FileViewState GetViewState() const;
-  void SetViewState(const FileViewState &state);
+  // The line of the caret (from 1), and the number of lines.
+  int GetCaretLine() const { return m_editor->GetCtrl()->GetCurrentLine() + 1; }
+  int GetLineCount() const { return m_editor->GetCtrl()->GetLineCount(); }
   // Shows the caret position and the size of the selection in the status bar
   // of the main window. Called when the caret or the selection moves (only
   // while this page is showing) and when the page is selected.
@@ -207,6 +204,8 @@ public:
   // search wraps around.
   bool CanFind() const override { return true; }
   void ShowFind() override;
+  // ShowFind() with the focus in the replacement.
+  void ShowReplace();
   bool CanFindNext() const override { return true; }
   // With text selected this looks for that text: it goes in the search bar,
   // which is shown if it is hidden, and the match is the next (or previous) one
@@ -400,6 +399,11 @@ private:
   void OnSearchBarReplace(wxCommandEvent &event);
   void OnSearchBarReplaceAll(wxCommandEvent &event);
   void OnSearchBarClose(wxCommandEvent &event);
+  // Hides the search bar and gives the focus to the text.
+  void CloseSearchBar();
+  // Replaces every match of the search, as one undo step. How many.
+  int ReplaceAll(const wxString &with);
+  void ReportReplaced(int count);
   // Takes the text and the options of the search from an event of the bar.
   void TakeSearch(const wxCommandEvent &event);
 
@@ -439,8 +443,8 @@ private:
   bool m_transient{false};
   // See LoadUntitled().
   bool m_untitled{false};
-  // Counts the calls of GotoLine() and SetViewState(): the deferred centring of
-  // a call that is not the last one is dropped.
+  // Counts the calls of GotoLine(): the deferred centring of a call that is
+  // not the last one is dropped.
   int m_viewSerial{0};
   // Joinable, and owned by the page so the page (the event sink) is alive for
   // as long as the thread runs: the destructor joins it.

@@ -261,6 +261,17 @@ void SessionPage::BindEvents() {
        m_promptEnterTimer.GetId());
   EventNotifier::Get()->Bind(wxEVT_TMUX_MACHINE, &SessionPage::OnTmuxMachine,
                              this);
+  EventNotifier::Get()->Bind(wxEVT_APP_PREFS_CHANGED,
+                             &SessionPage::OnPrefsChanged, this);
+}
+
+void SessionPage::OnPrefsChanged(wxCommandEvent &event) {
+  event.Skip();
+  TerminalOptions options;
+  options.SetProgressColoursFrom(AppManager::Get().GetPrefs());
+  for (wxTerminalViewCtrl *terminal : GetTerminals()) {
+    TerminalManager::Get().ApplyProgressColours(terminal, options);
+  }
 }
 
 void SessionPage::BindReviewEvents() {
@@ -472,6 +483,8 @@ SessionPage::~SessionPage() {
   m_alive->store(false);
   EventNotifier::Get()->Unbind(wxEVT_TMUX_MACHINE, &SessionPage::OnTmuxMachine,
                                this);
+  EventNotifier::Get()->Unbind(wxEVT_APP_PREFS_CHANGED,
+                               &SessionPage::OnPrefsChanged, this);
   // The review folder is deleted with the ReviewBuddy: do it after the
   // reviewer's pane is asked to go, not as a member destroyed before it. No
   // notice, focus or unsplit here: the page is being torn down.
@@ -554,6 +567,7 @@ TerminalOptions SessionPage::MakeTerminalOptions() {
   if (m_agent) {
     ApplyAgentOptions(options);
   }
+  options.SetProgressColoursFrom(AppManager::Get().GetPrefs());
   return options;
 }
 
@@ -1966,44 +1980,61 @@ wxTerminalViewCtrl *SessionPage::StartReviewer(const AgentDef &reviewer,
   if (m_reviewTerminal != nullptr || m_terminal == nullptr) {
     return m_reviewTerminal;
   }
+  const TerminalOptions options = MakeReviewerOptions(reviewer, folder);
+  m_reviewTerminal =
+      TerminalManager::Get().CreateTerminal(m_reviewBuddyPanel, options);
+  AddToPane(m_reviewBuddyPanel, m_reviewTerminal);
+  m_reviewAcceleratorInterceptor =
+      std::make_unique<AcceleratorInterceptor>(m_reviewTerminal);
+  SendReviewerCommands(reviewer, options.workingDir, prompt);
+  ConfigureTerminal(m_reviewTerminal);
+  BindReviewerEvents();
+  ShowReviewerPane(reviewer.name);
+  m_reviewTerminal->EnsureStarted();
+  // The reviewer is the active agent now; it may ask for a permission.
+  FocusTerminal(m_reviewTerminal);
+  return m_reviewTerminal;
+}
 
-  // The reviewer does not run in the folder of the main agent: the tools keep
-  // their history (what --continue / --resume pick up) per folder.
-  auto inFolder = [&folder](const wxString &base) {
-    return base + (base.EndsWith("/") || base.EndsWith("\\") ? "" : "/") +
-           folder;
-  };
-  const wxString reviewerDir = inFolder(
-      m_session.workingDir.empty() ? wxString("~") : m_session.workingDir);
-
-  const auto &prefs = AppManager::Get().GetPrefs();
-  wxString shellCommand = prefs.terminalLoginShell;
-  if (!reviewer.loginShell.empty()) {
-    shellCommand = reviewer.loginShell;
-  }
-  std::optional<wxString> cwd;
-  if (!reviewer.IsRemote() && !reviewer.IsWSL() &&
-      !m_session.workingDir.empty()) {
-    cwd = inFolder(HostWorkingDir());
-  }
-
+TerminalOptions SessionPage::MakeReviewerOptions(const AgentDef &reviewer,
+                                                 const wxString &folder) {
   // As for the agent's own terminal (CreateTerminal), the environment is the
   // one of the local process: the shell, or the ssh client for a remote agent.
   // BuildCommandLine() exports the same variables on the remote side.
   // A WSL agent's directory is a Linux path: the shell command takes it.
-  m_reviewTerminal = TerminalManager::Get().CreateTerminal(
-      m_reviewBuddyPanel, {.shellCommand = shellCommand,
-                           .workingDir = reviewerDir,
-                           .cwd = cwd,
-                           .env = reviewer.env});
-  AddToPane(m_reviewBuddyPanel, m_reviewTerminal);
-  m_reviewAcceleratorInterceptor =
-      std::make_unique<AcceleratorInterceptor>(m_reviewTerminal);
+  const auto &prefs = AppManager::Get().GetPrefs();
+  TerminalOptions options;
+  options.shellCommand = reviewer.loginShell.empty() ? prefs.terminalLoginShell
+                                                     : reviewer.loginShell;
+  // The reviewer does not run in the folder of the main agent: the tools keep
+  // their history (what --continue / --resume pick up) per folder.
+  options.workingDir = AppendFolder(
+      m_session.workingDir.empty() ? wxString("~") : m_session.workingDir,
+      folder);
+  if (!reviewer.IsRemote() && !reviewer.IsWSL() &&
+      !m_session.workingDir.empty()) {
+    options.cwd = AppendFolder(HostWorkingDir(), folder);
+  }
+  options.env = reviewer.env;
+  options.SetProgressColoursFrom(prefs);
+  return options;
+}
+
+wxString SessionPage::AppendFolder(const wxString &base,
+                                   const wxString &folder) const {
+  return base + (base.EndsWith("/") || base.EndsWith("\\") ? "" : "/") + folder;
+}
+
+void SessionPage::SendReviewerCommands(const AgentDef &reviewer,
+                                       const wxString &dir,
+                                       const wxString &prompt) {
   for (const wxString &command :
-       BuildCommandLine(reviewer, reviewerDir, false, prompt)) {
+       BuildCommandLine(reviewer, dir, false, prompt)) {
     m_reviewTerminal->SendCommand(command);
   }
-  ConfigureTerminal(m_reviewTerminal);
+}
+
+void SessionPage::BindReviewerEvents() {
   m_reviewTerminal->Bind(wxEVT_TERMINAL_TERMINATED, [this](wxTerminalEvent &e) {
     e.Skip();
     // The reviewer quit: close its pane, as a session's tab closes when its
@@ -2013,11 +2044,13 @@ wxTerminalViewCtrl *SessionPage::StartReviewer(const AgentDef &reviewer,
   // What the reviewer's program is doing shows on the page, like the agent's.
   m_reviewTerminal->Bind(wxEVT_TERMINAL_PROGRAM_STATUS,
                          &SessionPage::OnProgramStatus, this);
-  m_reviewerName = reviewer.name;
+}
+
+void SessionPage::ShowReviewerPane(const wxString &reviewerName) {
+  m_reviewerName = reviewerName;
   m_reviewerWorking = true;
   // After the theme and before the terminal starts, as for the agent's.
   UpdateReviewHeader();
-
   // Half each. Not the default position (0): wx puts the sash where it was when
   // the splitter was unsplit last, which was at the size of a page that had not
   // been laid out yet.
@@ -2026,10 +2059,6 @@ wxTerminalViewCtrl *SessionPage::StartReviewer(const AgentDef &reviewer,
       (m_splitterReviewBuddy->GetClientSize().x -
        m_splitterReviewBuddy->GetSashSize()) /
           2);
-  m_reviewTerminal->EnsureStarted();
-  // The reviewer is the active agent now; it may ask for a permission.
-  FocusTerminal(m_reviewTerminal);
-  return m_reviewTerminal;
 }
 
 void SessionPage::CloseReviewBuddy() {
