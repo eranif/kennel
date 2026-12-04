@@ -158,6 +158,14 @@ void SessionHost::UpdateSessionTab() {
   }
 }
 
+void SessionHost::SetSessionIcon(const wxBitmapBundle &icon) {
+  const SessionPage *page = GetSessionPage();
+  const int index = page != nullptr ? m_book->FindPage(page) : wxNOT_FOUND;
+  if (index != wxNOT_FOUND) {
+    m_book->SetPageBitmap(static_cast<size_t>(index), icon);
+  }
+}
+
 SessionPage *SessionHost::GetSessionPage() const {
   for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
     if (auto *session = dynamic_cast<SessionPage *>(m_book->GetPage(i))) {

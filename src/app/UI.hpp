@@ -447,6 +447,7 @@ protected:
   wxCheckBox *m_checkBoxCloseButtonOnTab;
   wxCheckBox *m_checkBoxGroupTabs;
   wxCheckBox *m_checkBoxFileTabShowsFolder;
+  wxCheckBox *m_checkBoxSwitcherAllSessions;
   wxChoice *m_choiceAppTheme;
   wxPanel *m_panel361;
   wxStaticText *m_staticText365;
@@ -510,6 +511,9 @@ public:
   wxCheckBox *GetCheckBoxGroupTabs() { return m_checkBoxGroupTabs; }
   wxCheckBox *GetCheckBoxFileTabShowsFolder() {
     return m_checkBoxFileTabShowsFolder;
+  }
+  wxCheckBox *GetCheckBoxSwitcherAllSessions() {
+    return m_checkBoxSwitcherAllSessions;
   }
   wxChoice *GetChoiceAppTheme() { return m_choiceAppTheme; }
   wxPanel *GetPanel353() { return m_panel353; }

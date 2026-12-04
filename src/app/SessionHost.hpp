@@ -9,6 +9,7 @@
 #include <vector>
 
 class FilePage;
+class wxBitmapBundle;
 class SessionPage;
 class wxAuiNotebook;
 class wxAuiNotebookEvent;
@@ -67,6 +68,9 @@ public:
   // is the same, as titles change often. It acts on the session of this host,
   // not on the page that called.
   void UpdateSessionTab();
+  // The icon of the tab of the session: the same as in the main notebook, so
+  // that it shows the status of the program.
+  void SetSessionIcon(const wxBitmapBundle &icon);
   // Whether the session of this host holds the file of `account` at `path` (in
   // the notation of the account): the same machine, and the file is inside the
   // working directory of the session.

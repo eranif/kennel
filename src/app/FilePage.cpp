@@ -67,6 +67,7 @@ FilePage::FilePage(wxWindow *parent, const wxString &path,
   BindPageEvents();
   BindNotifierEvents();
   BindEditorMenu();
+  WatchFile();
 }
 
 void FilePage::CreateToolBar() {
@@ -178,7 +179,59 @@ void FilePage::BindPageEvents() {
   Bind(wxEVT_CPP_COUNTERPART_FOUND, &FilePage::OnCppCounterpartFound, this);
 }
 
+void FilePage::WatchFile() {
+  m_watch.reset(); // First: it may be the same file
+  if (!IsWatchable()) {
+    return;
+  }
+  m_watch = std::make_unique<WatchedFileLocker>(m_path, Account::LocalHost(),
+                                                this, m_uid);
+  if (!FileWatcher::Get().IsRunning()) {
+    FileWatcher::Get().Start();
+  }
+}
+
+void FilePage::OnWatchedFileChanged(FileEvent &event) {
+  event.Skip();
+  if (event.GetEditorUID() == m_uid) {
+    CallAfter(&FilePage::ApplyDiskChange); // Not in the handler: it may ask
+  }
+}
+
+void FilePage::ApplyDiskChange() {
+  if (IsModified() && !AskToDiscardChanges()) {
+    return;
+  }
+  if (!LoadAgain()) {
+    KLOG_WARN() << "Could not reload " << m_path;
+  }
+}
+
+bool FilePage::AskToDiscardChanges() {
+  // No second question about this file while this one shows.
+  const WatchedFileDisabler quiet{m_path, Account::LocalHost(), this, m_uid};
+  wxMessageDialog dialog(
+      this,
+      wxString::Format(
+          _("Files modified on disk, reload and lose changes?\n\n%s"), m_path),
+      _("File Modified"), wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION);
+  dialog.SetYesNoLabels(_("Discard Changes and Reload"), _("No"));
+  return dialog.ShowModal() == wxID_YES;
+}
+
+bool FilePage::LoadAgain() {
+  EditorState state{*m_editor}; // Put back when the file is loaded
+  return LoadLocal();
+}
+
+bool FilePage::WriteToDisk() {
+  const WatchedFileDisabler quiet{m_path, Account::LocalHost(), this, m_uid};
+  return m_editor->Save();
+}
+
 void FilePage::BindNotifierEvents() {
+  EventNotifier::Get()->Bind(wxEVT_WATCHED_FILE_CHANGED,
+                             &FilePage::OnWatchedFileChanged, this);
   EventNotifier::Get()->Bind(wxEVT_WRAP_LINES_CHANGED,
                              &FilePage::OnWrapLinesChanged, this);
   EventNotifier::Get()->Bind(wxEVT_EDITOR_OPTIONS_CHANGED,
@@ -289,6 +342,8 @@ void FilePage::StopCppCounterpartLookup() {
 }
 
 void FilePage::UnbindNotifierEvents() {
+  EventNotifier::Get()->Unbind(wxEVT_WATCHED_FILE_CHANGED,
+                               &FilePage::OnWatchedFileChanged, this);
   EventNotifier::Get()->Unbind(wxEVT_WRAP_LINES_CHANGED,
                                &FilePage::OnWrapLinesChanged, this);
   EventNotifier::Get()->Unbind(wxEVT_EDITOR_OPTIONS_CHANGED,
@@ -994,6 +1049,7 @@ void FilePage::CancelReload() {
 
 void FilePage::LoadUntitled() {
   m_untitled = true;
+  m_watch.reset(); // Not a file: the constructor did not know yet
   m_editor->SetText(wxEmptyString);
   m_editor->SetEditable(true);
   m_searchBar->EnableReplace(CanReplace());
@@ -1001,6 +1057,7 @@ void FilePage::LoadUntitled() {
 
 void FilePage::LoadText(const wxString &text) {
   m_transient = true;
+  m_watch.reset(); // Not a file: the constructor did not know yet
   LoadRemote(text, /*editable=*/false);
 }
 
@@ -1154,7 +1211,7 @@ bool FilePage::Save() {
   if (!m_editor->CanSave()) {
     return false;
   }
-  if (!m_editor->Save()) {
+  if (!WriteToDisk()) {
     ::wxMessageBox(wxString() << _("Could not write file:\n") << m_path,
                    "Kennel", wxOK | wxICON_ERROR, this);
     return false;
@@ -1164,21 +1221,20 @@ bool FilePage::Save() {
   return true;
 }
 
-bool FilePage::SaveAs() {
+std::optional<wxString> FilePage::AskSavePath() {
   // A file that is open in another tab is not a choice: two pages would have
   // the same key.
-  wxString path;
   for (;;) {
     wxFileDialog dialog(this, _("Save File"), wxEmptyString, m_path,
                         _("All files (*.*)|*.*"),
                         wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
     if (dialog.ShowModal() != wxID_OK) {
-      return false;
+      return std::nullopt;
     }
-    path = wxFileName(dialog.GetPath()).GetFullPath();
+    const wxString path = wxFileName(dialog.GetPath()).GetFullPath();
     FilePage *other = GetMainView()->GetSessionsBook()->FindFile(path);
     if (other == nullptr || other == this) {
-      break;
+      return path;
     }
     ::wxMessageBox(
         wxString::Format(_("%s is already open in another tab.\nChoose another "
@@ -1186,17 +1242,30 @@ bool FilePage::SaveAs() {
                          path),
         "Kennel", wxOK | wxICON_INFORMATION, this);
   }
-  if (!m_editor->SaveAs(path)) {
-    ::wxMessageBox(wxString() << _("Could not write file:\n") << path, "Kennel",
-                   wxOK | wxICON_ERROR, this);
+}
+
+bool FilePage::SaveAs() {
+  const std::optional<wxString> path = AskSavePath();
+  if (!path) {
     return false;
   }
+  if (!m_editor->SaveAs(*path)) {
+    ::wxMessageBox(wxString() << _("Could not write file:\n") << *path,
+                   "Kennel", wxOK | wxICON_ERROR, this);
+    return false;
+  }
+  AdoptPath(*path);
+  return true;
+}
+
+void FilePage::AdoptPath(const wxString &path) {
   const wxString oldPath = GetAccountPath();
   // The server has the file under the old name (the ID of the editor stays):
   // it is closed there before the name changes.
   LspManager::Get().NotifyClosed(this);
   m_path = path;
   m_untitled = false;
+  WatchFile();
   DetectEditorLanguage();
   NotifyLanguageServer(); // The new name is another file for the server
   FileEvent changed{wxEVT_FILE_PATH_CHANGED};
@@ -1205,7 +1274,6 @@ bool FilePage::SaveAs() {
   changed.SetOldPath(oldPath);
   EventNotifier::Get()->AddPendingEvent(changed);
   SendSaved();
-  return true;
 }
 
 void FilePage::FocusEditor() { m_editor->GetCtrl()->SetFocus(); }
@@ -1332,25 +1400,21 @@ void FilePage::Reload() {
   }
 
   if (IsRemote()) {
-    // Read on a worker thread by MainView, which then replaces the text
-    // (LoadRemote()): the state is put back then. A state that is still here
-    // is of a reload that did not give a text: it is dropped, not put back.
-    CancelReload();
-    if (GetMainView()->GetSessionsBook()->ReloadRemoteFile(m_remoteAccount,
-                                                           m_path)) {
-      m_reloadState = std::make_unique<EditorState>(*m_editor);
-    }
-    return;
-  }
-
-  bool loaded = false;
-  {
-    EditorState state{*m_editor}; // Put back when the file is loaded
-    loaded = LoadLocal();
-  }
-  if (!loaded) {
+    ReloadRemote();
+  } else if (!LoadAgain()) {
     ::wxMessageBox(wxString::Format(_("Could not open %s"), m_path), "Kennel",
                    wxOK | wxICON_ERROR, this);
+  }
+}
+
+void FilePage::ReloadRemote() {
+  // Read on a worker thread by MainView, which then replaces the text
+  // (LoadRemote()): the state is put back then. A state that is still here is
+  // of a reload that did not give a text: it is dropped, not put back.
+  CancelReload();
+  if (GetMainView()->GetSessionsBook()->ReloadRemoteFile(m_remoteAccount,
+                                                         m_path)) {
+    m_reloadState = std::make_unique<EditorState>(*m_editor);
   }
 }
 

@@ -6,6 +6,8 @@
 
 #include <wx/filename.h>
 
+#include <utility>
+
 wxDEFINE_EVENT(wxEVT_WATCHED_FILE_CHANGED, FileEvent);
 wxDEFINE_EVENT(wxEVT_WATCHED_FILE_MISSING, FileEvent);
 wxDEFINE_EVENT(wxEVT_FILE_WATCH_CHECKED, FileWatchCheckedEvent);
@@ -43,7 +45,7 @@ wxString FileWatcher::GetLocalPath(const wxString &path,
 }
 
 Status FileWatcher::AddFile(const wxString &path, const Account &account,
-                            wxEvtHandler *owner) {
+                            wxEvtHandler *owner, FilePageUID editorUID) {
   if (path.empty() || owner == nullptr) {
     return Status::Error(_("A file to watch needs a path and an owner"));
   }
@@ -56,6 +58,8 @@ Status FileWatcher::AddFile(const wxString &path, const Account &account,
   file.path = path;
   file.account = account;
   file.owner = owner;
+  file.editorUID = editorUID;
+  file.generation = ++m_lastGeneration;
   // Replaces the file when it was watched: it starts again without a baseline
   m_files[account.GetFileKey(path)] = file;
   KLOG_DEBUG() << "FileWatcher | watching " << path;
@@ -116,7 +120,8 @@ std::vector<FileWatcher::Snapshot> FileWatcher::TakeSnapshots() const {
   std::vector<Snapshot> snapshots;
   snapshots.reserve(m_files.size());
   for (const auto &[key, file] : m_files) {
-    snapshots.push_back({key, GetLocalPath(file.path, file.account)});
+    snapshots.push_back(
+        {key, GetLocalPath(file.path, file.account), file.generation});
   }
   return snapshots;
 }
@@ -135,6 +140,7 @@ void FileWatcher::RunCheck(std::vector<Snapshot> files) {
 FileObservation FileWatcher::ReadFile(const Snapshot &file) const {
   FileObservation observation;
   observation.key = file.key;
+  observation.generation = file.generation;
   const wxFileName name(file.localPath);
   observation.exists = name.Exists();
   if (observation.exists) {
@@ -153,18 +159,29 @@ void FileWatcher::OnChecked(FileWatchCheckedEvent &event) {
 
 void FileWatcher::ApplyObservation(const FileObservation &observation) {
   const auto found = m_files.find(observation.key);
-  if (found == m_files.end()) {
-    return; // Not watched any more
+  if (found == m_files.end() ||
+      found->second.generation != observation.generation) {
+    return; // Not watched any more, or added again since
   }
-  WatchedFile &file = found->second;
-  if (!observation.exists) {
+  if (observation.exists) {
+    ApplyContent(found->second, observation);
+  } else {
+    ApplyMissing(found->second);
+  }
+}
+
+void FileWatcher::ApplyMissing(WatchedFile &file) {
+  if (!std::exchange(file.missing, true)) {
     SendEvent(file, wxEVT_WATCHED_FILE_MISSING);
-    m_files.erase(found);
-    return;
   }
+}
+
+void FileWatcher::ApplyContent(WatchedFile &file,
+                               const FileObservation &observation) {
   const bool changed = file.known && (file.size != observation.size ||
                                       file.modified != observation.modified);
   file.known = true;
+  file.missing = false;
   file.size = observation.size;
   file.modified = observation.modified;
   if (changed) {
@@ -176,6 +193,7 @@ void FileWatcher::SendEvent(const WatchedFile &file, wxEventType type) {
   FileEvent event(type);
   event.SetPath(file.path);
   event.SetAccount(file.account);
+  event.SetEditorUID(file.editorUID);
   if (file.owner != nullptr) {
     file.owner->AddPendingEvent(event);
   }
@@ -190,10 +208,11 @@ void FileWatcher::SendEvent(const WatchedFile &file, wxEventType type) {
 
 WatchedFileLocker::WatchedFileLocker(const wxString &path,
                                      const Account &account,
-                                     wxEvtHandler *owner, FileWatcher *watcher)
+                                     wxEvtHandler *owner, FilePageUID editorUID,
+                                     FileWatcher *watcher)
     : m_path(path), m_account(account),
       m_watcher(watcher == nullptr ? &FileWatcher::Get() : watcher) {
-  if (!m_watcher->AddFile(path, account, owner).ok()) {
+  if (!m_watcher->AddFile(path, account, owner, editorUID).ok()) {
     m_watcher = nullptr; // Nothing to remove
   }
 }
@@ -211,8 +230,9 @@ WatchedFileLocker::~WatchedFileLocker() {
 WatchedFileDisabler::WatchedFileDisabler(const wxString &path,
                                          const Account &account,
                                          wxEvtHandler *owner,
+                                         FilePageUID editorUID,
                                          FileWatcher *watcher)
-    : m_path(path), m_account(account), m_owner(owner),
+    : m_path(path), m_account(account), m_owner(owner), m_editorUID(editorUID),
       m_watcher(watcher == nullptr ? &FileWatcher::Get() : watcher) {
   m_wasWatched = m_watcher->Contains(path, account);
   if (m_wasWatched) {
@@ -222,6 +242,6 @@ WatchedFileDisabler::WatchedFileDisabler(const wxString &path,
 
 WatchedFileDisabler::~WatchedFileDisabler() {
   if (m_wasWatched) {
-    m_watcher->AddFile(m_path, m_account, m_owner);
+    m_watcher->AddFile(m_path, m_account, m_owner, m_editorUID);
   }
 }

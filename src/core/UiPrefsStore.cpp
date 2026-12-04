@@ -55,6 +55,7 @@ json ToJson(const UiPrefs &p) {
       {"wrapLines", p.wrapLines},
       {"groupTabs", p.groupTabs},
       {"fileTabShowsFolder", p.fileTabShowsFolder},
+      {"switcherAllSessions", p.switcherAllSessions},
       {"gitSignoff", p.gitSignoff},
       {"highlightBraces", p.highlightBraces},
       {"highlightIndentLines", p.highlightIndentLines},
@@ -143,6 +144,8 @@ void ParsePrefs(const json &root, UiPrefs &p) {
   p.groupTabs = GetBool(root, "groupTabs", p.groupTabs);
   p.fileTabShowsFolder =
       GetBool(root, "fileTabShowsFolder", p.fileTabShowsFolder);
+  p.switcherAllSessions =
+      GetBool(root, "switcherAllSessions", p.switcherAllSessions);
   p.gitSignoff = GetBool(root, "gitSignoff", p.gitSignoff);
   p.highlightBraces = GetBool(root, "highlightBraces", p.highlightBraces);
   p.highlightIndentLines =

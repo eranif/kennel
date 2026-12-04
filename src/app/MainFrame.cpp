@@ -1265,6 +1265,7 @@ void MainFrame::OnSettings(wxCommandEvent &evt) {
     prefs.tabOutlineColour = settingsDlg.GetTabOutlineColour();
     prefs.groupTabs = settingsDlg.GetGroupTabs();
     prefs.fileTabShowsFolder = settingsDlg.GetFileTabShowsFolder();
+    prefs.switcherAllSessions = settingsDlg.GetSwitcherAllSessions();
     // Used by the sessions that start from now on.
     prefs.tmuxEnabled = settingsDlg.GetTmuxEnabled();
     prefs.tmuxAgentSettings = settingsDlg.GetTmuxAgentSettings();

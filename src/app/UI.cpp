@@ -1704,6 +1704,18 @@ SettingsDlgBase::SettingsDlgBase(wxWindow *parent, wxWindowID id,
   flexGridSizer602->Add(m_checkBoxFileTabShowsFolder, 0, wxALL,
                         WXC_FROM_DIP(5));
 
+  flexGridSizer602->Add(0, 0, 1, wxALL, WXC_FROM_DIP(5));
+
+  m_checkBoxSwitcherAllSessions = new wxCheckBox(
+      m_panel353, wxID_ANY, _("Ctrl+Tab lists the files of all sessions"),
+      wxDefaultPosition, wxDLG_UNIT(m_panel353, wxSize(-1, -1)), 0);
+  m_checkBoxSwitcherAllSessions->SetValue(false);
+  m_checkBoxSwitcherAllSessions->SetToolTip(
+      _("Otherwise: every session, and the files of the current one"));
+
+  flexGridSizer602->Add(m_checkBoxSwitcherAllSessions, 0, wxALL,
+                        WXC_FROM_DIP(5));
+
   wxStaticBoxSizer *staticBoxSizer569 = new wxStaticBoxSizer(
       new wxStaticBox(m_panel353, wxID_ANY, _("Theme:")), wxVERTICAL);
 

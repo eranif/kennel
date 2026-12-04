@@ -17,13 +17,15 @@
 // watcher) when the size or the modification time of the file changed.
 // GetPath() and GetAccount() tell which file.
 wxDECLARE_EVENT(wxEVT_WATCHED_FILE_CHANGED, FileEvent);
-// Sent in the same way when a watched file is not there any more. The file is
-// not watched after that.
+// Sent in the same way, once, when a watched file is not there any more. It
+// stays watched (a program that saves by replacing the file).
 wxDECLARE_EVENT(wxEVT_WATCHED_FILE_MISSING, FileEvent);
 
 // What a check found out about one file. Only FileWatcher uses it.
 struct FileObservation {
   wxString key;
+  // Of the file when the check began (see WatchedFile).
+  unsigned generation{0};
   bool exists{false};
   size_t size{0};
   time_t modified{0};
@@ -83,8 +85,9 @@ public:
   // Watches `path` (in the notation of `account`) and sends the events to
   // `owner`. A file that is watched already is watched again from the start
   // (see above). An error for an empty path, no owner, or a remote account.
+  // The events about the file have `editorUID` (FileEvent::GetEditorUID()).
   Status AddFile(const wxString &path, const Account &account,
-                 wxEvtHandler *owner);
+                 wxEvtHandler *owner, FilePageUID editorUID = 0);
   // Like AddFile() for this machine.
   Status AddFile(const wxString &path, wxEvtHandler *owner) {
     return AddFile(path, Account::LocalHost(), owner);
@@ -116,7 +119,12 @@ private:
     wxString path;
     Account account;
     wxEvtHandler *owner{nullptr};
+    FilePageUID editorUID{0};
+    // A new number for each AddFile(): the answer of a check that began before
+    // is about the file as it was, and is dropped.
+    unsigned generation{0};
     bool known{false};
+    bool missing{false};
     size_t size{0};
     time_t modified{0};
   };
@@ -124,6 +132,7 @@ private:
   struct Snapshot {
     wxString key;
     wxString localPath;
+    unsigned generation{0};
   };
 
   // The path as this machine knows it (a WSL path is a path of its share).
@@ -139,10 +148,13 @@ private:
   FileObservation ReadFile(const Snapshot &file) const;
   // Uses what the worker found out about one file.
   void ApplyObservation(const FileObservation &observation);
+  void ApplyMissing(WatchedFile &file);
+  void ApplyContent(WatchedFile &file, const FileObservation &observation);
   void SendEvent(const WatchedFile &file, wxEventType type);
 
   bool m_notifyGlobally{false};
   std::map<wxString, WatchedFile> m_files;
+  unsigned m_lastGeneration{0};
   wxTimer m_timer;
   // A check was started and its answer did not come yet.
   bool m_checking{false};
@@ -155,7 +167,8 @@ private:
 class WatchedFileLocker {
 public:
   WatchedFileLocker(const wxString &path, const Account &account,
-                    wxEvtHandler *owner, FileWatcher *watcher = nullptr);
+                    wxEvtHandler *owner, FilePageUID editorUID,
+                    FileWatcher *watcher = nullptr);
   ~WatchedFileLocker();
 
   WatchedFileLocker(const WatchedFileLocker &) = delete;
@@ -173,7 +186,8 @@ private:
 class WatchedFileDisabler {
 public:
   WatchedFileDisabler(const wxString &path, const Account &account,
-                      wxEvtHandler *owner, FileWatcher *watcher = nullptr);
+                      wxEvtHandler *owner, FilePageUID editorUID,
+                      FileWatcher *watcher = nullptr);
   ~WatchedFileDisabler();
 
   WatchedFileDisabler(const WatchedFileDisabler &) = delete;
@@ -183,6 +197,7 @@ private:
   wxString m_path;
   Account m_account;
   wxEvtHandler *m_owner{nullptr};
+  FilePageUID m_editorUID{0};
   FileWatcher *m_watcher{nullptr};
   bool m_wasWatched{false};
 };

@@ -53,6 +53,9 @@ struct UiPrefs {
   bool groupTabs{true}; // Tab groups in the main book, by session group
   // The tab of a file shows its folder too ("c/file.cpp"), not only its name.
   bool fileTabShowsFolder{false};
+  // Ctrl+Tab lists the files of every session, not only those of the current
+  // one.
+  bool switcherAllSessions{false};
   bool gitSignoff{false};      // The "Signoff" box of the commit dialog
   bool highlightBraces{false}; // Highlight the brace at the caret and its pair
   bool highlightIndentLines{false}; // Highlight the indent line of the block

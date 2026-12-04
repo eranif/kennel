@@ -9,6 +9,7 @@
 #include "core/AppManager.h"
 #include "core/AppPaths.h"
 #include "core/CrashHandler.h"
+#include "core/FileWatcher.h"
 #include "core/Globals.hpp"
 #include "core/Logger.h"
 #include "core/PromptFileRemover.h"
@@ -19,6 +20,7 @@ class KennelApp : public wxApp {
 public:
   int OnExit() override {
     SetKennelManager(nullptr);
+    FileWatcher::Get().Clear(); // No page is left to tell
     // The windows are gone: a page that went may have left a remote file to
     // delete (PromptFileRemover). Not longer than a few seconds: a host that
     // does not answer does not keep Kennel open.

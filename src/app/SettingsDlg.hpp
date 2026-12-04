@@ -21,6 +21,9 @@ public:
   bool GetFileTabShowsFolder() const {
     return m_checkBoxFileTabShowsFolder->IsChecked();
   }
+  bool GetSwitcherAllSessions() const {
+    return m_checkBoxSwitcherAllSessions->IsChecked();
+  }
   wxDirection GetTabPosition() const;
   TabHeight GetTabHeight() const;
   wxDirection GetSideBarTabPosition() const;

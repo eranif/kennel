@@ -423,6 +423,12 @@ private:
   // Adds a tab for `page` (not selected). The label and the icon of the tab
   // are the page's.
   void AddTab(wxWindow *page);
+  // The pages that Ctrl+Tab lists, the most recently used first: every session
+  // and the files of the current one, or every page (see
+  // UiPrefs::switcherAllSessions).
+  std::vector<SessionRef> GetSwitcherPages() const;
+  // Shows the popup of Ctrl+Tab with `pages`.
+  void ShowSwitcher(const std::vector<SessionRef> &pages, bool forward);
   // Removes the tab of `page` and destroys it.
   void DeleteTab(wxWindow *page);
   void DeleteAllTabs();

@@ -628,6 +628,9 @@ void MainNotebook::AddTab(wxWindow *page) {
     // A fixed width tab can cut the title; the tooltip shows all of it.
     m_book->SetPageToolTip(index, title);
   }
+  if (SessionHost *host = SessionHost::FindHostFrom(page)) {
+    host->SetSessionIcon(IconOf(page));
+  }
   GroupPage(page);
 }
 
@@ -826,10 +829,14 @@ void MainNotebook::SetTabTitle(wxWindow *page, const wxString &title) {
 
 void MainNotebook::SetStatusIcon(SessionPage *page,
                                  const wxBitmapBundle &status) {
+  const wxBitmapBundle icon = status.IsOk()
+                                  ? TabIcon(status, false, page->GetTabBadge())
+                                  : IconOf(page);
   if (const int index = FindTabIndex(page); index != wxNOT_FOUND) {
-    m_book->SetPageBitmap(
-        index, status.IsOk() ? TabIcon(status, false, page->GetTabBadge())
-                             : IconOf(page));
+    m_book->SetPageBitmap(index, icon);
+  }
+  if (SessionHost *host = SessionHost::FindHostFrom(page)) {
+    host->SetSessionIcon(icon);
   }
 }
 
@@ -1233,26 +1240,43 @@ void MainNotebook::SwitchPage(bool forward) {
     m_switcher->Advance(forward);
     return;
   }
-  const auto ordered = GetPagesByRecency(GetActivePageRef());
+  const std::vector<SessionRef> ordered = GetSwitcherPages();
   if (ordered.size() <= 1) {
     return;
   }
-
   // With Ctrl already released (e.g. picked from the menu) there is nothing to
   // hold on to, so skip the popup.
   if (wxGetMouseState().RawControlDown()) {
-    std::vector<PageSwitcherItem> items;
-    for (const SessionRef &ref : ordered) {
-      items.push_back(DescribePage(FindPage(ref)));
-    }
-    // Modeless on purpose: a modal loop left the app lagging after closing.
-    m_switcherPages = ordered;
-    m_switcher =
-        new PageSwitcherDlg(wxGetTopLevelParent(this), this, items, forward);
+    ShowSwitcher(ordered, forward);
     return;
   }
-  const int count = static_cast<int>(ordered.size());
-  ShowPage(FindPage(ordered[forward ? 1 : count - 1]));
+  ShowPage(FindPage(ordered[forward ? 1 : ordered.size() - 1]));
+}
+
+std::vector<SessionRef> MainNotebook::GetSwitcherPages() const {
+  std::vector<SessionRef> pages = GetPagesByRecency(GetActivePageRef());
+  if (AppManager::Get().GetPrefs().switcherAllSessions) {
+    return pages;
+  }
+  // The files of the current session, and every session.
+  const SessionHost *current = GetActiveHost();
+  std::erase_if(pages, [this, current](const SessionRef &ref) {
+    const auto *file = dynamic_cast<const FilePage *>(FindPage(ref));
+    return file != nullptr && file->GetHost() != current;
+  });
+  return pages;
+}
+
+void MainNotebook::ShowSwitcher(const std::vector<SessionRef> &pages,
+                                bool forward) {
+  std::vector<PageSwitcherItem> items;
+  for (const SessionRef &ref : pages) {
+    items.push_back(DescribePage(FindPage(ref)));
+  }
+  // Modeless on purpose: a modal loop left the app lagging after closing.
+  m_switcherPages = pages;
+  m_switcher =
+      new PageSwitcherDlg(wxGetTopLevelParent(this), this, items, forward);
 }
 
 void MainNotebook::OnPageSwitcherDone(wxCommandEvent &event) {

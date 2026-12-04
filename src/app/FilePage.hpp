@@ -10,6 +10,7 @@
 #include "core/Account.h"
 #include "core/FileEvent.hpp"
 #include "core/FileLocation.h"
+#include "core/FileWatcher.h"
 #include "core/IEditor.h"
 #include "core/NavigationHistory.h"
 #include "core/lsp/LspDefinition.h"
@@ -226,6 +227,30 @@ public:
   std::optional<wxString> GetSelection() const override;
 
 private:
+  // Whether the page is a file of this machine (or of a WSL share): what
+  // FileWatcher can watch.
+  bool IsWatchable() const {
+    return !IsRemote() && !m_transient && !m_untitled;
+  }
+  // Watches the file of the page (a remote one cannot be watched), instead of
+  // the one that was watched.
+  void WatchFile();
+  // A watched file changed (EventNotifier): the page of the editor in the event
+  // reloads it.
+  void OnWatchedFileChanged(FileEvent &event);
+  // Reloads the file that changed on disk; asks first when there are unsaved
+  // changes.
+  void ApplyDiskChange();
+  bool AskToDiscardChanges();
+  // Reads the local file again and puts the view back. False if it failed.
+  bool LoadAgain();
+  void ReloadRemote();
+  // Writes the local file without being told about it by the watcher.
+  bool WriteToDisk();
+  // The file that the user chooses to save to; nothing when cancelled.
+  std::optional<wxString> AskSavePath();
+  // The page is the file `path` from now on.
+  void AdoptPath(const wxString &path);
   void InitDone();
   void CreateToolBar();
   void AddFileTools();
@@ -403,6 +428,8 @@ private:
   wxString m_path;
   Account m_remoteAccount;
   bool m_saving{false};
+  // The watch of the file, for as long as the page has it.
+  std::unique_ptr<WatchedFileLocker> m_watch;
   // See LoadText().
   bool m_transient{false};
   // See LoadUntitled().
