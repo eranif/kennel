@@ -157,7 +157,7 @@ Status FileLister::Start(const Account &account, const wxString &root) {
 
 void FileLister::Run(Account account, wxString root, int generation) {
   // WSL asks wsl.exe for the home folder the first time: not on the UI thread.
-  const wxString exe = ripgrep::ExecutableOf(account);
+  const wxString exe = ripgrep::FindExecutablePath(account);
   PathCollector collector(m_handler, generation,
                           account.IsLocalHost() && kLocalHasBackslashes);
   Status result;

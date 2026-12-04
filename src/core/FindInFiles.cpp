@@ -425,7 +425,7 @@ Status FindInFiles::Start(const Account &account, const FindQuery &query) {
 
 void FindInFiles::Run(Account account, FindQuery query, int generation) {
   // WSL asks wsl.exe for the home folder the first time: not on the UI thread.
-  const wxString exe = ripgrep::ExecutableOf(account);
+  const wxString exe = ripgrep::FindExecutablePath(account);
 
   Collector collector(m_handler, generation);
   Status result;

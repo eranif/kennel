@@ -9,6 +9,7 @@
 #include "core/Globals.hpp"
 #include "core/IManager.h"
 #include "core/Logger.h"
+#include "core/Ripgrep.h"
 #include "core/lsp/LspManager.h"
 
 #include <algorithm>
@@ -75,6 +76,8 @@ void WorkspaceSymbolDlg::BindEvents() {
        m_rebuildTimer.GetId());
   Bind(wxEVT_FILE_LIST_BATCH, &WorkspaceSymbolDlg::OnFiles, this);
   Bind(wxEVT_FILE_LIST_DONE, &WorkspaceSymbolDlg::OnFilesDone, this);
+  Bind(wxEVT_INSTALL_PROGRESS, &WorkspaceSymbolDlg::OnInstallProgress, this);
+  Bind(wxEVT_INSTALL_DONE, &WorkspaceSymbolDlg::OnInstallDone, this);
   // The keys of the search box: the dialog has no buttons to take them.
   Bind(wxEVT_CHAR_HOOK, &WorkspaceSymbolDlg::OnCharHook, this);
   EventNotifier::Get()->Bind(wxEVT_LSP_WORKSPACE_SYMBOLS,
@@ -86,6 +89,7 @@ WorkspaceSymbolDlg::~WorkspaceSymbolDlg() {
   m_answerTimer.Stop();
   m_rebuildTimer.Stop();
   m_lister.Cancel(); // The lister waits for its worker
+  m_installer.Cancel();
   EventNotifier::Get()->Unbind(wxEVT_LSP_WORKSPACE_SYMBOLS,
                                &WorkspaceSymbolDlg::OnSymbols, this);
 }
@@ -128,9 +132,43 @@ void WorkspaceSymbolDlg::StartFileList() {
     return;
   }
   m_account = session->GetAccount();
+  const Status started = ripgrep::StartCheck(m_installer, m_account);
+  if (!started.ok()) {
+    ShowFilesError(started.message());
+  }
+}
+
+void WorkspaceSymbolDlg::ListFiles() {
   const Status started = m_lister.Start(m_account, m_account.GetRootDir());
   if (!started.ok()) {
     ShowFilesError(started.message());
+  }
+}
+
+void WorkspaceSymbolDlg::OnInstallProgress(InstallEvent &event) {
+  GetMainFrame()->SetActivityText(event.GetString());
+}
+
+void WorkspaceSymbolDlg::OnInstallDone(InstallEvent &event) {
+  if (event.IsCancelled()) {
+    return;
+  }
+  const ripgrep::CheckOutcome outcome =
+      ripgrep::CheckInstalledOrPrompt(m_installer, m_account, event, this);
+  switch (outcome.readiness) {
+  case ripgrep::Readiness::kReady:
+    GetMainFrame()->SetActivityText(outcome.message);
+    ListFiles();
+    break;
+  case ripgrep::Readiness::kInstalling:
+    GetMainFrame()->SetActivityText(outcome.message);
+    break;
+  case ripgrep::Readiness::kDeclined:
+    ShowFilesError(_("ripgrep is not installed"));
+    break;
+  case ripgrep::Readiness::kFailed:
+    ShowFilesError(outcome.message);
+    break;
   }
 }
 

@@ -2,8 +2,6 @@
 
 #include "core/Ripgrep.h"
 
-#include <wx/msgdlg.h>
-
 namespace {
 // The width the status line wraps at, in DIP.
 constexpr int kStatusWrapDip = 460;
@@ -67,36 +65,7 @@ void FindInFilesDlg::CheckRipgrep() {
   m_ready = false;
   SetStatus(wxString::Format(_("Checking ripgrep on %s ..."),
                              m_account.GetDisplayName()));
-  // Only looks: nothing is put on the machine before the user agrees.
-  const Status started =
-      m_installer.Start(m_account, ripgrep::Tool(), ripgrep::InstallDir(),
-                        RemoteInstaller::Mode::kCheckOnly);
-  if (!started.ok()) {
-    SetStatus(started.message());
-  }
-}
-
-void FindInFilesDlg::AskToInstall() {
-  const ToolDescription &tool = ripgrep::Tool();
-  const int answer = wxMessageBox(
-      wxString::Format(_("%s %s is needed to search %s, and it is not "
-                         "installed there (or it is another version).\n\n"
-                         "Kennel will download it and put it in %s.\n\n"
-                         "Install it now?"),
-                       tool.name, tool.version, m_account.GetDisplayName(),
-                       ripgrep::InstallDir()),
-      wxString::Format(_("Download and Install %s?"), tool.name),
-      wxYES_NO | wxICON_QUESTION, this);
-  if (answer != wxYES) {
-    // Nothing to search with: there is no point in keeping the dialog open.
-    EndModal(wxID_CANCEL);
-    return;
-  }
-  SetStatus(wxString::Format(_("Installing %s on %s ..."), tool.name,
-                             m_account.GetDisplayName()));
-  // From the handler of the end of the check, which is allowed.
-  const Status started =
-      m_installer.Start(m_account, tool, ripgrep::InstallDir());
+  const Status started = ripgrep::StartCheck(m_installer, m_account);
   if (!started.ok()) {
     SetStatus(started.message());
   }
@@ -110,19 +79,15 @@ void FindInFilesDlg::OnInstallDone(InstallEvent &event) {
   if (event.IsCancelled()) {
     return;
   }
-  if (!event.GetResult().ok()) {
-    SetStatus(event.GetResult().message());
+  const ripgrep::CheckOutcome outcome =
+      ripgrep::CheckInstalledOrPrompt(m_installer, m_account, event, this);
+  m_ready = outcome.readiness == ripgrep::Readiness::kReady;
+  if (outcome.readiness == ripgrep::Readiness::kDeclined) {
+    // Nothing to search with: there is no point in keeping the dialog open.
+    EndModal(wxID_CANCEL);
     return;
   }
-  if (event.NeedsInstall()) {
-    AskToInstall();
-    return;
-  }
-  m_ready = true;
-  SetStatus(wxString::Format(
-      event.WasAlreadyInstalled() ? _("ripgrep %s is on %s.")
-                                  : _("ripgrep %s was installed on %s."),
-      ripgrep::Tool().version, m_account.GetDisplayName()));
+  SetStatus(outcome.message);
 }
 
 void FindInFilesDlg::SetStatus(const wxString &text) {

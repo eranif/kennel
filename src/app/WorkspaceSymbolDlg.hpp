@@ -4,6 +4,7 @@
 #include "core/Account.h"
 #include "core/FileLister.h"
 #include "core/IEditor.h"
+#include "core/RemoteInstaller.h"
 #include "core/SessionUID.h"
 #include "core/lsp/LspEvent.h"
 #include "core/lsp/LspWorkspaceSymbol.h"
@@ -76,8 +77,14 @@ private:
   // first file of the session that has one. Null when no file of the session
   // has a language server: then only the files are listed.
   IEditor *FindSymbolEditor() const;
-  // Starts the listing of the files of the folder of the session.
+  // Makes sure that ripgrep is on the machine of the session (it asks the user
+  // to install it when it is not), then lists the files.
   void StartFileList();
+  // Starts the listing of the files of the folder of the session. ripgrep is
+  // there.
+  void ListFiles();
+  void OnInstallProgress(InstallEvent &event);
+  void OnInstallDone(InstallEvent &event);
   // Searches the first line of `selected`, if it has one. It is selected in the
   // search box, so that typing replaces it.
   void SearchSelectedText(const wxString &selected);
@@ -159,6 +166,8 @@ private:
   // when the dialog opened).
   Account m_account;
   FileLister m_lister{this};
+  // Checks for ripgrep, and installs it when the user agrees.
+  RemoteInstaller m_installer{this};
   // The files that the listing gave so far.
   std::vector<FileEntry> m_files;
   // The symbols that the last answer of the server gave.

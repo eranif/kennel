@@ -37,9 +37,6 @@ private:
   // Finds out whether ripgrep is on the machine of m_account, and installs it
   // when Kennel is the one that does.
   void CheckRipgrep();
-  // ripgrep is not there: asks the user whether to install it, and installs it
-  // when the answer is yes.
-  void AskToInstall();
   void OnInstallProgress(InstallEvent &event);
   void OnInstallDone(InstallEvent &event);
   void SetStatus(const wxString &text);

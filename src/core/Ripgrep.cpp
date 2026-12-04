@@ -3,6 +3,7 @@
 #include "core/WslPath.h"
 
 #include <wx/filename.h>
+#include <wx/msgdlg.h>
 
 namespace ripgrep {
 
@@ -64,7 +65,7 @@ const ToolDescription &Tool() {
 
 wxString InstallDir() { return "$HOME/.kennel/bin"; }
 
-wxString ExecutableOf(const Account &account) {
+wxString FindExecutablePath(const Account &account) {
   const ToolDescription &tool = Tool();
   switch (account.GetType()) {
   case HostType::kRemote:
@@ -89,6 +90,58 @@ wxString ExecutableOf(const Account &account) {
   installed.AppendDir(".kennel");
   installed.AppendDir("bin");
   return installed.FileExists() ? installed.GetFullPath() : wxString();
+}
+
+Status StartCheck(RemoteInstaller &installer, const Account &account) {
+  // Only looks: nothing is put on the machine before the user agrees.
+  return installer.Start(account, Tool(), InstallDir(),
+                         RemoteInstaller::Mode::kCheckOnly);
+}
+
+bool AskToInstall(const Account &account, wxWindow *parent) {
+  const ToolDescription &tool = Tool();
+  const int answer = wxMessageBox(
+      wxString::Format(_("%s %s is needed to search %s, and it is not "
+                         "installed there (or it is another version).\n\n"
+                         "Kennel will download it and put it in %s.\n\n"
+                         "Install it now?"),
+                       tool.name, tool.version, account.GetDisplayName(),
+                       InstallDir()),
+      wxString::Format(_("Download and Install %s?"), tool.name),
+      wxYES_NO | wxICON_QUESTION, parent);
+  return answer == wxYES;
+}
+
+CheckOutcome StartInstallIfAgreed(RemoteInstaller &installer,
+                                  const Account &account, wxWindow *parent) {
+  if (!AskToInstall(account, parent)) {
+    return {Readiness::kDeclined, wxString()};
+  }
+  // From the handler of the end of the check, which is allowed.
+  const Status started = installer.Start(account, Tool(), InstallDir());
+  if (!started.ok()) {
+    return {Readiness::kFailed, started.message()};
+  }
+  return {Readiness::kInstalling,
+          wxString::Format(_("Installing %s on %s ..."), Tool().name,
+                           account.GetDisplayName())};
+}
+
+CheckOutcome CheckInstalledOrPrompt(RemoteInstaller &installer,
+                                    const Account &account,
+                                    const InstallEvent &event,
+                                    wxWindow *parent) {
+  if (!event.GetResult().ok()) {
+    return {Readiness::kFailed, event.GetResult().message()};
+  }
+  if (event.NeedsInstall()) {
+    return StartInstallIfAgreed(installer, account, parent);
+  }
+  return {Readiness::kReady,
+          wxString::Format(event.WasAlreadyInstalled()
+                               ? _("ripgrep %s is on %s.")
+                               : _("ripgrep %s was installed on %s."),
+                           Tool().version, account.GetDisplayName())};
 }
 
 } // namespace ripgrep
