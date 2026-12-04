@@ -42,6 +42,7 @@ Highlights:
   Converter** for line endings and indentation; HTML and CSS highlighting; bookmarks, line
   numbers, Highlight Word and many carets; and the type of a file without an extension from its
   first line (a shebang, or `<?php`).
+- **Files that change on disk are reloaded** in the editor, for example after an agent edited them.
 - **A file tree that never blocks the window**: everything it does with files runs on a worker
   thread. It has a toolbar with **Collapse All** and **Refresh**, and opens images, movies, PDFs
   and other such files with the default application.
@@ -53,7 +54,9 @@ Highlights:
   notebook and to the Side Bar, and available from the context menu of the tab bar.
 - A **Review Buddy menu** and the shortcut **Ctrl+Shift+U** (Cmd+Shift+U on macOS).
 - **Goto Anything** and the page switcher open at the top of the window.
-- Find starts with the selected text, including in a terminal.
+- Find starts with the selected text, including in a terminal. **Replace** has a shortcut
+  (Ctrl+H).
+- New settings for the **colours of the progress bar** and for the limits of a **Review Buddy**.
 
 ## Major Improvements
 
@@ -331,6 +334,17 @@ Highlights:
   when nothing is selected.
 - **F3 / Shift+F3 with text selected** looks for that text: the search bar shows it and the match
   is the next (previous) one from the selection.
+- **Files that change on disk are reloaded**, on this computer and in WSL (not on a host reached
+  over ssh). A file without unsaved changes is reloaded without a question; if that fails, the
+  status bar says so and the reload is tried again. With unsaved changes Kennel asks first
+  (**Discard Changes and Reload** or **No**). Saving from Kennel does not count as a change.
+- **Move lines**: Ctrl+Shift+Up and Ctrl+Shift+Down (Cmd on macOS) move the line at the caret, or
+  the selected lines.
+- **Backspace** in the indentation of a line removes a whole step, as **Shift+Tab** does.
+- **Go to Line...** (Ctrl+G, the Control key also on macOS) asks for the number in a dialog; a
+  number past the end goes to the last line. It replaces the box on top of the page.
+- **Search → Replace...** (Ctrl+H, Cmd+H on macOS) opens the search bar with the focus in the
+  replacement, for a file that can be edited. **Replace All** closes the bar.
 - **A reload keeps your place.** The bookmarks, the caret and the first visible line are put back
   after a reload of a file, local or remote.
 - **File tabs show the file name** (before, `folder/name`). **Settings → Show the folder name in
@@ -430,6 +444,9 @@ Highlights:
   menu entry for each agent. When there is only one, the review starts immediately. If a review
   cannot be started (the folder is not a git repository, or no agent runs on the same host as
   the session), a message states the reason.
+- **Settings → General → Review Buddy** sets the **Maximum Rounds** of a review (5) and the
+  **Timeout** (20 minutes) without progress after which you are told that it is slow. The timeout
+  does not stop the review.
 - The Review Buddy button is no longer in the toolbar of a plain terminal. The menu of the button
   opens below it and no longer covers it.
 
@@ -440,6 +457,8 @@ Highlights:
 - **The page switcher is a popup.** It takes half the width and a quarter of the height of the
   window, and does not take the activation from it. It closes when Ctrl is released, when Escape
   is pressed, or when a click is made outside of it.
+- **Ctrl+Tab lists every session and the files of the current one.** **Settings → Ctrl+Tab lists
+  the files of all sessions** adds the files of the other sessions.
 - **Goto Anything** is a dialog styled like that popup, placed just below the title bar of the
   window.
 - On macOS the popups are translucent, with a blurred background.
@@ -458,6 +477,13 @@ Highlights:
 
 ### Other improvements
 
+- **The colours of the progress bar** of a session can be chosen in **Settings → General →
+  Progress Bar**: the **Bar Colour** and the **Edge Colour** (the two ends of the moving bar and
+  the leading end of the filled one). Without **Use custom progress bar colours** those of the
+  theme are used. A change shows at once, also in the running sessions. The Linux build uses the
+  progress bar of the system, which keeps its own colours.
+- **The status icon of a session** also shows on its tab next to the tabs of its files.
+- **A message in the status bar goes away** after 5 seconds.
 - **OSC 52 copy requests are handled.** A program in the terminal can copy text to the clipboard.
   The copy is performed only while that terminal has the keyboard focus, so a program in a tab in
   the background cannot change the clipboard.
@@ -594,8 +620,11 @@ Highlights:
   ID of its editor, and are sent for files too.
 - **`Account::GetFileKey()`** is the key of a file on any machine, and `Account` replaces
   `RemoteHostDetails`.
-- **`FileWatcher`** (in `src/core/`, borrowed from CodeLite) watches local files for changes. It is
-  not connected to the application yet.
+- **`FileWatcher`** (in `src/core/`, borrowed from CodeLite) watches local files for changes. Each
+  `FilePage` holds a `WatchedFileLocker` for its file; the event carries the ID of the editor.
+- **`TerminalOptions`** has `progressColour` and `progressEdgeColour`;
+  `TerminalManager::ApplyProgressColours()` also gives them to a running terminal.
+- `GotoAnythingBar`, `FileViewState` and `ParseLineColumn()` are removed.
 - **`SessionHost`** holds a session page and the files of the session in an inner `wxAuiNotebook`.
   `ISession` (implemented by `SessionPage`) and `IManager` tell the core and the menus the active
   session and editor.
@@ -646,11 +675,16 @@ Highlights:
 - **Files are tabs of their session**, not of the main notebook, and the **Files** tab group is
   gone. **The files that were open in 2.0 are not opened again** after the upgrade, because they
   were not saved with a session.
+- **Ctrl+Tab no longer lists the files of the other sessions** unless **Settings → Ctrl+Tab lists
+  the files of all sessions** is checked.
+- **On macOS, Cmd+Shift+Up and Cmd+Shift+Down move lines** in the editor; they no longer select to
+  the start or the end of the file.
 - **Ctrl+Shift+O is now Document Outline**, and **Open File...** has no shortcut.
 - **New shortcuts:** Ctrl+Shift+A (Archived Sessions), Ctrl+Shift+U (Start Review Buddy),
   Ctrl+Shift+R (Open Resource), Ctrl+Shift+F (Find in Files), Ctrl+Shift+F5 (Refresh All
   Sessions), Ctrl+Shift+B (Broadcast), F1 (Output View), F6 (Toggle Session Terminal), F12 (Find
-  Definition), Shift+F12 (Find References), Alt+Left / Alt+Right (Navigate Back / Forward, while a
+  Definition), Shift+F12 (Find References), Ctrl+H (Replace), Ctrl+Shift+Up / Down (move lines),
+  Alt+Left / Alt+Right (Navigate Back / Forward, while a
   file is showing), Ctrl+Space (code completion), and the editor keys Ctrl+F2, F2, Shift+F2 and
   Ctrl+Shift+F2 (bookmarks). Programs in a terminal no longer receive the keys that Kennel handles
   there.
