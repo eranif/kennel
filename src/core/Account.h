@@ -2,6 +2,7 @@
 
 #include <wx/intl.h>
 #include <wx/string.h>
+#include <optional>
 
 // Where the files (and the programs) of a session live.
 enum class HostType {
