@@ -2,6 +2,7 @@
 
 #include "app/DataViewTypeHelper.h"
 #include "app/DataViewUtils.hpp"
+#include "app/ToolBarUtils.h"
 #include "core/AppManager.h"
 #include "core/EventNotifier.hpp"
 #include "core/FileTreeChangedEvent.hpp"
@@ -112,6 +113,7 @@ struct FileTreeCtrl::Node : public wxClientData {
 FileTreeCtrl::FileTreeCtrl(wxWindow *parent, const Account &account)
     : wxPanel(parent), m_account(account),
       m_provider(CreateFileProvider(account)), m_uid(++s_lastRequestId) {
+  CreateToolBar();
   CreateTree();
   BindEvents();
   // Once the control is on the screen. A remote host waits for
@@ -120,6 +122,29 @@ FileTreeCtrl::FileTreeCtrl(wxWindow *parent, const Account &account)
     CallAfter(&FileTreeCtrl::Reload);
   }
 }
+
+namespace {
+const int ID_COLLAPSE_ALL = wxWindow::NewControlId();
+const int ID_REFRESH = wxWindow::NewControlId();
+} // namespace
+
+void FileTreeCtrl::CreateToolBar() {
+  const auto &bitmaps = AppManager::Get().GetBitmaps();
+  m_toolbar = new wxAuiToolBar(this);
+  toolbar::AddTool(m_toolbar, ID_COLLAPSE_ALL, _("Collapse All"),
+                   bitmaps.Get("collapse-all", false),
+                   _("Close all the folders, except the top one"));
+  toolbar::AddTool(m_toolbar, ID_REFRESH, _("Refresh"),
+                   bitmaps.Get("reload", false),
+                   _("List the open folders again"));
+  m_toolbar->Realize();
+  toolbar::ApplyStyle(m_toolbar);
+  m_toolbar->Bind(wxEVT_TOOL, &FileTreeCtrl::OnToolCollapseAll, this,
+                  ID_COLLAPSE_ALL);
+  m_toolbar->Bind(wxEVT_TOOL, &FileTreeCtrl::OnToolRefresh, this, ID_REFRESH);
+}
+
+void FileTreeCtrl::ApplyToolBarStyle() { toolbar::ApplyStyle(m_toolbar); }
 
 void FileTreeCtrl::CreateTree() {
   long treeStyle = wxDV_NO_HEADER | wxDV_MULTIPLE;
@@ -133,6 +158,7 @@ void FileTreeCtrl::CreateTree() {
   // The names are not to be edited.
   m_tree->GetColumn(0)->GetRenderer()->SetMode(wxDATAVIEW_CELL_INERT);
   auto *sizer = new wxBoxSizer(wxVERTICAL);
+  sizer->Add(m_toolbar, wxSizerFlags(0).Expand());
   sizer->Add(m_tree, wxSizerFlags(1).Expand());
   SetSizer(sizer);
   m_typeHelper = std::make_unique<DataViewTypeHelper>(m_tree);
@@ -777,6 +803,65 @@ void FileTreeCtrl::SendFileEvent(wxEventType type, const wxDataViewItem &item) {
     event.SetIsDir(node->file.IsFolder());
   }
   ProcessWindowEvent(event);
+}
+
+wxDataViewItem FileTreeCtrl::GetTopFolder() const {
+  if (m_tree->GetChildCount(wxDataViewItem()) == 0) {
+    return wxDataViewItem();
+  }
+  const wxDataViewItem top = m_tree->GetNthChild(wxDataViewItem(), 0);
+  const Node *node = NodeOf(top);
+  return node != nullptr && node->file.IsFolder() ? top : wxDataViewItem();
+}
+
+void FileTreeCtrl::OnToolCollapseAll(wxCommandEvent &) {
+  const wxDataViewItem top = GetTopFolder();
+  if (!top.IsOk()) {
+    return;
+  }
+  CollapseFolders(top);
+  m_tree->Expand(top); // The top folder is the one that stays open
+}
+
+void FileTreeCtrl::CollapseFolders(const wxDataViewItem &folder) {
+  const Node *node = NodeOf(folder);
+  if (node == nullptr || !node->file.IsFolder() || !node->loaded) {
+    return; // Not listed: nothing in it is open
+  }
+  const int count = m_tree->GetChildCount(folder);
+  for (int i = 0; i < count; ++i) {
+    CollapseFolders(m_tree->GetNthChild(folder, i));
+  }
+  m_tree->Collapse(folder);
+}
+
+void FileTreeCtrl::OnToolRefresh(wxCommandEvent &) {
+  const wxDataViewItem top = GetTopFolder();
+  if (!top.IsOk()) {
+    return;
+  }
+  m_revealTarget.clear(); // The folders on its way are gone
+  ResetFolders(top);
+  // The top folder is not listed now: it lists itself as it opens
+  // (OnExpanding())
+  m_tree->Expand(top);
+}
+
+void FileTreeCtrl::ResetFolders(const wxDataViewItem &folder) {
+  Node *node = NodeOf(folder);
+  if (node == nullptr || !node->file.IsFolder() || !node->loaded ||
+      !m_tree->IsExpanded(folder)) {
+    return; // Not open: it is listed again when it is opened, if it was not
+  }
+  const int count = m_tree->GetChildCount(folder);
+  for (int i = 0; i < count; ++i) {
+    ResetFolders(m_tree->GetNthChild(folder, i));
+  }
+  m_tree->Collapse(folder);
+  m_tree->DeleteChildren(folder);
+  // The empty child, so that the tree shows it can be opened (OnExpanding()).
+  m_tree->AppendItem(folder, wxEmptyString);
+  node->loaded = false;
 }
 
 void FileTreeCtrl::OnExpanding(wxDataViewEvent &event) {

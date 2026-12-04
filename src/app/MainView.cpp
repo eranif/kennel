@@ -399,6 +399,9 @@ void MainView::LoadBitmaps() {
   bmps.Load("close.svg");
   bmps.AddAlias("close.svg", "close");
 
+  bmps.Load("collapse-all.svg");
+  bmps.AddAlias("collapse-all.svg", "collapse-all");
+
   bmps.Load("copy.svg");
   bmps.AddAlias("copy.svg", "copy");
 

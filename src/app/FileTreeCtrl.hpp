@@ -15,6 +15,7 @@
 #include <set>
 #include <thread>
 #include <vector>
+#include <wx/aui/auibar.h>
 #include <wx/dataview.h>
 #include <wx/panel.h>
 #include <wx/utils.h>
@@ -117,6 +118,8 @@ public:
   const wxString &GetRoot() const { return m_root; }
   // Tells this tree from every other one (see FileTypesEvent::GetTreeUID()).
   int GetUID() const { return m_uid; }
+  // The toolbar takes the colours of the theme of the application again.
+  void ApplyToolBarStyle();
 
   // Makes `dir` the top of the tree, when it is listed. An empty `dir` is the
   // default folder of the account.
@@ -203,6 +206,7 @@ private:
   };
 
   // The window and its events
+  void CreateToolBar();
   void CreateTree();
   void BindEvents();
 
@@ -315,6 +319,18 @@ private:
   wxDataViewItem FindOnWay(const wxString &dir) const;
   void OnPrefsChanged(wxCommandEvent &event);
 
+  // The toolbar
+  // Closes every folder that is open, except the top one.
+  void OnToolCollapseAll(wxCommandEvent &event);
+  void CollapseFolders(const wxDataViewItem &folder);
+  // Forgets the entries of every open folder, and lists the top one again: the
+  // other folders are listed when the user opens them.
+  void OnToolRefresh(wxCommandEvent &event);
+  void ResetFolders(const wxDataViewItem &folder);
+  // The folder at the top of the tree; invalid when the tree is empty or shows
+  // a text (connecting, an error).
+  wxDataViewItem GetTopFolder() const;
+
   void OnExpanding(wxDataViewEvent &event);
   void OnSelectionChanged(wxDataViewEvent &event);
   void OnActivated(wxDataViewEvent &event);
@@ -341,6 +357,7 @@ private:
   // Used by the thread of the tree, one job at a time. The UI thread only asks
   // it for what never changes (the path separator).
   std::shared_ptr<FileProvider> m_provider;
+  wxAuiToolBar *m_toolbar{nullptr};
   wxDataViewTreeCtrl *m_tree{nullptr};
   // Typing selects the next entry that starts with the letters.
   std::unique_ptr<DataViewTypeHelper> m_typeHelper;

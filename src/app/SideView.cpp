@@ -208,6 +208,7 @@ void SideView::OnTabHeight(wxCommandEvent &event) {
 void SideView::ApplyToolBarStyle() {
   for (auto &[key, context] : m_contexts) {
     context.git->ApplyToolBarStyle();
+    context.tree->ApplyToolBarStyle();
   }
 }
 
