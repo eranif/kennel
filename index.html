@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kennel: An IDE for the new AI era</title>
-  <meta name="description" content="Organize agent sessions, code, and tools across local, WSL, and remote environments.">
+  <meta name="description" content="Kennel is an IDE for the new AI era. Give a coding agent a task, review its diff, refine the code, and commit when it is ready.">
   <link rel="icon" href="kennel.ico" sizes="any">
   <link rel="icon" href="kennel.svg" type="image/svg+xml">
   <style>
@@ -34,36 +34,48 @@
   <header>
     <h1>Kennel</h1>
     <p class="lead">An IDE for the new AI era</p>
-    <p class="dim">Organize agent sessions, code, and tools across local, WSL, and remote environments.</p>
-    <nav class="downloads">
+    <p class="dim">Give an agent a task. Review what it builds, refine it together, and move on to the next one.</p>
+    <nav class="downloads" aria-label="Get Kennel">
       <a href="https://github.com/eranif/kennel/releases/download/3.0.0/kennel-3.0.0-amd64-installer.exe">Download for Windows 11</a>
       <a href="https://github.com/eranif/kennel/releases/download/3.0.0/kennel-macOS_26.5.2_arm64.zip">Download for macOS (Apple Silicon)</a>
-      <a href="https://github.com/eranif/kennel/blob/main/BUILDING.md">Build on Linux</a>
+      <a href="https://github.com/eranif/kennel/blob/main/BUILDING.md">Build from source on Linux</a>
     </nav>
   </header>
 
-  <video controls playsinline preload="metadata" src="kennel-3.0-promo-4k.mp4"></video>
+  <section aria-labelledby="workflow">
+    <h2 id="workflow">From editing files to reviewing changes</h2>
+    <p>Traditional IDEs are built around a project and the files you're editing. With coding agents, the task becomes the starting point. You explain what needs to change, the agent writes a first pass, and you review the result in the context of the codebase.</p>
+    <p>Kennel gives each task its own session, with the agent conversation, files, terminal, search, and Git tools together. When you switch tasks, the tools follow you to the right folder and machine.</p>
+    <ol>
+      <li><strong>Give the agent a task.</strong> Describe the change and let the agent implement it. Follow its progress and step in when it needs a decision.</li>
+      <li><strong>Review and refine the code.</strong> Inspect the diff, jump to the relevant files, and run checks in the session terminal. Edit the code yourself or ask the agent for another pass.</li>
+      <li><strong>Commit and move on.</strong> Once you're satisfied, stage and commit the change. Pick up another session with its conversation and open files in place.</li>
+    </ol>
+  </section>
 
-  <h2>Features</h2>
-  <section class="features">
-    <div><h3>AI command-line agents</h3><p>Kennel discovers Claude Code, OpenAI Codex, Kiro CLI, and OpenCode on your computer, in WSL, and on remote machines. It can also be configured for other command-line tools.</p></div>
-    <div><h3>Agent activity</h3><p>See which agents are working, finished, or waiting for input, even when their sessions are not visible.</p></div>
-    <div><h3>Local, WSL, and remote</h3><p>The same agent, file, source-control, search, and code-intelligence workflow wherever a session runs.</p></div>
-    <div><h3>Persistent workspaces</h3><p>Sessions and their files are restored after a restart, and agents resume their conversations.</p></div>
-    <div><h3>Review Buddy</h3><p>A reviewer agent reviews the changes, the original agent addresses the findings, and the cycle continues until the work is clean.</p></div>
-    <div><h3>Editor and code intelligence</h3><p>Syntax highlighting, code completion, Find Definition, Find References, and a Document Outline through a language server.</p></div>
-    <div><h3>Source control</h3><p>View status and diffs, stage, commit, push, pull, inspect history, and view file blame.</p></div>
-    <div><h3>Fast terminal</h3><p>A full terminal emulator in every session, GPU-accelerated on macOS and Windows.</p></div>
-    <div><h3>Scheduled jobs</h3><p>Run a command or send a prompt to an agent on an interval or at a scheduled time.</p></div>
+  <h2 id="demo">See Kennel in action</h2>
+  <video controls playsinline preload="metadata" src="kennel-3.0-promo-4k.mp4" aria-labelledby="demo"></video>
+
+  <h2 id="tools">Tools for every step of the cycle</h2>
+  <section class="features" aria-labelledby="tools">
+    <div><h3>Bring your coding agent</h3><p>Kennel discovers Claude Code, OpenAI Codex, Kiro CLI, and OpenCode. You can also configure other command-line tools.</p></div>
+    <div><h3>Run tasks in parallel</h3><p>Keep multiple agent sessions in one window and see which agents are working, finished, or waiting for your input.</p></div>
+    <div><h3>Work where the code lives</h3><p>Run a session on your computer, in WSL, or on a remote host over SSH. Files, search, and Git follow the active session.</p></div>
+    <div><h3>Pick up where you left off</h3><p>Reopen Kennel to restore your sessions and open files, and resume your agent conversations.</p></div>
+    <div><h3>Get a second pass with Review Buddy</h3><p>Ask a second agent to review the diff and send findings back to the coding agent. Follow the review and stop it whenever you're ready to take over.</p></div>
+    <div><h3>Read and edit in context</h3><p>Follow definitions and references, search the workspace, and make the final edits yourself with syntax highlighting and code completion.</p></div>
+    <div><h3>Review the diff and commit</h3><p>See what changed, check the history behind a line, then stage and commit the work from the same workspace.</p></div>
+    <div><h3>Run checks in the session terminal</h3><p>Build, test, and run command-line tools in the same folder and on the same machine as your agent.</p></div>
+    <div><h3>Schedule recurring work</h3><p>Run a command or send an agent a prompt at a set time or on a recurring schedule.</p></div>
   </section>
 
   <footer>
     <p>
-      <a href="https://github.com/eranif/kennel">Source on GitHub</a> ·
-      <a href="https://github.com/eranif/kennel/releases">All releases</a> ·
-      <a href="https://github.com/eranif/kennel/blob/main/release-notes/RELEASE_NOTES_3_0.md">What is new in 3.0</a>
+      <a href="https://github.com/eranif/kennel">Browse the source</a> ·
+      <a href="https://github.com/eranif/kennel/releases">Browse releases</a> ·
+      <a href="https://github.com/eranif/kennel/blob/main/release-notes/RELEASE_NOTES_3_0.md">What's new in Kennel 3.0</a>
     </p>
-    <p>Free and open source under the BSD 3-Clause License. Created by <a href="https://github.com/eranif">Eran Ifrah</a>.</p>
+    <p>Kennel is free and open source under the BSD 3-Clause License. Created by <a href="https://github.com/eranif">Eran Ifrah</a>.</p>
   </footer>
 </main>
 </body>
