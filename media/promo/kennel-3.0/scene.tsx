@@ -225,7 +225,7 @@ export default makeScene2D('composition', function* (view) {
   world().add(<Layout ref={end} opacity={0} scale={0.96}>
     <Img ref={logo} src={'/kennel.svg'} size={[190, 190]} y={-270} />
     <Txt ref={title} y={-80} text={'Kennel 3.0'} fontFamily={FONT} fontSize={128} fontWeight={800} fill={INK} />
-    <Txt ref={soon} y={40} text={'One home for your AI agents.'} fontFamily={FONT} fontSize={44} fill={ACCENT} />
+    <Txt ref={soon} y={40} text={'An IDE for the new AI era.'} fontFamily={FONT} fontSize={44} fill={ACCENT} />
     <Txt ref={platforms} y={140} text={'macOS  ·  Windows  ·  Linux'} fontFamily={FONT} fontSize={36} fill={MUTED} />
     <Rect ref={link} y={265} size={[700, 92]} radius={46} fill={'#162338'} stroke={ACCENT} lineWidth={3}>
       <Txt text={'github.com/eranif/kennel'} fontFamily={FONT} fontSize={38} fontWeight={600} fill={INK} />

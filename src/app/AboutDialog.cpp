@@ -33,8 +33,7 @@ AboutDialog::AboutDialog(wxWindow *parent) : AboutDialogBase(parent) {
     m_stcLicense->StyleSetFont(i, f);
   }
 
-  SetAppInfo(kAppName, kAppVersion,
-             _("A terminal session manager for managing AI agents."),
+  SetAppInfo(kAppName, kAppVersion, _("An IDE for the new AI era."),
              "Eran Ifrah", "https://github.com/eranif/kennel");
 
   wxString licensePath = GetLicensePath();

@@ -2,7 +2,7 @@
 
 # Kennel
 
-### A native desktop workspace for AI-assisted development
+### An IDE for the new AI era
 
 **Organize agent sessions, code, and tools across local, WSL, and remote environments.**
 

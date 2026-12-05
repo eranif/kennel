@@ -189,7 +189,7 @@ body { display: flex; flex-direction: column; align-items: center; justify-conte
   scenes.push({ d: 6, html:
     '<div class="center">' +
     '<div class="big r" data-at="0.1" style="font-size:96px">Kennel</div>' +
-    '<div class="tag r" data-at="0.4">Run every AI agent in one native window.</div>' +
+    '<div class="tag r" data-at="0.4">An IDE for the new AI era.</div>' +
     '<div class="row-chips r" data-at="0.9"><span class="chip on2">macOS</span><span class="chip on2">Linux</span><span class="chip on2">Windows</span></div>' +
     '<div class="r" data-at="1.4" style="font:600 22px var(--ui);color:#9fc3e8">github.com/eranif/kennel</div></div>' });
 
