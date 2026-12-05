@@ -12,6 +12,8 @@
 | **Windows 11** | **[kennel-3.0.0-amd64-installer.exe](https://github.com/eranif/kennel/releases/download/3.0.0/kennel-3.0.0-amd64-installer.exe)** |
 | **Linux** | [Build from source](BUILDING.md) |
 
+**[▶ Watch the Kennel 3.0 promo video](https://eranif.github.io/kennel/)**
+
 ![Version](https://img.shields.io/badge/version-3.0.0-blue)
 ![License](https://img.shields.io/badge/license-BSD--3--Clause-green)
 ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-informational)
