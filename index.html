@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kennel: a native desktop workspace for AI-assisted development</title>
+  <meta name="description" content="Organize agent sessions, code, and tools across local, WSL, and remote environments.">
+  <style>
+    :root { --bg: #0d1117; --card: #161b22; --line: #30363d; --text: #e6edf3; --dim: #9da7b3; --link: #58a6ff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.6; background: var(--bg); color: var(--text); }
+    main { max-width: 980px; margin: 0 auto; padding: 3rem 1.25rem; }
+    header { text-align: center; }
+    h1 { font-size: 3rem; margin: 0; }
+    h2 { margin-top: 3rem; text-align: center; }
+    .lead { font-size: 1.25rem; margin: .5rem 0; }
+    .dim { color: var(--dim); }
+    a { color: var(--link); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .downloads { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; margin: 2rem 0; }
+    .downloads a { padding: .7rem 1.2rem; border-radius: 8px; background: #238636; color: #fff; font-weight: 600; }
+    video { display: block; width: 100%; border: 1px solid var(--line); border-radius: 10px; background: #000; }
+    .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 1rem; }
+    .features div { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.25rem; }
+    .features h3 { margin: 0 0 .4rem; font-size: 1.05rem; }
+    .features p { margin: 0; color: var(--dim); }
+    footer { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--line); text-align: center; color: var(--dim); }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Kennel</h1>
+    <p class="lead">A native desktop workspace for AI-assisted development</p>
+    <p class="dim">Organize agent sessions, code, and tools across local, WSL, and remote environments.</p>
+    <nav class="downloads">
+      <a href="https://github.com/eranif/kennel/releases/download/3.0.0/kennel-3.0.0-amd64-installer.exe">Download for Windows 11</a>
+      <a href="https://github.com/eranif/kennel/releases/download/3.0.0/kennel-macOS_26.5.2_arm64.zip">Download for macOS (Apple Silicon)</a>
+      <a href="https://github.com/eranif/kennel/blob/main/BUILDING.md">Build on Linux</a>
+    </nav>
+  </header>
+
+  <video controls playsinline preload="metadata" src="kennel-3.0-promo-4k.mp4"></video>
+
+  <h2>Features</h2>
+  <section class="features">
+    <div><h3>AI command-line agents</h3><p>Kennel discovers Claude Code, OpenAI Codex, Kiro CLI, and OpenCode on your computer, in WSL, and on remote machines. It can also be configured for other command-line tools.</p></div>
+    <div><h3>Agent activity</h3><p>See which agents are working, finished, or waiting for input, even when their sessions are not visible.</p></div>
+    <div><h3>Local, WSL, and remote</h3><p>The same agent, file, source-control, search, and code-intelligence workflow wherever a session runs.</p></div>
+    <div><h3>Persistent workspaces</h3><p>Sessions and their files are restored after a restart, and agents resume their conversations.</p></div>
+    <div><h3>Review Buddy</h3><p>A reviewer agent reviews the changes, the original agent addresses the findings, and the cycle continues until the work is clean.</p></div>
+    <div><h3>Editor and code intelligence</h3><p>Syntax highlighting, code completion, Find Definition, Find References, and a Document Outline through a language server.</p></div>
+    <div><h3>Source control</h3><p>View status and diffs, stage, commit, push, pull, inspect history, and view file blame.</p></div>
+    <div><h3>Fast terminal</h3><p>A full terminal emulator in every session, GPU-accelerated on macOS and Windows.</p></div>
+    <div><h3>Scheduled jobs</h3><p>Run a command or send a prompt to an agent on an interval or at a scheduled time.</p></div>
+  </section>
+
+  <footer>
+    <p>
+      <a href="https://github.com/eranif/kennel">Source on GitHub</a> ·
+      <a href="https://github.com/eranif/kennel/releases">All releases</a> ·
+      <a href="https://github.com/eranif/kennel/blob/main/release-notes/RELEASE_NOTES_3_0.md">What is new in 3.0</a>
+    </p>
+    <p>Free and open source under the BSD 3-Clause License. Created by <a href="https://github.com/eranif">Eran Ifrah</a>.</p>
+  </footer>
+</main>
+</body>
+</html>
