@@ -33,11 +33,11 @@ Highlights:
 - **Files live in their session**: each session has its own tabs for its files, which are saved,
   archived and restored with it.
 - **Find in Files** (Ctrl+Shift+F) for this computer, WSL and ssh hosts, with the matches in the
-  new **Output View** (F1), a pane at the bottom of the window.
-- **Language servers**: clangd, gopls, rust-analyzer, pyright and phpantom_lsp for C/C++, Go,
-  Rust, Python and PHP files, on this computer, in WSL and over ssh: semantic highlighting,
-  **code completion**, **Find Definition**, **Find References**, **Document Outline** and
-  **Open Resource**.
+  new **Output View** (Ctrl+`, Control+§ on macOS), a pane at the bottom of the window.
+- **Language servers**: clangd, rust-analyzer and phpantom_lsp for C/C++, Rust and PHP files, on
+  this computer, in WSL and over ssh, and gopls and pyright for Go and Python files on this
+  computer: semantic highlighting, **code completion**, **Find Definition**, **Find References**,
+  **Document Outline** and **Open Resource**.
 - **The editor**: Enter keeps the indentation, which is detected from each file; an **Editor
   Converter** for line endings and indentation; HTML and CSS highlighting; bookmarks, line
   numbers, Highlight Word and many carets; and the type of a file without an extension from its
@@ -141,7 +141,7 @@ Highlights:
 
 - **The folder browser** lists a remote folder on a separate thread. A host that cannot be reached
   results in a message.
-- **Edit Agents** lists the programs of the host in the background when a host is selected, and
+- **Manage Agents** lists the programs of the host in the background when a host is selected, and
   has a **Refresh** button next to the list of executables to query the host again.
 
 ### Files belong to sessions
@@ -179,8 +179,8 @@ Highlights:
   home folder of this computer is never treated as a workspace. The pattern, the options, the
   globs and the folder are remembered for the next use.
 - **Results in the Output View.** A search shows the **Find in Files** tab of the Output View, a
-  pane at the bottom of the window (see below). **View → Output View** (F1) shows or hides it. A
-  toolbar provides **Stop** and **Clear**. The
+  pane at the bottom of the window (see below). **View → Output View** (Ctrl+`, Control+§ on
+  macOS) shows or hides it. A toolbar provides **Stop** and **Clear**. The
   first line states what was searched, where and with which options. The matches are grouped by
   file, with the line number and the matched text in a distinct color, and the last line reports
   the number of matches (a search stops at 5000). A search displays its matches while it runs,
@@ -246,8 +246,8 @@ Highlights:
   offer semantic tokens, so Python keeps the colours of the lexer. A server that does not answer
   UTF-8 positions is used anyway, with the positions read as bytes.
 - **A server for each machine and folder.** The server runs on the machine of the session of the
-  file (this computer, a WSL distribution, or a host reached over ssh, through `wsl.exe` or `ssh`)
-  in the folder of that session, and is ended when no session, terminal or file needs it.
+  file (this computer, a WSL distribution, or a host reached over ssh, through `wsl.exe` or `ssh`;
+  gopls and pyright on this computer only) in the folder of that session, and is ended when no session, terminal or file needs it.
 - **A server that is installed is used.** On this computer Kennel first looks for the server on the
   `PATH` (also MSYS2 on Windows, and Xcode and Homebrew `llvm` on macOS) and starts what it finds,
   without a question, so that clangd has its own include folders. In WSL and on ssh hosts, a
@@ -347,8 +347,8 @@ Highlights:
   replacement, for a file that can be edited. **Replace All** closes the bar.
 - **A reload keeps your place.** The bookmarks, the caret and the first visible line are put back
   after a reload of a file, local or remote.
-- **File tabs show the file name** (before, `folder/name`). **Settings → Show the folder name in
-  file tabs** brings the folder back, and the open tabs follow at once.
+- **File tabs show the file name** (before, `folder/name`). **Settings → Appearance → Show the
+  folder name in file tabs** brings the folder back, and the open tabs follow at once.
 - **Files without an extension have a type.** The type of a file whose name says nothing (for
   example `codelite-remote`) comes from its first line: a shebang (`#!/usr/bin/env python3`, also
   `env -S`, and versions such as `python3.11`) for Python, bash, sh, zsh, ksh, dash, ash, Ruby,
@@ -361,8 +361,8 @@ Highlights:
 
 ### The Output View
 
-- **A pane at the bottom of the window** (**View → Output View**, F1), hidden at first. It has four
-  tabs: **Git**, with the terminal of the git view (Push and Pull run there; it was too narrow in
+- **A pane at the bottom of the window** (**View → Output View**, Ctrl+`, Control+§ on macOS),
+  hidden at first. It has four tabs: **Git**, with the terminal of the git view (Push and Pull run there; it was too narrow in
   the Side Bar); **Find in Files**, with the results of a search (moved from the Side Bar);
   **References**; and **Language Servers**. A command or a search shows the pane, and the focus
   goes back to the page when it hides. It follows the tab outline colour, the tab height and the
@@ -422,7 +422,7 @@ Highlights:
 
 ### Tab height
 
-- **A new setting, Settings → Tab Height**, with **Short**, **Small**, **Medium** and **Tall**.
+- **A new setting, Settings → Appearance → Tab Height**, with **Short**, **Small**, **Medium** and **Tall**.
   The choice is applied during selection, and **Cancel** restores the previous height.
 - **The Side Bar follows.** The tabs of the File Explorer and of the Git view have the same
   height as the tabs of the notebook.
@@ -457,8 +457,8 @@ Highlights:
 - **The page switcher is a popup.** It takes half the width and a quarter of the height of the
   window, and does not take the activation from it. It closes when Ctrl is released, when Escape
   is pressed, or when a click is made outside of it.
-- **Ctrl+Tab lists every session and the files of the current one.** **Settings → Ctrl+Tab lists
-  the files of all sessions** adds the files of the other sessions.
+- **Ctrl+Tab lists every session and the files of the current one.** **Settings → Appearance →
+  Ctrl+Tab lists the files of all sessions** adds the files of the other sessions.
 - **Goto Anything** is a dialog styled like that popup, placed just below the title bar of the
   window.
 - On macOS the popups are translucent, with a blurred background.
@@ -482,6 +482,9 @@ Highlights:
   the leading end of the filled one). Without **Use custom progress bar colours** those of the
   theme are used. A change shows at once, also in the running sessions. The Linux build uses the
   progress bar of the system, which keeps its own colours.
+- **Sessions of different kinds of agent may share a name**, also in one group (a Claude and a
+  Codex session, for example). The **Activity** list has the columns **Session**, **Agent** and
+  **Group**, and **Goto Anything** names the group and the agent of each session.
 - **The status icon of a session** also shows on its tab next to the tabs of its files.
 - **A message in the status bar goes away** after 5 seconds.
 - **OSC 52 copy requests are handled.** A program in the terminal can copy text to the clipboard.
@@ -495,8 +498,8 @@ Highlights:
   remote host, which this computer cannot open).
 - **On macOS** the tab bar of the notebook shows a blurred view of the desktop where it has no
   tab.
-- **Rows:** the file tree has no row lines and a smaller indent; macOS has row lines in the file
-  tree and in the git list.
+- **Rows:** the file tree has a smaller indent and no row lines, except on macOS, where the file
+  tree and the git list have them.
 - **The status bar shows the first line of the help** of a menu item or a tool (a tool has its
   shortcut on a second line for the tooltip).
 - **The splitters of a session page** are painted with the system button shadow colour (the
@@ -625,6 +628,8 @@ Highlights:
 - **`TerminalOptions`** has `progressColour` and `progressEdgeColour`;
   `TerminalManager::ApplyProgressColours()` also gives them to a running terminal.
 - `GotoAnythingBar`, `FileViewState` and `ParseLineColumn()` are removed.
+- **`SessionRef`** carries the name of the agent, which is saved in `workspace.json`; an older file
+  is completed from the saved sessions.
 - **`SessionHost`** holds a session page and the files of the session in an inner `wxAuiNotebook`.
   `ISession` (implemented by `SessionPage`) and `IManager` tell the core and the menus the active
   session and editor.
@@ -670,19 +675,19 @@ Highlights:
 - **The tabs may have a different height than in 2.0.** The default is Medium on Windows and macOS
   and Short on Linux. Medium is 8 DIPs of padding, slightly more than the 6 of 2.0, and on Linux
   Short is 4 DIPs, tighter than the 10 of 2.0. Another height can be selected in **Settings → Tab
-  Height** or from the context menu of the tab bar.
+  Height** (on the **Appearance** page) or from the context menu of the tab bar.
 - **The Side Bar tabs follow the tab height** of the notebook.
 - **Files are tabs of their session**, not of the main notebook, and the **Files** tab group is
   gone. **The files that were open in 2.0 are not opened again** after the upgrade, because they
   were not saved with a session.
-- **Ctrl+Tab no longer lists the files of the other sessions** unless **Settings → Ctrl+Tab lists
-  the files of all sessions** is checked.
+- **Ctrl+Tab no longer lists the files of the other sessions** unless **Settings → Appearance →
+  Ctrl+Tab lists the files of all sessions** is checked.
 - **On macOS, Cmd+Shift+Up and Cmd+Shift+Down move lines** in the editor; they no longer select to
   the start or the end of the file.
 - **Ctrl+Shift+O is now Document Outline**, and **Open File...** has no shortcut.
 - **New shortcuts:** Ctrl+Shift+A (Archived Sessions), Ctrl+Shift+U (Start Review Buddy),
   Ctrl+Shift+R (Open Resource), Ctrl+Shift+F (Find in Files), Ctrl+Shift+F5 (Refresh All
-  Sessions), Ctrl+Shift+B (Broadcast), F1 (Output View), F6 (Toggle Session Terminal), F12 (Find
+  Sessions), Ctrl+Shift+B (Broadcast), Ctrl+` (Output View; Control+§ on macOS), F6 (Toggle Session Terminal), F12 (Find
   Definition), Shift+F12 (Find References), Ctrl+H (Replace), Ctrl+Shift+Up / Down (move lines),
   Alt+Left / Alt+Right (Navigate Back / Forward, while a
   file is showing), Ctrl+Space (code completion), and the editor keys Ctrl+F2, F2, Shift+F2 and
@@ -713,8 +718,8 @@ Highlights:
 - **The layout:** the Side Bar is the pane next to the pages. It has no caption, is on the right
   and a quarter of the window wide at first, and has the File Explorer, Git and Activity as tabs.
   **View → SideBar Position** puts it on the left or on the right. The tabs can be moved and
-  split, and Kennel keeps their layout between runs. The **Output View** (F1) is a second pane,
-  at the bottom of the window and hidden at first (also after **Reset Layout**); it has the Git,
+  split, and Kennel keeps their layout between runs. The **Output View** is a second pane,
+  at the bottom of the window and hidden at first (also after **Reset Kennel Layout**); it has the Git,
   Find in Files, References and Language Servers tabs. The Activity and Output panes of earlier
   builds are gone, and a layout that was saved with them is not applied.
 - **The tabs of the notebook have a fixed width** (160 DIPs on a horizontal bar, narrower when

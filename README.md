@@ -48,8 +48,8 @@ window.
 - **Files remain in context.** Files open in the session they belong to, alongside the agent
   working on them, and close with that session.
 - **Persistent workspaces.** After restarting Kennel or your computer, sessions and their files are
-  restored, and agents resume their conversations. WSL and remote sessions can continue running
-  while Kennel is closed.
+  restored, and agents resume their conversations. WSL and remote sessions run in tmux (3.3 or
+  newer) and continue running while Kennel is closed.
 - **Archiving.** Archive sessions that are not currently needed and restore them later with their
   files intact.
 
@@ -68,6 +68,11 @@ command-line tools.
 Kennel tracks the state of all agents so you can quickly see which are working, finished, or waiting
 for input, even when their sessions are not visible.
 
+### A terminal and more for every session
+
+An agent session can open a terminal below it, on the agent's machine and in its folder. You
+can duplicate a session with a summary of its work, or broadcast one message to several agents.
+
 ### Review Buddy
 
 **Review Buddy** starts a reviewer agent beside your session. It reviews the changes, the original
@@ -78,19 +83,20 @@ review and stop it at any time.
 
 Read, review, and refine agent-generated code in an editor with syntax highlighting, multiple
 carets, bookmarks, word and brace highlighting, indentation guides, per-file indentation detection,
-line-ending and indentation conversion, and search and replace.
+line-ending and indentation conversion, and search and replace. Files that change on disk, for
+example when an agent edits them, are reloaded (local and WSL files).
 
 ### Code intelligence in every workspace
 
 Kennel connects each session to a language server on the machine where the code resides. Features
-include **code completion**, semantic highlighting, **Find Definition**, **Find References**, a
-**Document Outline**, and workspace symbol search. This works locally, in WSL, and on remote
-machines.
+include **code completion**, semantic highlighting (not for Python), **Find Definition**, **Find
+References**, a **Document Outline**, and workspace symbol search. C/C++, Rust, and PHP work
+locally, in WSL, and on remote machines; Go and Python work on local files.
 
 ### Find anything in any workspace
 
 - **Goto Anything** finds any command in the application.
-- **Open Resource** finds any file or symbol in the workspace.
+- **Open Resource** finds files and symbols in the workspace.
 - **Find in Files** searches the workspace quickly, wherever it is hosted.
 - A page switcher returns you to recently used pages.
 
@@ -99,9 +105,9 @@ machines.
 Check workspace status, view diffs, stage, commit, push, pull, inspect history, and view file blame
 for local, WSL, and remote repositories.
 
-### A GPU-accelerated terminal
+### A fast terminal
 
-Every session includes a full terminal emulator rendered by the GPU for responsive output, including
+Every session includes a full terminal emulator, GPU-accelerated on macOS and Windows, that handles
 high-volume agent output and full-screen programs. It supports mouse input, the clipboard, progress
 reporting, and clickable file paths that open at the relevant line.
 
@@ -153,6 +159,8 @@ Choose color themes and fonts, arrange the window and tabs, and tailor the edito
 | Start Review Buddy | `Ctrl`+`Shift`+`U` |
 | Archived sessions | `Ctrl`+`Shift`+`A` |
 | Show or hide the side bar | `Ctrl`+`M` (the `Ctrl` key, also on macOS) |
+| Show or hide the session terminal | `F6` |
+| Show or hide the Output View | `Ctrl`+`` ` `` (`Ctrl`+`§` on macOS, the `Ctrl` key) |
 
 Every other command and shortcut is available through **Goto Anything**.
 
