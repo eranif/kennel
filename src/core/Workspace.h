@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/Account.h"
+#include "core/ClientAdapter.h"
 #include "core/TmuxCommands.h"
 
 #include <optional>
@@ -23,9 +24,22 @@ struct PromptFile {
   bool IsSet() const { return !path.empty(); }
 };
 
+// Names a page of the main view by strings, never by pointer. A session:
+// `name` is the session name, `groupName` its group and `agentName` its agent:
+// a name is only unique within a group for one kind of client
+// (Session::GetClientKind()). A file: `name` is the file key, `groupName` the
+// Files container, and there is no agent.
+struct SessionRef {
+  wxString groupName;
+  wxString name;
+  wxString agentName;
+
+  bool operator==(const SessionRef &) const = default;
+};
+
 // One persisted session (workspace.json -> sessions[]).
 struct Session {
-  wxString name;       // unique within the workspace
+  wxString name;       // unique in its group for its kind of client
   wxString agentName;  // references an AgentDef::name
   wxString workingDir; // cwd the client runs in
   wxString groupName;
@@ -75,6 +89,11 @@ struct Session {
   // Transient, never persisted: the file that initialPrompt tells the agent to
   // read, while the prompt was not typed yet (see PromptFile).
   PromptFile promptFile;
+  SessionRef GetRef() const { return SessionRef{groupName, name, agentName}; }
+  // The tool behind the agent of the session: Unknown for a terminal, and for
+  // an agent that is not in `agents`. Sessions of one kind share the chat
+  // history of a folder, so their names must differ within a group.
+  ClientKind GetClientKind(const AdapterRegistry &agents) const;
   // Whether this session is a one-shot job run (a scheduled job, or "Run Now"):
   // a terminal tab that types the commands of the job (`jobCommands`) as they
   // are, and not the launch command of an agent. The user did not start it by
@@ -110,17 +129,6 @@ struct Session {
   // Windows).
   std::optional<tmux::Target> GetTmuxTarget(const AdapterRegistry &agents,
                                             const wxString &defaultShell) const;
-};
-
-// Names a page of the main view by strings, never by pointer. A session:
-// `name` is the session name, `groupName` its group (names are only unique
-// within a group). A file: `name` is the file key, `groupName` the Files
-// container.
-struct SessionRef {
-  wxString groupName;
-  wxString name;
-
-  bool operator==(const SessionRef &) const = default;
 };
 
 // One open file (workspace.json -> files[]). Only the place of the file is
@@ -161,8 +169,16 @@ struct Workspace {
   // The tabs of the main book in the order of the tabs: the sessions and the
   // files (a file as in recentSessions). Pages that are not here go last.
   std::vector<SessionRef> tabOrder;
+
   // The archived sessions, oldest first.
   std::vector<ArchivedSession> archived;
+
+  // A reference saved by an older version has no agent: it gets the one of the
+  // session of its group and name.
+  void CompleteRefs();
+
+private:
+  void CompleteRef(SessionRef &ref) const;
 };
 
 // Inputs for creating a new session.

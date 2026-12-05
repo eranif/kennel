@@ -126,8 +126,11 @@ public:
   Account GetAccount() const override;
   wxString GetSessionName() const override { return m_session.name; }
   wxString GetGroupName() const override { return m_session.groupName; }
+  wxString GetAgentName() const override { return m_session.agentName; }
   SessionUID GetSessionUID() const override { return m_uid; }
   inline bool IsPlainTerminal() const override { return !m_agent.has_value(); }
+  // The line that selects this page in Goto Anything.
+  wxString GetSelectLabel() const;
   // kTerminal for a plain terminal, kSession for a session of an agent.
   PageType GetPageType() const {
     return IsPlainTerminal() ? PageType::kTerminal : PageType::kSession;

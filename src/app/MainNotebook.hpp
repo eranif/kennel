@@ -146,9 +146,11 @@ public:
   void CloseAllSessions();
   // Renames the session that is showing.
   void RenameItem();
-  // Whether `groupName` already contains a session named `name`. Names only
-  // need to be unique within a group, not across the whole workspace.
-  bool IsNameExist(const wxString &name, const wxString &groupName) const;
+  // Whether `groupName` already contains a session named `name` with the kind
+  // of client of the agent `agentName`. Names only need to be unique within a
+  // group for one kind of client.
+  bool IsNameExist(const wxString &name, const wxString &groupName,
+                   const wxString &agentName) const;
   // The group of the session that is showing; empty for a file.
   wxString GetSelectedGroupName() const;
   bool IsEmpty() const;
@@ -159,14 +161,14 @@ public:
   // The name of the page (session or file) shown, if any.
   std::optional<SessionRef> GetActivePageRef() const;
   // Closes the session; the notebook may be asked from a handler of the page.
-  void CloseSession(const wxString &groupName, const wxString &sessionName);
+  void CloseSession(const SessionRef &ref);
 
   // ---- Archive -------------------------------------------------------------
   // Closes an agent session and keeps it in the archive (saved in
   // workspace.json). Asks first when the agent is working; the program gets no
   // command (like /exit), the session is just closed. Terminals are not
   // archived.
-  void ArchiveSession(const wxString &groupName, const wxString &sessionName);
+  void ArchiveSession(const SessionRef &ref);
   // The archived sessions, oldest first.
   const std::vector<ArchivedSession> &GetArchived() const { return m_archived; }
   // Starts the archived session `index` again (the agent resumes) and takes it
@@ -319,9 +321,10 @@ public:
   SessionHost *GetActiveHost() const;
   std::vector<SessionPage *> GetSessions(const wxString &group) const;
   std::vector<FilePage *> GetFiles() const;
-  SessionPage *FindSession(const wxString &group, const wxString &name) const;
-  // The first session called `name`, whatever its group.
-  SessionPage *FindSessionByName(const wxString &name) const;
+  SessionPage *FindSession(const SessionRef &ref) const;
+  // The session page that is `sender`, or null (the page may be gone: the
+  // pointer is only compared).
+  SessionPage *FindSessionBySender(const wxObject *sender) const;
   FilePage *FindFile(const wxString &key) const;
   // The session or file `ref` names, or null.
   wxWindow *FindPage(const SessionRef &ref) const;
@@ -459,8 +462,7 @@ private:
   void OnPageClose(GlyphBookEvent &event);
   // The close button of an agent session: archives it or closes it, as the
   // preferences say (asks, by default).
-  void CloseOrArchiveSession(const wxString &groupName,
-                             const wxString &sessionName);
+  void CloseOrArchiveSession(const SessionRef &ref);
   // A right click on a tab: the menu of its page.
   void OnTabContextMenu(GlyphBookEvent &event);
   // A right click on the bar, where there is no tab: start an agent or a
@@ -574,6 +576,8 @@ private:
   // ---- Adding / removing pages ------------------------------------------
   // Attaches an already-constructed SessionPage to the book.
   SessionPage *AddSession(SessionPage *page);
+  // Tells the other views about a page that AddSession() attached.
+  void SendSessionAdded(SessionPage *page);
   // Creates and adds a terminal/agent page for an existing Session, in a new
   // host. Null when the page could not be made.
   SessionPage *AddSessionPage(const Session &session, bool resume);
@@ -618,8 +622,7 @@ private:
   // What the user is asked when a session is closed (or archived).
   bool ConfirmArchiveWhileWorking(const wxString &sessionName);
   // Ends the tmux session of the session and closes it.
-  void StopAndCloseSession(const wxString &groupName,
-                           const wxString &sessionName);
+  void StopAndCloseSession(const SessionRef &ref);
   // Sets `action` from the preferences, or from the user when they say Ask.
   // False when the user cancels.
   bool ChooseCloseAction(const wxString &sessionName, CloseAction *action);
@@ -629,7 +632,7 @@ private:
   int ShowArchiveQuestion(const wxString &sessionName, bool *remember);
   // Whether the session can be archived now: its working question (if any) and
   // its files (Save / Discard / Cancel) are answered.
-  bool IsReadyToArchive(const wxString &groupName, const wxString &sessionName);
+  bool IsReadyToArchive(const SessionRef &ref);
   // What is left to clear when every page is gone.
   void ClearAfterClosingAll();
   // Registers the fetch of a remote file: false when one is going on already
@@ -646,10 +649,6 @@ private:
   void ShowPageBeforeClosing(const std::vector<SessionPage *> &sessions);
   // Tells the others that the session goes, and removes its tab.
   void DeleteSessionTab(SessionPage *page);
-  // The user closed a session that could not start
-  // (wxEVT_SESSION_CLOSE_REQUESTED): its files are closed first, then its tmux
-  // session ends and the tab closes.
-  void CloseRequestedSession(const wxString &sessionName);
   // What DeleteAll() forgets: the files that were to be saved, or to come back.
   void ForgetPendingFiles();
   // The parts of RestoreSessions().
@@ -716,17 +715,12 @@ private:
   // with it (OnHandoffDelivered()).
   void DuplicateSession(SessionPage *page, const wxString &summary = {});
   void RefreshGroup(const wxString &groupName);
-  void MoveSessionToGroup(const wxString &sessionName,
-                          const wxString &fromGroupName,
-                          const wxString &toGroupName);
+  void MoveSessionToGroup(const SessionRef &ref, const wxString &toGroupName);
 
   // Callers reached from a menu/native callback must go through these via
   // CallAfter rather than removing pages directly — deleting a page
   // synchronously from inside such a callback can crash the native macOS
   // outline view mid-redraw.
-  // Closes the first session called `sessionName`, whatever its group.
-  void CloseSessionByName(const wxString &sessionName);
-
   // The archive dialog asks to restore / delete a session; the list is shown
   // again after.
   void OnArchiveRestore(wxCommandEvent &e);

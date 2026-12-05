@@ -20,10 +20,10 @@ wxDECLARE_EVENT(wxEVT_ACTIVITYVIEW_SESSION_SELECTED, SessionPageEvent);
 
 // The sessions whose program is working, is done or is blocked.
 //
-//   (icon)  Session        Group
-//   hand    build          Development
-//   check   tests          Development
-//   spin    docs           General
+//   (icon)  Session        Agent          Group
+//   hand    build          claude         Development
+//   check   tests          codex          Development
+//   spin    docs           claude         General
 //
 // Blocked comes first (the user is needed), then Done, then Working; the newest
 // first in each. A working or blocked row is always there, also for the session
@@ -67,10 +67,13 @@ private:
     PageActivity activity{PageActivity::None};
     // Grows with each change: the newest has the biggest.
     int serial{0};
+
+    // The place of the row by its activity: the smallest comes first.
+    int GetRank() const;
   };
 
-  // The columns: the icon of the status (a fixed width), then the session and
-  // the group, which fit their content.
+  // The columns: the icon of the status (a fixed width), then the session, the
+  // agent and the group, which fit their content.
   static constexpr unsigned int kStatusColumn = 0;
   static constexpr unsigned int kFirstFitColumn = 1;
   static constexpr int kStatusColumnWidthDip = 32;
@@ -78,6 +81,14 @@ private:
   int FindRow(const SessionRef &ref) const;
   // Sorts the rows and shows them; the spinner runs while a row is working.
   void Refill();
+  // The parts of the constructor.
+  void CreateList();
+  void BindEvents();
+  // The parts of Refill().
+  void SortRows();
+  void UpdateSpinner();
+  void FillList();
+  void FitColumns();
   // The text and the icon of the status of `row`.
   wxVariant StatusCell(const Row &row) const;
   void OnSelectionChanged(wxDataViewEvent &event);

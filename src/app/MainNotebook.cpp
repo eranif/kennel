@@ -306,10 +306,9 @@ void MainNotebook::OnPageClose(GlyphBookEvent &event) {
   if (auto *file = dynamic_cast<FilePage *>(page)) {
     CloseFile(file);
   } else if (auto *session = dynamic_cast<SessionPage *>(page)) {
-    const wxString group = session->GetSession().groupName;
-    const wxString name = session->GetSession().name;
     // Deferred: leave the handler of the tab first (a dialog may be shown).
-    CallAfter(&MainNotebook::CloseOrArchiveSession, group, name);
+    CallAfter(&MainNotebook::CloseOrArchiveSession,
+              session->GetSession().GetRef());
   }
 }
 
@@ -362,33 +361,31 @@ void MainNotebook::StopTmux(const Session &session) {
   }).detach();
 }
 
-void MainNotebook::CloseOrArchiveSession(const wxString &groupName,
-                                         const wxString &sessionName) {
-  auto *page = FindSession(groupName, sessionName);
+void MainNotebook::CloseOrArchiveSession(const SessionRef &ref) {
+  auto *page = FindSession(ref);
   CHECK_NOT_NULL_RETURN(page);
   // The question comes first: a Cancel keeps the session and its files. The
   // files are asked about by what follows (they are asked once, Cancel stops).
   CloseAction action = CloseAction::Close;
-  if (page->CanArchive() && !ChooseCloseAction(sessionName, &action)) {
+  if (page->CanArchive() && !ChooseCloseAction(ref.name, &action)) {
     return;
   }
   if (action == CloseAction::Archive) {
-    ArchiveSession(groupName, sessionName);
+    ArchiveSession(ref);
   } else {
-    StopAndCloseSession(groupName, sessionName);
+    StopAndCloseSession(ref);
   }
 }
 
-void MainNotebook::StopAndCloseSession(const wxString &groupName,
-                                       const wxString &sessionName) {
-  auto *page = FindSession(groupName, sessionName);
+void MainNotebook::StopAndCloseSession(const SessionRef &ref) {
+  auto *page = FindSession(ref);
   if (page == nullptr || !CloseFilesOf(page->GetHost())) {
     return; // Before anything is stopped: the user may say Cancel
   }
-  if (auto *current = FindSession(groupName, sessionName)) {
+  if (auto *current = FindSession(ref)) {
     StopTmux(current->GetSession()); // Close = stop, Archive keeps it
   }
-  CloseSession(groupName, sessionName);
+  CloseSession(ref);
 }
 
 bool MainNotebook::ChooseCloseAction(const wxString &sessionName,
@@ -473,7 +470,7 @@ void MainNotebook::OnShowSessionRequested(SessionPageEvent &event) {
 void MainNotebook::OnSideDirChanged(SessionPageEvent &event) {
   event.Skip();
   const SessionRef &ref = event.GetSessionRef();
-  if (SessionPage *page = FindSession(ref.groupName, ref.name)) {
+  if (SessionPage *page = FindSession(ref)) {
     page->GetSession().sideDir = event.GetAccount().GetRootDir();
     SyncWorkspaceSoon();
   }
@@ -868,19 +865,18 @@ std::vector<FilePage *> MainNotebook::GetFiles() const {
   return files;
 }
 
-SessionPage *MainNotebook::FindSession(const wxString &group,
-                                       const wxString &name) const {
-  for (auto *session : GetSessions(group)) {
-    if (session->GetSession().name == name) {
+SessionPage *MainNotebook::FindSession(const SessionRef &ref) const {
+  for (auto *session : GetSessions(ref.groupName)) {
+    if (session->GetSession().GetRef() == ref) {
       return session;
     }
   }
   return nullptr;
 }
 
-SessionPage *MainNotebook::FindSessionByName(const wxString &name) const {
+SessionPage *MainNotebook::FindSessionBySender(const wxObject *sender) const {
   for (auto *session : GetSessions()) {
-    if (session->GetSession().name == name) {
+    if (session == sender) {
       return session;
     }
   }
@@ -900,13 +896,12 @@ wxWindow *MainNotebook::FindPage(const SessionRef &ref) const {
   if (ref.groupName == kFilesGroupName) {
     return FindFile(ref.name);
   }
-  return FindSession(ref.groupName, ref.name);
+  return FindSession(ref);
 }
 
 std::optional<SessionRef> MainNotebook::RefOf(wxWindow *page) {
   if (auto *session = dynamic_cast<SessionPage *>(page)) {
-    return SessionRef{session->GetSession().groupName,
-                      session->GetSession().name};
+    return session->GetSession().GetRef();
   }
   if (auto *file = dynamic_cast<FilePage *>(page)) {
     return SessionRef{kFilesGroupName, file->GetKey()};
@@ -1291,13 +1286,21 @@ void MainNotebook::OnPageSwitcherDone(wxCommandEvent &event) {
 
 SessionPage *MainNotebook::AddSession(SessionPage *page) {
   const Session &session = page->GetSession();
-  if (FindSession(session.groupName, session.name) != nullptr) {
+  // Only the very same session is refused: a saved one is never dropped, even
+  // when an edited agent now has the client kind of another (see
+  // IsNameExist()).
+  if (FindSession(session.GetRef()) != nullptr) {
     KLOG_WARN() << "A session named '" << session.name
                 << "' already exists in group '" << session.groupName << "'";
     return nullptr;
   }
   AddTab(page);
-  const SessionRef ref{session.groupName, session.name};
+  SendSessionAdded(page);
+  return page;
+}
+
+void MainNotebook::SendSessionAdded(SessionPage *page) {
+  const Session &session = page->GetSession();
   // A terminal too: the side bar shows the files of the folder it is in.
   // The folder the user chose for the side bar (and the last run saved) wins
   // over the folder of the session. A folder of this machine that is gone does
@@ -1307,9 +1310,9 @@ SessionPage *MainNotebook::AddSession(SessionPage *page) {
       (!account.IsLocalHost() || ::wxDirExists(session.sideDir))) {
     account.SetRootDir(session.sideDir);
   }
-  SendPageEvent(wxEVT_PAGE_ADDED, ref, account, {}, PageActivity::None,
-                page->GetAccount().GetRootDir(), page->GetPageType());
-  return page;
+  SendPageEvent(wxEVT_PAGE_ADDED, session.GetRef(), account, {},
+                PageActivity::None, page->GetAccount().GetRootDir(),
+                page->GetPageType());
 }
 
 StatusOr<std::optional<AgentDef>>
@@ -1403,11 +1406,8 @@ void MainNotebook::DeleteClosingHosts() {
 
 void MainNotebook::SendSessionRemoved(SessionPage *page) {
   const Account account = page->GetAccount();
-  SendPageEvent(
-      wxEVT_PAGE_REMOVED,
-      SessionRef{page->GetSession().groupName, page->GetSession().name},
-      account, {}, PageActivity::None, account.GetRootDir(),
-      page->GetPageType());
+  SendPageEvent(wxEVT_PAGE_REMOVED, page->GetSession().GetRef(), account, {},
+                PageActivity::None, account.GetRootDir(), page->GetPageType());
 }
 
 // ---------------------------------------------------------------------------
@@ -2022,7 +2022,7 @@ void MainNotebook::StartTerminal() {
   wxString name;
   do {
     name = wxString::Format(_("Terminal %d"), ++terminalId);
-  } while (IsNameExist(name, kTerminalsGroupName));
+  } while (IsNameExist(name, kTerminalsGroupName, _("Terminals")));
   const auto &prefs = AppManager::Get().GetPrefs();
   NewSessionRequest request{
       .name = name,
@@ -2040,7 +2040,9 @@ void MainNotebook::RunJob(const JobDef &job, bool selectAfterLaunch) {
   wxString candidate;
   do {
     candidate = wxString::Format("%s #%d", job.name, ++sequence);
-  } while (IsNameExist(candidate, _("Jobs")));
+  } while (
+      IsNameExist(candidate, _("Jobs"),
+                  job.type == JobType::kPrompt ? job.agentName : wxString{}));
 
   NewSessionRequest request{
       .name = candidate,
@@ -2173,7 +2175,7 @@ bool MainNotebook::LaunchSession(const NewSessionRequest &req,
                  wxOK | wxICON_ERROR, this);
     return false;
   }
-  if (IsNameExist(req.name, req.groupName)) {
+  if (IsNameExist(req.name, req.groupName, req.agentName)) {
     wxMessageBox(
         wxString::Format("A session named '%s' already exists in group '%s'",
                          req.name, req.groupName),
@@ -2317,7 +2319,7 @@ void MainNotebook::RestoreFilesOfArchived(const ArchivedSession &archived,
 }
 
 SessionHost *MainNotebook::FindHostByRef(const SessionRef &ref) const {
-  const SessionPage *session = FindSession(ref.groupName, ref.name);
+  const SessionPage *session = FindSession(ref);
   return session != nullptr ? session->GetHost() : nullptr;
 }
 
@@ -2525,9 +2527,17 @@ std::optional<SessionRef> MainNotebook::GetActivePageRef() const {
   return RefOf(GetCurrentPage());
 }
 
-bool MainNotebook::IsNameExist(const wxString &name,
-                               const wxString &groupName) const {
-  return FindSession(groupName, name) != nullptr;
+bool MainNotebook::IsNameExist(const wxString &name, const wxString &groupName,
+                               const wxString &agentName) const {
+  const AdapterRegistry &agents = AppManager::Get().Adapters();
+  Session wanted;
+  wanted.agentName = agentName;
+  const ClientKind kind = wanted.GetClientKind(agents);
+  const std::vector<SessionPage *> pages = GetSessions(groupName);
+  return std::any_of(pages.begin(), pages.end(), [&](const SessionPage *page) {
+    const Session &session = page->GetSession();
+    return session.name == name && session.GetClientKind(agents) == kind;
+  });
 }
 
 size_t MainNotebook::SessionCount() const { return GetSessions().size(); }
@@ -2722,9 +2732,9 @@ void MainNotebook::BroadcastPrompt() {
   std::vector<BroadcastDlg::Target> targets;
   for (auto *page : GetAgentSessions()) {
     const Session &session = page->GetSession();
-    targets.push_back({SessionRef{session.groupName, session.name},
-                       session.groupName + " / " + session.name + "  (" +
-                           session.agentName + ")"});
+    targets.push_back({session.GetRef(), session.groupName + " / " +
+                                             session.name + "  (" +
+                                             session.agentName + ")"});
   }
   if (targets.empty()) {
     return;
@@ -2882,8 +2892,8 @@ void MainNotebook::RenameGroup(const wxString &oldName) {
   }
 
   for (auto *page : GetSessions(oldName)) {
-    RenameRecent(SessionRef{oldName, page->GetSession().name},
-                 SessionRef{newName, page->GetSession().name});
+    const SessionRef from = page->GetSession().GetRef();
+    RenameRecent(from, SessionRef{newName, from.name, from.agentName});
     page->GetSession().groupName = newName;
   }
   // The header of the group on the tab bar shows the new name.
@@ -2904,7 +2914,7 @@ void MainNotebook::DuplicateSession(SessionPage *page,
   int suffix = 1;
   do {
     candidate = wxString::Format("%s%d", session.name, suffix++);
-  } while (IsNameExist(candidate, session.groupName));
+  } while (IsNameExist(candidate, session.groupName, session.agentName));
 
   StartAgentDialog dlg(this);
   dlg.SetSelectedClientName(session.agentName);
@@ -3000,14 +3010,14 @@ void MainNotebook::RenameSession(SessionPage *page) {
     return;
   }
 
-  if (IsNameExist(newName, page->GetSession().groupName)) {
+  const SessionRef from = page->GetSession().GetRef();
+  if (IsNameExist(newName, from.groupName, from.agentName)) {
     wxMessageBox(_("A session with this name already exists in this group"),
                  "Kennel", wxICON_WARNING | wxOK | wxCENTER, this);
     return;
   }
 
-  RenameRecent(SessionRef{page->GetSession().groupName, oldName},
-               SessionRef{page->GetSession().groupName, newName});
+  RenameRecent(from, SessionRef{from.groupName, newName, from.agentName});
   page->GetSession().name = newName;
   page->SetDefaultSessionName(newName);
   SetTabTitle(page, newName);
@@ -3020,20 +3030,13 @@ void MainNotebook::RenameItem() {
   }
 }
 
-void MainNotebook::CloseSessionByName(const wxString &sessionName) {
-  if (auto *page = FindSessionByName(sessionName)) {
-    CloseSession(page->GetSession().groupName, sessionName);
-  }
-}
-
-void MainNotebook::CloseSession(const wxString &groupName,
-                                const wxString &sessionName) {
-  auto *page = FindSession(groupName, sessionName);
+void MainNotebook::CloseSession(const SessionRef &ref) {
+  auto *page = FindSession(ref);
   CHECK_NOT_NULL_RETURN(page);
   if (!CloseFilesOf(page->GetHost())) {
     return; // The user said Cancel, or a file is still being saved
   }
-  page = FindSession(groupName, sessionName); // The dialogs ran events
+  page = FindSession(ref); // The dialogs ran events
   CHECK_NOT_NULL_RETURN(page);
   RemovePage(page); // The session is out of the workspace at once
   SyncWorkspaceToDisk();
@@ -3070,17 +3073,16 @@ bool MainNotebook::CloseFilesOfSessions(
                      });
 }
 
-void MainNotebook::ArchiveSession(const wxString &groupName,
-                                  const wxString &sessionName) {
-  auto *page = FindSession(groupName, sessionName);
+void MainNotebook::ArchiveSession(const SessionRef &ref) {
+  auto *page = FindSession(ref);
   CHECK_NOT_NULL_RETURN(page);
   // Its files are closed (IsReadyToArchive()): they open again at the restore.
   auto files = page->CanArchive() ? GetSessionFiles(*page->GetHost(), {})
                                   : std::vector<SessionFile>{};
-  if (!page->CanArchive() || !IsReadyToArchive(groupName, sessionName)) {
+  if (!page->CanArchive() || !IsReadyToArchive(ref)) {
     return; // Only agent sessions are archived
   }
-  page = FindSession(groupName, sessionName); // The dialogs ran events
+  page = FindSession(ref); // The dialogs ran events
   CHECK_NOT_NULL_RETURN(page);
   m_archived.push_back(ArchivedSession{
       page->GetSession(), wxDateTime::Now().Format("%Y-%m-%d %H:%M:%S"),
@@ -3089,15 +3091,14 @@ void MainNotebook::ArchiveSession(const wxString &groupName,
   SyncWorkspaceToDisk();
 }
 
-bool MainNotebook::IsReadyToArchive(const wxString &groupName,
-                                    const wxString &sessionName) {
-  const SessionPage *page = FindSession(groupName, sessionName);
+bool MainNotebook::IsReadyToArchive(const SessionRef &ref) {
+  const SessionPage *page = FindSession(ref);
   if (page != nullptr &&
       page->GetProgramActivity() == SessionPage::ProgramActivity::Working &&
-      !ConfirmArchiveWhileWorking(sessionName)) {
+      !ConfirmArchiveWhileWorking(ref.name)) {
     return false;
   }
-  page = FindSession(groupName, sessionName); // The dialog ran events
+  page = FindSession(ref); // The dialog ran events
   // Archive keeps the session, not its files.
   return page != nullptr && CloseFilesOf(page->GetHost());
 }
@@ -3127,7 +3128,8 @@ bool MainNotebook::RestoreArchived(size_t index) {
   req.terminalPane = archived.terminalPane;
   req.terminalPaneShown = archived.terminalPaneShown;
   req.resume = true;
-  for (int suffix = 1; IsNameExist(req.name, req.groupName); ++suffix) {
+  for (int suffix = 1; IsNameExist(req.name, req.groupName, req.agentName);
+       ++suffix) {
     req.name = wxString::Format("%s%d", archived.name, suffix);
   }
 
@@ -3135,7 +3137,7 @@ bool MainNotebook::RestoreArchived(size_t index) {
     return false;
   }
   RestoreFilesOfArchived(m_archived[index],
-                         SessionRef{req.groupName, req.name});
+                         SessionRef{req.groupName, req.name, req.agentName});
   m_archived.erase(m_archived.begin() + index);
   SyncWorkspaceToDisk();
   return true;
@@ -3265,27 +3267,25 @@ void MainNotebook::OnArchiveDelete(wxCommandEvent &e) {
   dlg->SetItems(m_archived);
 }
 
-void MainNotebook::MoveSessionToGroup(const wxString &sessionName,
-                                      const wxString &fromGroupName,
+void MainNotebook::MoveSessionToGroup(const SessionRef &ref,
                                       const wxString &toGroupName) {
-  KLOG_DEBUG() << "Moving session: " << sessionName
-               << " from: " << fromGroupName << "->" << toGroupName;
+  KLOG_DEBUG() << "Moving session: " << ref.name << " from: " << ref.groupName
+               << "->" << toGroupName;
 
-  auto *page = FindSession(fromGroupName, sessionName);
+  auto *page = FindSession(ref);
   CHECK_NOT_NULL_RETURN(page);
 
-  if (IsNameExist(sessionName, toGroupName)) {
+  if (IsNameExist(ref.name, toGroupName, ref.agentName)) {
     wxMessageBox(
         wxString::Format(_("Cannot move session '%s' to group '%s': a session "
                            "with that name already exists there."),
-                         sessionName, toGroupName),
+                         ref.name, toGroupName),
         "Kennel", wxOK | wxICON_ERROR, this);
     return;
   }
 
   const bool wasActive = (GetActiveSessionPage() == page);
-  RenameRecent(SessionRef{fromGroupName, sessionName},
-               SessionRef{toGroupName, sessionName});
+  RenameRecent(ref, SessionRef{toGroupName, ref.name, ref.agentName});
   page->GetSession().groupName = toGroupName;
   ApplyPageIcon(page);
   // The tab goes under the header of its new group (an empty group goes away).
@@ -3314,9 +3314,7 @@ void MainNotebook::OnSessionCwd(wxCommandEvent &e) {
         SyncWorkspaceSoon();
         // The side bar follows the terminal to its folder.
         const Session &session = page->GetSession();
-        SendPageEvent(wxEVT_PAGE_MOVED,
-                      SessionRef{session.groupName, session.name},
-                      page->GetAccount());
+        SendPageEvent(wxEVT_PAGE_MOVED, session.GetRef(), page->GetAccount());
       }
       break;
     }
@@ -3334,8 +3332,7 @@ void MainNotebook::OnSessionProgram(wxCommandEvent &e) {
       // the page that is showing is reported on purpose, and the activity view
       // removes it when the application is idle (ActivityView::OnIdle()).
       const Session &session = page->GetSession();
-      SendPageEvent(wxEVT_SESSION_PAGE_ACTIVITY,
-                    SessionRef{session.groupName, session.name},
+      SendPageEvent(wxEVT_SESSION_PAGE_ACTIVITY, session.GetRef(),
                     page->GetAccount(), {}, page->GetProgramActivity());
       // Nobody needs a check mark on the page that is showing.
       if (page == GetActiveSessionPage()) {
@@ -3397,36 +3394,31 @@ void MainNotebook::ApplyPageIcon(SessionPage *page) {
 }
 
 void MainNotebook::OnSessionExited(wxCommandEvent &e) {
-  const wxString &sessionName = e.GetString();
-  if (auto *page = FindSessionByName(sessionName)) {
-    const Session &session = page->GetSession();
-    if (session.IsJobRun() && !session.jobName.empty()) {
-      AppendJobLogEntry(JobLogEntry{
-          .event = "end",
-          .job = session.jobName,
-          .session = sessionName,
-          .message =
-              wxString::Format("Job '%s' terminal closed", session.jobName),
-      });
-    }
+  // The event is pending: the page may be gone.
+  const SessionPage *page = FindSessionBySender(e.GetEventObject());
+  CHECK_NOT_NULL_RETURN(page);
+  const Session &session = page->GetSession();
+  if (session.IsJobRun() && !session.jobName.empty()) {
+    AppendJobLogEntry(JobLogEntry{
+        .event = "end",
+        .job = session.jobName,
+        .session = session.name,
+        .message =
+            wxString::Format("Job '%s' terminal closed", session.jobName),
+    });
   }
-
   // Deferred: removing the session (and its now-empty group, if any)
   // synchronously from inside this handler would destroy the page that is
   // sending the event.
-  CallAfter(&MainNotebook::CloseSessionByName, e.GetString());
+  CallAfter(&MainNotebook::CloseSession, session.GetRef());
 }
 
 void MainNotebook::OnSessionCloseRequested(wxCommandEvent &e) {
   // Only the user's "Close session" gets here, not an exit: a tmux session is
   // ended only when the user says so. Deferred: the page sent the event, and
   // the files of its session are asked about first.
-  CallAfter(&MainNotebook::CloseRequestedSession, e.GetString());
-}
-
-void MainNotebook::CloseRequestedSession(const wxString &sessionName) {
-  if (auto *page = FindSessionByName(sessionName)) {
-    StopAndCloseSession(page->GetSession().groupName, sessionName);
+  if (const SessionPage *page = FindSessionBySender(e.GetEventObject())) {
+    CallAfter(&MainNotebook::StopAndCloseSession, page->GetSession().GetRef());
   }
 }
 

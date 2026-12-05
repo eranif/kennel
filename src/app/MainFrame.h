@@ -202,6 +202,13 @@ private:
   // results.
   void OnFindInFiles(wxCommandEvent &e);
   std::vector<GotoItem> CollectGotoItems();
+  // The parts of CollectGotoItems().
+  void CollectActivePageItems(std::vector<GotoItem> &items);
+  void CollectStartReviewItems(SessionPage *page, std::vector<GotoItem> &items);
+  void CollectStopReviewItem(SessionPage *page, std::vector<GotoItem> &items);
+  void CollectSessionItems(std::vector<GotoItem> &items);
+  void CollectFileItems(std::vector<GotoItem> &items);
+  void CollectMenuBarItems(std::vector<GotoItem> &items);
   void CollectMenuItems(wxMenu *menu, const wxString &path,
                         std::vector<GotoItem> &items);
   void RunGotoItem(const GotoItem &item);

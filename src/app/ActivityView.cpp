@@ -14,21 +14,29 @@ wxDEFINE_EVENT(wxEVT_ACTIVITYVIEW_SESSION_SELECTED, SessionPageEvent);
 ActivityView::ActivityView(wxWindow *parent)
     : wxPanel(parent),
       m_spinner([this](const wxBitmapBundle &) { OnSpinnerFrame(); }) {
+  CreateList();
+  BindEvents();
+}
+
+void ActivityView::CreateList() {
   m_list = new wxDataViewListCtrl(this, wxID_ANY, wxDefaultPosition,
                                   wxDefaultSize, wxDV_SINGLE | wxDV_ROW_LINES);
   dv::StylePageView(m_list);
   // The status is the icon only, in a column of a fixed width (flags 0: the
-  // user cannot resize it). The other columns fit their content (see Refill()).
+  // user cannot resize it). The other columns fit their content (FitColumns()).
   m_list->AppendIconTextColumn(wxEmptyString, wxDATAVIEW_CELL_INERT,
                                FromDIP(kStatusColumnWidthDip), wxALIGN_CENTER,
                                0);
   m_list->AppendTextColumn(_("Session"), wxDATAVIEW_CELL_INERT, 140);
+  m_list->AppendTextColumn(_("Agent"), wxDATAVIEW_CELL_INERT, 100);
   m_list->AppendTextColumn(_("Group"), wxDATAVIEW_CELL_INERT, 100);
 
   auto *sizer = new wxBoxSizer(wxVERTICAL);
   sizer->Add(m_list, wxSizerFlags(1).Expand());
   SetSizer(sizer);
+}
 
+void ActivityView::BindEvents() {
   m_list->Bind(wxEVT_DATAVIEW_SELECTION_CHANGED,
                &ActivityView::OnSelectionChanged, this);
   Bind(wxEVT_IDLE, &ActivityView::OnIdle, this);
@@ -138,27 +146,37 @@ wxVariant ActivityView::StatusCell(const Row &row) const {
   return cell;
 }
 
+int ActivityView::Row::GetRank() const {
+  switch (activity) {
+  case PageActivity::Blocked:
+    return 0;
+  case PageActivity::Done:
+    return 1;
+  default:
+    return 2;
+  }
+}
+
 void ActivityView::Refill() {
+  SortRows();
+  // Before the cells: the spinner has its frames when it starts.
+  UpdateSpinner();
+  FillList();
+  FitColumns();
+}
+
+void ActivityView::SortRows() {
   // What needs the user first: Blocked, then Done, then Working.
-  const auto rank = [](PageActivity activity) {
-    switch (activity) {
-    case PageActivity::Blocked:
-      return 0;
-    case PageActivity::Done:
-      return 1;
-    default:
-      return 2;
-    }
-  };
   std::stable_sort(m_rows.begin(), m_rows.end(),
-                   [&rank](const Row &a, const Row &b) {
-                     if (rank(a.activity) != rank(b.activity)) {
-                       return rank(a.activity) < rank(b.activity);
+                   [](const Row &a, const Row &b) {
+                     if (a.GetRank() != b.GetRank()) {
+                       return a.GetRank() < b.GetRank();
                      }
                      return a.serial > b.serial;
                    });
+}
 
-  // Before the cells: the spinner has its frames when it starts.
+void ActivityView::UpdateSpinner() {
   const bool working =
       std::any_of(m_rows.begin(), m_rows.end(), [](const Row &row) {
         return row.activity == PageActivity::Working ||
@@ -169,15 +187,21 @@ void ActivityView::Refill() {
   } else {
     m_spinner.Stop();
   }
+}
 
+void ActivityView::FillList() {
   m_list->DeleteAllItems();
   for (const Row &row : m_rows) {
     wxVector<wxVariant> cells;
     cells.push_back(StatusCell(row));
     cells.push_back(wxVariant(row.ref.name));
+    cells.push_back(wxVariant(row.ref.agentName));
     cells.push_back(wxVariant(row.ref.groupName));
     m_list->AppendItem(cells);
   }
+}
+
+void ActivityView::FitColumns() {
   // The columns fit the rows that are there now.
   for (unsigned int column = kFirstFitColumn; column < m_list->GetColumnCount();
        ++column) {

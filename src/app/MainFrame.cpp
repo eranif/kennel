@@ -1019,51 +1019,67 @@ void MainFrame::CollectMenuItems(wxMenu *menu, const wxString &path,
 
 std::vector<GotoItem> MainFrame::CollectGotoItems() {
   std::vector<GotoItem> items;
-  MainNotebook *book = m_mainView->GetSessionsBook();
+  CollectActivePageItems(items);
+  CollectSessionItems(items);
+  CollectFileItems(items);
+  CollectMenuBarItems(items);
+  return items;
+}
 
-  // What can be done with the page that is showing.
-  if (SessionPage *active = book->GetActiveSessionPage()) {
-    const Session &session = active->GetSession();
-    const SessionRef ref{session.groupName, session.name};
-    GotoItem restart;
-    restart.kind = GotoItem::Kind::Restart;
-    restart.label = active->IsPlainTerminal() ? _("Restart Terminal")
-                                              : _("Restart Session");
-    restart.ref = ref;
-    items.push_back(std::move(restart));
-
-    if (!active->IsPlainTerminal()) {
-      for (const AgentDef &agent : active->GetReviewBuddyChoices()) {
-        GotoItem review;
-        review.kind = GotoItem::Kind::StartReview;
-        review.label =
-            wxString::Format(_("Start Review Buddy with %s"), agent.name);
-        review.ref = ref;
-        review.agentName = agent.name;
-        items.push_back(std::move(review));
-      }
-      if (active->HasReviewBuddy()) {
-        GotoItem stop;
-        stop.kind = GotoItem::Kind::StopReview;
-        stop.label = _("Close Review Buddy");
-        stop.ref = ref;
-        items.push_back(std::move(stop));
-      }
-    }
+void MainFrame::CollectActivePageItems(std::vector<GotoItem> &items) {
+  SessionPage *active = m_mainView->GetSessionsBook()->GetActiveSessionPage();
+  if (active == nullptr) {
+    return;
   }
+  GotoItem restart;
+  restart.kind = GotoItem::Kind::Restart;
+  restart.label =
+      active->IsPlainTerminal() ? _("Restart Terminal") : _("Restart Session");
+  restart.ref = active->GetSession().GetRef();
+  items.push_back(std::move(restart));
+  if (!active->IsPlainTerminal()) {
+    CollectStartReviewItems(active, items);
+    CollectStopReviewItem(active, items);
+  }
+}
 
-  // The open pages.
-  for (SessionPage *page : book->GetSessions()) {
-    const Session &session = page->GetSession();
+void MainFrame::CollectStartReviewItems(SessionPage *page,
+                                        std::vector<GotoItem> &items) {
+  for (const AgentDef &agent : page->GetReviewBuddyChoices()) {
+    GotoItem review;
+    review.kind = GotoItem::Kind::StartReview;
+    review.label =
+        wxString::Format(_("Start Review Buddy with %s"), agent.name);
+    review.ref = page->GetSession().GetRef();
+    review.agentName = agent.name;
+    items.push_back(std::move(review));
+  }
+}
+
+void MainFrame::CollectStopReviewItem(SessionPage *page,
+                                      std::vector<GotoItem> &items) {
+  if (!page->HasReviewBuddy()) {
+    return;
+  }
+  GotoItem stop;
+  stop.kind = GotoItem::Kind::StopReview;
+  stop.label = _("Close Review Buddy");
+  stop.ref = page->GetSession().GetRef();
+  items.push_back(std::move(stop));
+}
+
+void MainFrame::CollectSessionItems(std::vector<GotoItem> &items) {
+  for (SessionPage *page : m_mainView->GetSessionsBook()->GetSessions()) {
     GotoItem item;
     item.kind = GotoItem::Kind::Page;
-    item.label = (page->IsPlainTerminal() ? _("Select Terminal: ")
-                                          : _("Select Session: ")) +
-                 session.name;
-    item.ref = SessionRef{session.groupName, session.name};
+    item.label = page->GetSelectLabel();
+    item.ref = page->GetSession().GetRef();
     items.push_back(std::move(item));
   }
-  for (FilePage *file : book->GetFiles()) {
+}
+
+void MainFrame::CollectFileItems(std::vector<GotoItem> &items) {
+  for (FilePage *file : m_mainView->GetSessionsBook()->GetFiles()) {
     GotoItem item;
     item.kind = GotoItem::Kind::Page;
     item.label = _("Select File: ") +
@@ -1071,22 +1087,24 @@ std::vector<GotoItem> MainFrame::CollectGotoItems() {
     item.ref = SessionRef{kFilesGroupName, file->GetKey()};
     items.push_back(std::move(item));
   }
+}
 
+void MainFrame::CollectMenuBarItems(std::vector<GotoItem> &items) {
   // The menu bar, as it is now: the Edit menu is in it only while a file is
   // showing, so its items are only here then.
-  if (wxMenuBar *menuBar = GetMenuBar()) {
-    for (size_t i = 0; i < menuBar->GetMenuCount(); ++i) {
-      // The review buddy has its own entries above (its menu is made when it
-      // opens).
-      if (m_reviewBuddyMenu &&
-          menuBar->GetMenu(i) == m_reviewBuddyMenu->GetMenu()) {
-        continue;
-      }
-      CollectMenuItems(menuBar->GetMenu(i),
-                       menuBar->GetMenuLabelText(i) + " > ", items);
-    }
+  wxMenuBar *menuBar = GetMenuBar();
+  if (menuBar == nullptr) {
+    return;
   }
-  return items;
+  for (size_t i = 0; i < menuBar->GetMenuCount(); ++i) {
+    // The review buddy has its own entries (its menu is made when it opens).
+    if (m_reviewBuddyMenu &&
+        menuBar->GetMenu(i) == m_reviewBuddyMenu->GetMenu()) {
+      continue;
+    }
+    CollectMenuItems(menuBar->GetMenu(i), menuBar->GetMenuLabelText(i) + " > ",
+                     items);
+  }
 }
 
 void MainFrame::RunGotoItem(const GotoItem &item) {
@@ -1107,20 +1125,17 @@ void MainFrame::RunGotoItem(const GotoItem &item) {
     }
     break;
   case GotoItem::Kind::Restart:
-    if (SessionPage *page =
-            book->FindSession(item.ref.groupName, item.ref.name)) {
+    if (SessionPage *page = book->FindSession(item.ref)) {
       page->CallAfter(&SessionPage::Restart);
     }
     break;
   case GotoItem::Kind::StartReview:
-    if (SessionPage *page =
-            book->FindSession(item.ref.groupName, item.ref.name)) {
+    if (SessionPage *page = book->FindSession(item.ref)) {
       page->StartReviewBuddy(item.agentName);
     }
     break;
   case GotoItem::Kind::StopReview:
-    if (SessionPage *page =
-            book->FindSession(item.ref.groupName, item.ref.name)) {
+    if (SessionPage *page = book->FindSession(item.ref)) {
       page->StopReviewBuddy();
     }
     break;

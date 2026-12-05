@@ -48,6 +48,9 @@ private:
   // Fills the list of folders with the ones used before.
   void PopulateRecentDirs();
   wxString SelectedAgentId() const;
+  // Shows the "name already exists" message when the name, the group and the
+  // agent that are chosen are taken.
+  void UpdateNameError();
   // The separator of the folders of the machine the selected agent runs on:
   // '/' for a remote host or WSL, the one of this machine otherwise.
   wxString GetAgentPathSeparator() const;

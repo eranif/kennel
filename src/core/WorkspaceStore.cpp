@@ -46,10 +46,14 @@ json SessionToJson(const Session &s) {
 }
 
 json SessionRefToJson(const SessionRef &r) {
-  return json{
+  json entry = {
       {"groupName", ToUtf8(r.groupName)},
       {"name", ToUtf8(r.name)},
   };
+  if (!r.agentName.empty()) { // A file has none
+    entry["agentName"] = ToUtf8(r.agentName);
+  }
+  return entry;
 }
 
 json FileToJson(const SessionFile &f) {
@@ -136,6 +140,7 @@ SessionRef ParseSessionRef(const json &j) {
   SessionRef r;
   r.groupName = GetStr(j, "groupName", _("Default"));
   r.name = GetStr(j, "name");
+  r.agentName = GetStr(j, "agentName");
   return r;
 }
 
@@ -205,6 +210,7 @@ Workspace ParseWorkspace(const json &root) {
       }
     }
   }
+  ws.CompleteRefs();
   return ws;
 }
 

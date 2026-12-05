@@ -6,6 +6,36 @@
 #include "core/TmuxClient.h"
 #include "core/WslPath.h"
 
+ClientKind Session::GetClientKind(const AdapterRegistry &agents) const {
+  const AgentDef *agent = plainTerminal ? nullptr : agents.FindAgent(agentName);
+  return agent != nullptr ? ClientKindOf(agent->executable)
+                          : ClientKind::Unknown;
+}
+
+void Workspace::CompleteRefs() {
+  for (SessionRef &ref : recentSessions) {
+    CompleteRef(ref);
+  }
+  for (SessionRef &ref : tabOrder) {
+    CompleteRef(ref);
+  }
+  for (SessionFile &file : files) {
+    CompleteRef(file.owner);
+  }
+}
+
+void Workspace::CompleteRef(SessionRef &ref) const {
+  if (!ref.agentName.empty()) {
+    return;
+  }
+  for (const Session &session : sessions) {
+    if (session.groupName == ref.groupName && session.name == ref.name) {
+      ref.agentName = session.agentName;
+      return;
+    }
+  }
+}
+
 tmux::Server Session::GetTmuxServer() const {
   return plainTerminal || agentName.empty() ? tmux::Server::kTerminal
                                             : tmux::Server::kAgent;

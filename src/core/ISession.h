@@ -19,6 +19,7 @@ public:
   virtual Account GetAccount() const = 0;
   virtual wxString GetSessionName() const = 0;
   virtual wxString GetGroupName() const = 0;
+  virtual wxString GetAgentName() const = 0;
   // A terminal with no agent.
   virtual bool IsPlainTerminal() const = 0;
   // Tells this session from every other one, for as long as it lives: it is
@@ -32,9 +33,10 @@ public:
     return SessionRef{
         .groupName = GetGroupName(),
         .name = GetSessionName(),
+        .agentName = GetAgentName(),
     };
   }
-  
+
   // Return the selected text, or nullopt of no selection exist.
   virtual std::optional<wxString> GetSelectedText() const = 0;
 };

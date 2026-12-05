@@ -964,7 +964,7 @@ void SessionPage::OnTmuxClose(wxCommandEvent &) {
   // machine and closes the tab (an exit does not stop the tmux session).
   m_waitingForTmux = false;
   wxCommandEvent event{wxEVT_SESSION_CLOSE_REQUESTED};
-  event.SetString(m_session.name);
+  event.SetEventObject(this);
   Notify(event);
 }
 
@@ -1284,7 +1284,7 @@ void SessionPage::SetStatus(SessionStatus status) {
     PromptFileRemover::Get().Remove(m_session.promptFile);
     m_session.promptFile = PromptFile{};
     wxCommandEvent e{wxEVT_SESSION_EXITED};
-    e.SetString(m_session.name);
+    e.SetEventObject(this);
     Notify(e);
     break;
   }
@@ -1515,10 +1515,10 @@ bool SessionPage::CanToggleTerminalPane() const {
 }
 
 void SessionPage::Notify(wxCommandEvent &event) {
-  // The main notebook goes by the name of the session (the page is a page of
-  // the notebook of its host, and the event is not sent to a parent). A page in
-  // a terminal pane (Clone()) has the name of its session, and is no page of
-  // the notebook: what it says is not for the notebook.
+  // The main notebook goes by the sender (the page is a page of the notebook
+  // of its host, and the event is not sent to a parent). A page in a terminal
+  // pane (Clone()) is no page of the notebook: what it says is not for the
+  // notebook.
   if (m_isTerminalPane) {
     NotifyTerminalPaneEnd(event.GetEventType());
     return;
@@ -2199,4 +2199,14 @@ void SessionPage::OnSearchBarClose(wxCommandEvent &event) {
     terminal->ClearUserSelection();
   }
   SetFocus();
+}
+
+wxString SessionPage::GetSelectLabel() const {
+  const SessionRef ref = GetSession().GetRef();
+  if (IsPlainTerminal()) {
+    return _("Select Terminal: ") + ref.name;
+  }
+  // Sessions of different agents can have the same name, even in one group.
+  return _("Select Session: ") + ref.name + " (" + ref.groupName + " / " +
+         ref.agentName + ")";
 }

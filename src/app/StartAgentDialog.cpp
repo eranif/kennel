@@ -43,6 +43,7 @@ StartAgentDialog::StartAgentDialog(wxWindow *parent)
   m_choiceClients->Bind(wxEVT_CHOICE, [this](wxCommandEvent &event) {
     event.Skip();
     UpdateTmuxChoice();
+    UpdateNameError();
   });
   UpdateTmuxChoice();
   // Typing the name of the Terminals or Files container is not possible: the
@@ -55,6 +56,7 @@ StartAgentDialog::StartAgentDialog(wxWindow *parent)
       return;
     }
     m_lastGroupText = text;
+    UpdateNameError();
     event.Skip();
   });
   GetSizer()->Fit(this);
@@ -146,7 +148,7 @@ void StartAgentDialog::OnOkUI(wxUpdateUIEvent &event) {
   name.Trim().Trim(false);
   event.Enable(!name.IsEmpty() &&
                !GetMainFrame()->GetMainView()->GetSessionsBook()->IsNameExist(
-                   name, MakeGroupName()));
+                   name, MakeGroupName(), SelectedAgentId()));
 }
 
 wxString StartAgentDialog::MakeGroupName() const {
@@ -236,20 +238,21 @@ void StartAgentDialog::UpdateTmuxChoice() {
 
 void StartAgentDialog::OnNameUpdated(wxCommandEvent &event) {
   wxUnusedVar(event);
+  UpdateNameError();
+}
+
+void StartAgentDialog::UpdateNameError() {
   wxString name = m_textCtrlName->GetValue();
   name.Trim().Trim(false);
-  if (GetMainFrame()->GetMainView()->GetSessionsBook()->IsNameExist(
-          name, MakeGroupName())) {
-    if (!m_staticTextErrorMessage->IsShown()) {
-      m_staticTextErrorMessage->Show();
-      GetSizer()->Fit(this);
-      GetSizer()->Layout();
-    }
-  } else if (m_staticTextErrorMessage->IsShown()) {
-    m_staticTextErrorMessage->Hide();
-    GetSizer()->Fit(this);
-    GetSizer()->Layout();
+  const bool taken =
+      GetMainFrame()->GetMainView()->GetSessionsBook()->IsNameExist(
+          name, MakeGroupName(), SelectedAgentId());
+  if (m_staticTextErrorMessage->IsShown() == taken) {
+    return;
   }
+  m_staticTextErrorMessage->Show(taken);
+  GetSizer()->Fit(this);
+  GetSizer()->Layout();
 }
 
 void StartAgentDialog::OnBrowseWD(wxCommandEvent &event) {

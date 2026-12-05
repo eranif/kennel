@@ -22,7 +22,7 @@ void MainNotebook::ShowPageMenu(wxWindow *page, wxWindow *on) {
 
 void MainNotebook::ShowSessionMenu(SessionPage *page, wxWindow *on) {
   CHECK_NOT_NULL_RETURN(page);
-  const wxString sessionName = page->GetSession().name;
+  const SessionRef ref = page->GetSession().GetRef();
   const wxString currentGroupName = page->GetSession().groupName;
 
   wxMenu menu;
@@ -30,11 +30,10 @@ void MainNotebook::ShowSessionMenu(SessionPage *page, wxWindow *on) {
               _("Close Session"));
   menu.Bind(
       wxEVT_MENU,
-      [currentGroupName, sessionName, this](wxCommandEvent &) {
+      [ref, this](wxCommandEvent &) {
         // Deferred: see RemovePage. Like the close button of the tab: an agent
         // session offers to archive (a terminal just closes).
-        CallAfter(&MainNotebook::CloseOrArchiveSession, currentGroupName,
-                  sessionName);
+        CallAfter(&MainNotebook::CloseOrArchiveSession, ref);
       },
       XRCID("session-group-close-session"));
 
@@ -75,10 +74,9 @@ void MainNotebook::ShowSessionMenu(SessionPage *page, wxWindow *on) {
                 _("Close the session and keep it in the archive"));
     menu.Bind(
         wxEVT_MENU,
-        [currentGroupName, sessionName, this](wxCommandEvent &) {
+        [ref, this](wxCommandEvent &) {
           // Deferred: see RemovePage.
-          CallAfter(&MainNotebook::ArchiveSession, currentGroupName,
-                    sessionName);
+          CallAfter(&MainNotebook::ArchiveSession, ref);
         },
         XRCID("archive-session"));
     menu.AppendSeparator();
@@ -99,10 +97,10 @@ void MainNotebook::ShowSessionMenu(SessionPage *page, wxWindow *on) {
                          wxString::Format(_("Move to group: %s"), groupName));
         moveMenu->Bind(
             wxEVT_MENU,
-            [groupName, sessionName, currentGroupName, this](wxCommandEvent &) {
+            [groupName, ref, this](wxCommandEvent &) {
               // Deferred: see RemovePage.
-              CallAfter([this, sessionName, currentGroupName, groupName] {
-                MoveSessionToGroup(sessionName, currentGroupName, groupName);
+              CallAfter([this, ref, groupName] {
+                MoveSessionToGroup(ref, groupName);
               });
             },
             id);
@@ -112,15 +110,14 @@ void MainNotebook::ShowSessionMenu(SessionPage *page, wxWindow *on) {
     moveMenu->Append(XRCID("create-new-group"), _("New Group..."));
     moveMenu->Bind(
         wxEVT_MENU,
-        [sessionName, currentGroupName, this](wxCommandEvent &) {
+        [ref, currentGroupName, this](wxCommandEvent &) {
           wxString newGroup = ::wxGetTextFromUser(_("New Group Name"), "Kennel",
                                                   wxEmptyString, this);
           if (newGroup.empty() || newGroup == currentGroupName)
             return;
           // Deferred: see RemovePage.
-          CallAfter([this, sessionName, currentGroupName, newGroup] {
-            MoveSessionToGroup(sessionName, currentGroupName, newGroup);
-          });
+          CallAfter(
+              [this, ref, newGroup] { MoveSessionToGroup(ref, newGroup); });
         },
         XRCID("create-new-group"));
     menu.AppendSubMenu(moveMenu, _("Move To Group"));
@@ -132,12 +129,12 @@ void MainNotebook::ShowSessionMenu(SessionPage *page, wxWindow *on) {
                 _("End the tmux session and close the tab"));
     menu.Bind(
         wxEVT_MENU,
-        [sessionName, currentGroupName, this](wxCommandEvent &) {
+        [ref, this](wxCommandEvent &) {
           // Deferred: see RemovePage. No question about archiving: the tmux
           // session is ended, so there is nothing to keep.
-          CallAfter([this, sessionName, currentGroupName] {
+          CallAfter([this, ref] {
             // The files first: the user may say Cancel, and tmux stays.
-            StopAndCloseSession(currentGroupName, sessionName);
+            StopAndCloseSession(ref);
           });
         },
         XRCID("tmux-kill"));
