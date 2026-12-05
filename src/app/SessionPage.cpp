@@ -874,9 +874,7 @@ bool SessionPage::SendPrompt(const wxString &text) {
     return false;
   }
   m_terminal->SendInput(text.ToStdString(wxConvUTF8));
-  // In most agents the text after a paste is a new line until the paste is
-  // done: Enter comes a little later (as Review Buddy does).
-  m_promptEnterTimer.StartOnce(kPromptEnterDelayMs);
+  m_promptEnterTimer.StartOnce(m_agent->GetPromptEnterDelayMs());
   return true;
 }
 
@@ -891,11 +889,17 @@ void SessionPage::StartHandoff() {
     return;
   }
   m_handoff = std::make_unique<SessionHandoff>(
-      HandoffPlace(*m_agent, m_session.workingDir), m_terminal);
+      HandoffPlace(*m_agent, m_session.workingDir), m_terminal,
+      m_agent->GetPromptEnterDelayMs());
   m_handoff->Bind(wxEVT_SESSION_SUMMARY_READY, &SessionPage::OnHandoffReady,
                   this);
   m_handoff->Bind(wxEVT_SESSION_SUMMARY_FAILED, &SessionPage::OnHandoffFailed,
                   this);
+  ShowHandoffNotice();
+  m_handoff->Begin();
+}
+
+void SessionPage::ShowHandoffNotice() {
   // The message, with its Cancel button only.
   for (const int id :
        {static_cast<int>(ID_TMUX_DOWNLOAD), static_cast<int>(ID_TMUX_CLOSE)}) {
@@ -909,7 +913,6 @@ void SessionPage::StartHandoff() {
   m_infoBar->ShowMessage(
       _("The agent writes a summary of this session for a new one..."),
       wxICON_INFORMATION);
-  m_handoff->Begin();
 }
 
 void SessionPage::OnHandoffReady(wxCommandEvent &event) {
@@ -1946,9 +1949,6 @@ void SessionPage::LaunchReviewBuddy(const AgentDef &reviewer) {
       !m_agent) {
     return;
   }
-  KLOG_DEBUG() << "Launching review buddy '" << reviewer.name << "' for '"
-               << m_session.name << "'";
-
   // The folder as Kennel reaches it (it reads and writes the review files).
   const wxString hostDir = HostWorkingDir();
   if (hostDir.empty() && !m_agent->IsRemote()) {
@@ -1959,19 +1959,34 @@ void SessionPage::LaunchReviewBuddy(const AgentDef &reviewer) {
   // The reviewer's pane opens when the first request is ready (it is written
   // first, possibly over SSH): the agent reads it as soon as it starts.
   ClearNotice(); // The message about an earlier review
-  m_review = std::make_unique<ReviewBuddy>(
-      ReviewBuddy::Target{hostDir, m_agent->remoteHost, m_agent->remoteUser,
-                          m_session.name},
-      m_terminal,
-      [this, reviewer](const wxString &prompt, const wxString &folder) {
-        return StartReviewer(reviewer, prompt, folder);
-      },
-      [this](wxTerminalViewCtrl *terminal) { FocusTerminal(terminal); });
+  CreateReviewBuddy(reviewer, hostDir);
   m_review->SetEventTarget(this);
   // Before Begin(): it gets the first event. It shows the review in the header
   // of the agent's terminal until the review buddy is closed.
   m_reviewHeader = std::make_unique<ReviewBuddyHeader>(m_terminal, this);
   m_review->Begin();
+}
+
+ReviewBuddy::Target
+SessionPage::MakeReviewTarget(const AgentDef &reviewer,
+                              const wxString &hostDir) const {
+  ReviewBuddy::Target target{hostDir, m_agent->remoteHost, m_agent->remoteUser,
+                             m_session.name};
+  target.mainEnterDelayMs = m_agent->GetPromptEnterDelayMs();
+  target.reviewerEnterDelayMs = reviewer.GetPromptEnterDelayMs();
+  return target;
+}
+
+void SessionPage::CreateReviewBuddy(const AgentDef &reviewer,
+                                    const wxString &hostDir) {
+  KLOG_DEBUG() << "Launching review buddy '" << reviewer.name << "' for '"
+               << m_session.name << "'";
+  m_review = std::make_unique<ReviewBuddy>(
+      MakeReviewTarget(reviewer, hostDir), m_terminal,
+      [this, reviewer](const wxString &prompt, const wxString &folder) {
+        return StartReviewer(reviewer, prompt, folder);
+      },
+      [this](wxTerminalViewCtrl *terminal) { FocusTerminal(terminal); });
 }
 
 wxTerminalViewCtrl *SessionPage::StartReviewer(const AgentDef &reviewer,

@@ -76,9 +76,10 @@ wxDECLARE_EVENT(wxEVT_SESSION_SUMMARY_FAILED, wxCommandEvent);
 // HandoffDelivery.
 class SessionHandoff : public wxEvtHandler {
 public:
-  // `source`: the folder of the session that writes the summary, and
-  // `terminal` its agent.
-  SessionHandoff(const HandoffPlace &source, wxTerminalViewCtrl *terminal);
+  // `source`: the folder of the session that writes the summary, `terminal`
+  // its agent, and `enterDelayMs` as AgentDef::GetPromptEnterDelayMs().
+  SessionHandoff(const HandoffPlace &source, wxTerminalViewCtrl *terminal,
+                 int enterDelayMs);
   // A handoff that did not end yet stops (see Stop()): the owner deletes it on
   // a cancel, a restart of the terminal, or when the page goes.
   ~SessionHandoff() override;
@@ -111,6 +112,7 @@ private:
 
   HandoffPlace m_source;
   wxTerminalViewCtrl *m_terminal{nullptr}; // Of the owner page
+  int m_enterDelayMs;                      // From the typed prompt to Enter
   wxString m_id;
   wxDateTime m_deadline;
   wxTimer m_enterTimer;

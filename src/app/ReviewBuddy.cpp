@@ -20,9 +20,6 @@
 namespace {
 constexpr int kLocalPollMs = 1000;
 constexpr int kRemotePollMs = 4000;
-// The delay between typing a line and pressing Enter: some TUIs take text and
-// Enter that arrive together as one paste, and do not submit it.
-constexpr int kEnterDelayMs = 400;
 constexpr int kMaxRemoteErrors = 5;
 
 wxString JoinPath(const wxString &dir, const wxString &name) {
@@ -425,7 +422,8 @@ void ReviewBuddy::PasteLine(wxTerminalViewCtrl *terminal,
   }
   terminal->SendInput(line.ToStdString(wxConvUTF8));
   m_enterTarget = terminal;
-  m_enterTimer.StartOnce(kEnterDelayMs);
+  m_enterTimer.StartOnce(terminal == m_main ? m_target.mainEnterDelayMs
+                                            : m_target.reviewerEnterDelayMs);
   // This agent is the active one now.
   if (m_focusTerminal) {
     m_focusTerminal(terminal);

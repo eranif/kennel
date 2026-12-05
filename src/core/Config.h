@@ -51,6 +51,9 @@ struct AgentDef {
   inline bool IsRemote() const { return !remoteHost.empty(); }
   inline bool IsWSL() const { return loginShell.Contains(R"(wsl.exe)"); }
   inline bool IsBash() const { return loginShell.Contains("bash"); }
+  // How long to wait before Enter, after a prompt was typed into this agent:
+  // text and Enter that arrive together are a paste, where Enter is a new line.
+  int GetPromptEnterDelayMs() const;
 };
 
 // ---------------------------------------------------------------------------

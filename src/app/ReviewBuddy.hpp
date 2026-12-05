@@ -29,6 +29,9 @@ public:
     wxString remoteHost; // Empty: the files are local
     wxString remoteUser;
     wxString sessionName; // For the notifications
+    // AgentDef::GetPromptEnterDelayMs() of the two agents.
+    int mainEnterDelayMs{0};
+    int reviewerEnterDelayMs{0};
   };
 
   // Starts the reviewer's agent with `prompt` as its first message and returns

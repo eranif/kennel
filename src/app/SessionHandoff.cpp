@@ -25,9 +25,6 @@ namespace {
 // id of the delivery (HandoffDelivery::m_fileName).
 const wxString kHandoffRoot = ".kennel/handoff";
 const wxString kTargetSummaryPattern = "kennel-handoff-*.md";
-// The text after a paste is a new line in most agents until the paste is done:
-// Enter comes a little later (as Review Buddy does).
-constexpr int kEnterDelayMs = 400;
 constexpr int kLocalPollMs = 1000;
 constexpr int kRemotePollMs = 3000;
 // How long the agent has to write the summary.
@@ -134,8 +131,8 @@ void HandoffPlace::AddGitExclude(const wxString &pattern) const {
 // ---------------------------------------------------------------------------
 
 SessionHandoff::SessionHandoff(const HandoffPlace &source,
-                               wxTerminalViewCtrl *terminal)
-    : m_source(source), m_terminal(terminal),
+                               wxTerminalViewCtrl *terminal, int enterDelayMs)
+    : m_source(source), m_terminal(terminal), m_enterDelayMs(enterDelayMs),
       m_id(wxDateTime::UNow().Format("%Y%m%d-%H%M%S-%l")) {
   m_enterTimer.SetOwner(this);
   Bind(wxEVT_TIMER, &SessionHandoff::OnEnterTimer, this, m_enterTimer.GetId());
@@ -224,7 +221,7 @@ void SessionHandoff::SendPrompt() {
   m_deadline = wxDateTime::Now() + wxTimeSpan::Minutes(kTimeoutMinutes);
   m_promptSent = true;
   m_terminal->SendInput(GetPrompt().ToStdString(wxConvUTF8));
-  m_enterTimer.StartOnce(kEnterDelayMs);
+  m_enterTimer.StartOnce(m_enterDelayMs);
   m_pollTimer.Start(m_source.IsRemote() ? kRemotePollMs : kLocalPollMs);
 }
 

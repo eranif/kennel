@@ -3,6 +3,7 @@
 #include "UI.hpp"
 #include "app/AcceleratorInterceptor.h"
 #include "app/AsyncGuard.hpp"
+#include "app/ReviewBuddy.hpp"
 #include "app/ReviewBuddyEvent.hpp"
 #include "app/SearchablePage.hpp"
 #include "app/SessionHandoff.hpp"
@@ -32,7 +33,6 @@ class wxTerminalEvent;
 class wxSplitterWindow;
 class wxPanel;
 class wxContextMenuEvent;
-class ReviewBuddy;
 class ReviewBuddyHeader;
 class SearchBar;
 class wxAuiToolBar;
@@ -431,7 +431,13 @@ private:
   wxString HostWorkingDir() const;
   // Looks again when the answer may have changed; see the definition.
   void RefreshGitState();
+  // The bar over the terminal while StartHandoff() waits, with Cancel.
+  void ShowHandoffNotice();
   void LaunchReviewBuddy(const AgentDef &reviewer);
+  // The steps of LaunchReviewBuddy().
+  void CreateReviewBuddy(const AgentDef &reviewer, const wxString &hostDir);
+  ReviewBuddy::Target MakeReviewTarget(const AgentDef &reviewer,
+                                       const wxString &hostDir) const;
   // Opens the reviewer's pane and starts its agent with `prompt` as the first
   // message. Called by ReviewBuddy once the request file is written.
   // The agent runs in `folder`, relative to the working dir.
@@ -493,7 +499,6 @@ private:
   // The handoff that waits for the summary (see StartHandoff()).
   std::unique_ptr<SessionHandoff> m_handoff;
   // Enter after the text of SendPrompt().
-  static constexpr int kPromptEnterDelayMs = 400;
   wxTimer m_promptEnterTimer;
   std::unique_ptr<ReviewBuddyHeader> m_reviewHeader;
   GitState m_gitState{GitState::Unknown};
