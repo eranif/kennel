@@ -4,7 +4,7 @@
 
 ### An IDE for the new AI era
 
-**Organize agent sessions, code, and tools across local, WSL, and remote environments.**
+**Give a coding agent a task. Review what it builds, refine it together, and move on to the next one.**
 
 | Platform | Download |
 |---|---|
@@ -22,19 +22,25 @@
 
 ---
 
-## Overview
+## From Editing Files to Reviewing Changes
 
-AI agents increasingly contribute to day-to-day software development. That shifts the work toward
-starting agents, following their progress, reviewing their changes, and resolving what remains.
-Teams often run several agents at once across different tasks, repositories, and machines.
+Traditional IDEs organize work around a project and the files you're editing. With coding agents,
+the task becomes the starting point. You describe what needs to change, the agent writes a first
+pass, and you review the result in the context of the codebase.
 
-Traditional IDEs center on a single project with an editor and a terminal. **Kennel centers the
-session and the agent.**
+Kennel gives each task its own **session**, with the agent conversation, files, terminal, search,
+code navigation, and Git tools together. A session can run an agent or a plain shell locally, in
+WSL, or on a remote machine over SSH. When you switch tasks, the tools follow you to the right
+folder and machine.
 
-Kennel organizes work into **sessions**. A session is an AI agent—or a plain shell—working in a
-folder locally, in WSL, or on a remote machine. Each session brings together its agent, files,
-source control, code navigation, and search. Run as many sessions as you need side by side in one
-window.
+## The Development Cycle in Kennel
+
+1. **Give the agent a task.** Describe the change and let the agent implement it. Follow its
+   progress and step in when it needs a decision.
+2. **Review and refine the code.** Inspect the diff, jump to the relevant files, and run checks in
+   the session terminal. Make edits yourself or ask the agent for another pass.
+3. **Commit and move on.** Once you're satisfied, stage and commit the change. Pick up another
+   session with its conversation and open files in place.
 
 ---
 
@@ -57,7 +63,7 @@ window.
 
 ---
 
-## Features
+## Tools for Every Step of the Cycle
 
 ### Works with AI command-line agents
 
@@ -65,23 +71,22 @@ Kennel discovers **Claude Code**, **OpenAI Codex**, **Kiro CLI**, and **OpenCode
 in WSL, and on remote machines when it first starts. It can also be configured for other
 command-line tools.
 
-### Monitor agent activity
+### Run tasks in parallel
 
-Kennel tracks the state of all agents so you can quickly see which are working, finished, or waiting
-for input, even when their sessions are not visible.
+Keep multiple agent sessions in one window and see which agents are working, finished, or waiting
+for your input, even when their sessions are not visible.
 
 ### A terminal and more for every session
 
 An agent session can open a terminal below it, on the agent's machine and in its folder. You
 can duplicate a session with a summary of its work, or broadcast one message to several agents.
 
-### Review Buddy
+### Get a second pass with Review Buddy
 
-**Review Buddy** starts a reviewer agent beside your session. It reviews the changes, the original
-agent addresses the findings, and the cycle continues until the work is clean. You can follow the
-review and stop it at any time.
+**Review Buddy** starts a second agent to review the diff and send findings back to the coding
+agent. Follow the review and stop it whenever you're ready to take over.
 
-### An advanced editor
+### Read and edit in context
 
 Read, review, and refine agent-generated code in an editor with syntax highlighting, multiple
 carets, bookmarks, word and brace highlighting, indentation guides, per-file indentation detection,
@@ -102,10 +107,10 @@ locally, in WSL, and on remote machines; Go and Python work on local files.
 - **Find in Files** searches the workspace quickly, wherever it is hosted.
 - A page switcher returns you to recently used pages.
 
-### Integrated source control
+### Review the diff and commit
 
-Check workspace status, view diffs, stage, commit, push, pull, inspect history, and view file blame
-for local, WSL, and remote repositories.
+See what changed, inspect history and file blame, and stage and commit when you're satisfied.
+Push and pull from the same Git view for local, WSL, and remote repositories.
 
 ### A fast terminal
 
@@ -137,8 +142,9 @@ Choose color themes and fonts, arrange the window and tabs, and tailor the edito
    remote machines. Each discovered agent receives a toolbar button.
 3. **Start a session.** Press **`Ctrl`+`T`** (**`Cmd`+`T`** on macOS), choose an agent, give the
    session a name, and choose its folder: locally, in WSL, or on a remote machine.
-4. **Work with the agent.** Use its terminal, click a file path in its output, or use the file
-   explorer to open the file in the same session. Start additional sessions as needed.
+4. **Give the agent a task and review its work.** Open files directly from the agent's output or
+   the session's file explorer. Inspect the diff, run checks, and refine the change before you
+   commit.
 
 ---
 
