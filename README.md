@@ -8,8 +8,8 @@
 
 | Platform | Download |
 |---|---|
-| **macOS** (Apple Silicon) | **[kennel-macOS_26.5.2_arm64.zip](https://github.com/eranif/kennel/releases/download/2.0.0/kennel-macOS_26.5.2_arm64.zip)** |
-| **Windows 11** | **[kennel-2.0.0-amd64-installer.exe](https://github.com/eranif/kennel/releases/download/2.0.0/kennel-2.0.0-amd64-installer.exe)** |
+| **macOS** (Apple Silicon) | **[kennel-macOS_26.5.2_arm64.zip](https://github.com/eranif/kennel/releases/download/3.0.0/kennel-macOS_26.5.2_arm64.zip)** |
+| **Windows 11** | **[kennel-3.0.0-amd64-installer.exe](https://github.com/eranif/kennel/releases/download/3.0.0/kennel-3.0.0-amd64-installer.exe)** |
 | **Linux** | [Build from source](BUILDING.md) |
 
 ![Version](https://img.shields.io/badge/version-3.0.0-blue)
