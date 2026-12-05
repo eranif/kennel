@@ -2,6 +2,10 @@
 
 # Kennel
 
+![Version](https://img.shields.io/badge/version-3.0.0-blue)
+![License](https://img.shields.io/badge/license-BSD--3--Clause-green)
+![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-informational)
+
 ### An IDE for the new AI era
 
 **Give a coding agent a task. Review what it builds, refine it together, and move on to the next one.**
@@ -12,11 +16,13 @@
 | **Windows 11** | **[kennel-3.0.0-amd64-installer.exe](https://github.com/eranif/kennel/releases/download/3.0.0/kennel-3.0.0-amd64-installer.exe)** |
 | **Linux** | [Build from source](BUILDING.md) |
 
-**[▶ Watch the Kennel 3.0 promo video](https://eranif.github.io/kennel/)**
+<p align="center">
+  <a href="https://eranif.github.io/kennel/#demo">
+    <img src="media/screenshots/kennel-promo-preview.png" alt="Watch the Kennel 3.0 promo video. Kennel is shown with an agent session, file explorer, Git, and activity panels.">
+  </a>
+</p>
 
-![Version](https://img.shields.io/badge/version-3.0.0-blue)
-![License](https://img.shields.io/badge/license-BSD--3--Clause-green)
-![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-informational)
+**[▶ Watch the Kennel 3.0 promo video](https://eranif.github.io/kennel/#demo)**
 
 </div>
 
