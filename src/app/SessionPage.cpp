@@ -519,7 +519,6 @@ void SessionPage::AddToPane(wxPanel *pane, wxTerminalViewCtrl *terminal) {
 void SessionPage::ConfigureTerminal(wxTerminalViewCtrl *terminal,
                                     const AgentDef *agent) {
   // Only Codex asks for the native Shift+Enter (a new line in its prompt).
-  terminal->UseWindowsShiftEnter(agent != nullptr && agent->IsCodex());
   terminal->Bind(wxEVT_TERMINAL_TEXT_LINK, &SessionPage::OnTerminalLink, this);
   // Bound after the terminal's own handler, so it runs first; it does not call
   // Skip(), which keeps the terminal's Copy / Paste / Clear menu from showing.

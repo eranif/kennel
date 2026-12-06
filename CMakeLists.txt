@@ -24,7 +24,7 @@ include(FetchContent)
 FetchContent_Declare(
   wxTerminalEmulator
   GIT_REPOSITORY https://github.com/eranif/wxTerminalEmulator.git
-  GIT_TAG 16cb04fbb79261a450c96333be9e09523ae073c8)
+  GIT_TAG cc2b648c501dc184952602535cfb5a95d7bcdf85)
 
 set(BUILD_WXTERMINAL_DEMO
     OFF
