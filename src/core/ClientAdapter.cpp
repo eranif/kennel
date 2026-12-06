@@ -75,10 +75,14 @@ ClientKind ClientKindOf(const wxString &executable) {
   return ClientKind::Unknown;
 }
 
+bool AgentDef::IsCodex() const {
+  return ClientKindOf(executable) == ClientKind::Codex;
+}
+
 int AgentDef::GetPromptEnterDelayMs() const {
   // Codex takes the typed text as a paste for longer than the others: it times
   // the keys as it handles them, not as they arrive.
-  return ClientKindOf(executable) == ClientKind::Codex ? 1500 : 400;
+  return IsCodex() ? 1500 : 400;
 }
 
 void ApplyClientDefaults(AgentDef &agent) {

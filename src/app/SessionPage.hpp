@@ -264,8 +264,8 @@ private:
   void DeletePromptFile();
   void EndHandoff();
   // Everything both terminals need once they exist: theme, scrollback, links,
-  // the context menu.
-  void ConfigureTerminal(wxTerminalViewCtrl *terminal);
+  // the context menu, and the keys of `agent` (null: a plain terminal).
+  void ConfigureTerminal(wxTerminalViewCtrl *terminal, const AgentDef *agent);
   // Gives `terminal` the keyboard focus, but only when the user is working in
   // this session: not when another page is showing, not when the focus is
   // elsewhere in the application (the list of the sessions, a dialog, ...), and

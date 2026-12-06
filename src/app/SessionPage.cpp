@@ -384,7 +384,7 @@ void SessionPage::CreateTerminal() {
       std::make_unique<AcceleratorInterceptor>(m_terminal);
   GetSizer()->Layout();
   BindTerminalEvents();
-  ConfigureTerminal(m_terminal);
+  ConfigureTerminal(m_terminal, m_agent ? &*m_agent : nullptr);
   // After the theme (the text colour follows the background) and before the
   // terminal starts, so the program gets the right number of rows.
   UpdateHeader();
@@ -516,7 +516,10 @@ void SessionPage::AddToPane(wxPanel *pane, wxTerminalViewCtrl *terminal) {
   terminal->ShowProgressBar(true);
 }
 
-void SessionPage::ConfigureTerminal(wxTerminalViewCtrl *terminal) {
+void SessionPage::ConfigureTerminal(wxTerminalViewCtrl *terminal,
+                                    const AgentDef *agent) {
+  // Only Codex asks for the native Shift+Enter (a new line in its prompt).
+  terminal->UseWindowsShiftEnter(agent != nullptr && agent->IsCodex());
   terminal->Bind(wxEVT_TERMINAL_TEXT_LINK, &SessionPage::OnTerminalLink, this);
   // Bound after the terminal's own handler, so it runs first; it does not call
   // Skip(), which keeps the terminal's Copy / Paste / Clear menu from showing.
@@ -1844,7 +1847,7 @@ wxTerminalViewCtrl *SessionPage::StartReviewer(const AgentDef &reviewer,
   m_reviewAcceleratorInterceptor =
       std::make_unique<AcceleratorInterceptor>(m_reviewTerminal);
   SendReviewerCommands(reviewer, options.workingDir, prompt);
-  ConfigureTerminal(m_reviewTerminal);
+  ConfigureTerminal(m_reviewTerminal, &reviewer);
   BindReviewerEvents();
   ShowReviewerPane(reviewer.name);
   m_reviewTerminal->EnsureStarted();
