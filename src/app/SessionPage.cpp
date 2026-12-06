@@ -11,6 +11,7 @@
 #include "app/ReviewBuddyHeader.hpp"
 #include "app/SearchBar.hpp"
 #include "app/SessionHost.hpp"
+#include "app/SessionPageHelpers.h"
 #include "app/TerminalManager.hpp"
 #include "core/AdapterRegistry.h"
 #include "core/AppManager.h"
@@ -46,7 +47,6 @@
 #include <algorithm>
 #include <thread>
 
-#include <cstring>
 #include <map>
 #include <optional>
 #include <wx/choicdlg.h>
@@ -69,170 +69,11 @@ const int kIdResend = XRCID("review-buddy-resend");
 const int kIdStop = XRCID("review-buddy-stop");
 const int kIdOpen = XRCID("review-buddy-open");
 const int kIdClose = XRCID("review-buddy-close");
-
-// Whether `path` is absolute on the machine Kennel runs on: "C:\x", "C:/x" or
-// "\\server\share" on Windows, "/x" elsewhere. A "/x" path on Windows belongs
-// to another machine (a Linux host reached with ssh, say).
-bool IsAbsoluteLocalPath(const wxString &path) {
-#ifdef __WXMSW__
-  if (path.length() >= 3 && wxIsalpha(path[0]) && path[1] == ':' &&
-      (path[2] == '\\' || path[2] == '/')) {
-    return true;
-  }
-  return path.StartsWith("\\\\") || path.StartsWith("//");
-#else
-  return path.StartsWith("/");
-#endif
-}
-
-// A path of an msys2 / Git Bash shell ("/c/Users/x") as a Windows path
-// ("C:/Users/x"). Other paths are returned as they are. It assumes an msys
-// shell: a Linux path of an ssh shell with a one-letter top folder ("/d/x") is
-// mapped to the wrong drive.
-wxString MsysToWindowsPath(const wxString &path) {
-#ifdef __WXMSW__
-  if (path.length() >= 2 && path[0] == '/' && wxIsalpha(path[1]) &&
-      (path.length() == 2 || path[2] == '/')) {
-    return wxString(static_cast<wxChar>(wxToupper(path[1]))) + ":" +
-           (path.length() == 2 ? wxString("/") : path.Mid(2));
-  }
-#endif
-  return path;
-}
-
-// `base` (absolute, see above) followed by `relative`, with "." and ".."
-// resolved. Plain string work: nothing is looked up on disk.
-wxString JoinLocalPath(const wxString &base, const wxString &relative) {
-  wxString all = base + "/" + relative;
-#ifdef __WXMSW__
-  all.Replace("\\", "/");
-  const bool unc = all.StartsWith("//");
-  const size_t rootParts = unc ? 2 : 1; // "server/share" or "C:"
-  const wxString prefix = unc ? "\\\\" : "";
-  const wxString sep = "\\";
-#else
-  const size_t rootParts = 0;
-  const wxString prefix = "/";
-  const wxString sep = "/";
-#endif
-  std::vector<wxString> parts;
-  for (const wxString &part : wxSplit(all, '/')) {
-    if (part.empty() || part == ".") {
-      continue;
-    }
-    if (part == ".." && parts.size() > rootParts) {
-      parts.pop_back();
-    } else if (part != "..") {
-      parts.push_back(part);
-    }
-  }
-  return prefix + wxJoin(parts, sep[0], '\0');
-}
-
-// Text we can show in the built-in editor: not huge and no NUL bytes in the
-// first chunk (the same heuristic git uses to spot binary files).
-bool LooksLikeTextFile(const wxString &path) {
-  constexpr wxFileOffset kMaxEditableSize = 16 * 1024 * 1024;
-  wxFile file(path);
-  if (!file.IsOpened() || file.Length() > kMaxEditableSize) {
-    return false;
-  }
-  char head[8192];
-  const ssize_t n = file.Read(head, sizeof(head));
-  if (n < 0) {
-    return false;
-  }
-  return std::memchr(head, 0, static_cast<size_t>(n)) == nullptr;
-}
-
-// A file or a folder of this machine, which a click on a path can open.
-bool LocalPathExists(const wxString &path) {
-  return ::wxFileExists(path) || ::wxDirExists(path);
-}
-
-// The file or folder of this machine that a click on `text` means, or empty.
-// A relative `text` is looked for under each of `baseDirs`. `foreignShell` is
-// set when `text` is a Linux path that this machine cannot reach (the shell
-// runs on another host).
-wxString ResolveLocalFile(const std::optional<AgentDef> &agent, wxString text,
-                          std::vector<wxString> baseDirs, bool *foreignShell) {
-  wxString fullPath;
-  if (agent && agent->IsWSL()) {
-    // The path is a Linux path inside the distro: reach it through the
-    // distro's file share.
-    const wxString distro = wsl::DistroOf(agent->loginShell);
-    if (baseDirs.empty()) {
-      baseDirs.push_back(wxEmptyString);
-    }
-    for (const wxString &base : baseDirs) {
-      const wxString linuxPath = wsl::ResolveLinuxPath(distro, text, base);
-      if (linuxPath.empty()) {
-        continue;
-      }
-      const wxString winPath = wsl::ToWindowsPath(distro, linuxPath);
-      if (LocalPathExists(winPath)) {
-        fullPath = winPath;
-        break;
-      }
-    }
-  } else {
-    if (text == "~" || text.StartsWith("~/")) {
-      text = wxGetHomeDir() + text.Mid(1);
-    }
-    text = MsysToWindowsPath(text);
-    if (IsAbsoluteLocalPath(text)) {
-      if (LocalPathExists(text)) {
-        fullPath = text;
-      }
-    } else if (text.StartsWith("/") || text.StartsWith("\\")) {
-      // A Linux path on Windows (an ssh shell, say): not a file of this
-      // machine.
-      *foreignShell = true;
-    } else {
-      // Terminal output is relative to the shell's folder, not Kennel's own.
-      // The home folder is the last resort, only when there is no other.
-      if (baseDirs.empty()) {
-        baseDirs.push_back(wxGetHomeDir());
-      }
-      for (const wxString &dir : baseDirs) {
-        wxString base = MsysToWindowsPath(dir);
-        if (base == "~" || base.StartsWith("~/")) {
-          // The session's folder as the user typed it.
-          base = wxGetHomeDir() + base.Mid(1);
-        }
-        if (!IsAbsoluteLocalPath(base)) {
-          // A Linux folder on Windows: the shell is on a host Kennel cannot
-          // reach as a file system (e.g. "ssh" from a Windows terminal into
-          // Linux). Joining it with a local path would find the wrong file.
-          // Any other relative folder is of no use either.
-          *foreignShell |= base.StartsWith("/") || base.StartsWith("\\");
-          continue;
-        }
-        const wxString path = JoinLocalPath(base, text);
-        if (LocalPathExists(path)) {
-          fullPath = path;
-          break;
-        }
-      }
-    }
-  }
-  return fullPath;
-}
-
-// The text of a terminal's header: "head | title | dir". The title is on one
-// line; parts that are empty are left out.
-wxString JoinHeader(wxString head, wxString title, const wxString &dir) {
-  title.Replace("\n", " ");
-  title.Trim().Trim(false);
-  if (!title.empty()) {
-    head << " | " << title;
-  }
-  if (!dir.empty()) {
-    head << " | " << dir;
-  }
-  return head;
-}
 } // namespace
+
+using session_page::JoinHeader;
+using session_page::LooksLikeTextFile;
+using session_page::ResolveLocalFile;
 
 SessionPage::SessionPage(wxWindow *parent, std::optional<AgentDef> agent,
                          Session session, bool resume, bool isTerminalPane)
@@ -512,6 +353,7 @@ void SessionPage::DestroyReviewPane() {
   if (m_reviewTerminal != nullptr) {
     m_reviewTerminal->Destroy(); // and its progress bar; the pane stays
   }
+
   m_reviewTerminal = nullptr;
   // No update here: the page may be going away. CloseReviewBuddy() does it.
   m_reviewActivity = ProgramActivity::None;

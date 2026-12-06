@@ -24,7 +24,7 @@ include(FetchContent)
 FetchContent_Declare(
   wxTerminalEmulator
   GIT_REPOSITORY https://github.com/eranif/wxTerminalEmulator.git
-  GIT_TAG 4ec579f79294b9d7a90c76a1e50a502196cf5906)
+  GIT_TAG fb05402e2953183f57d34c075716da5fc5175f83)
 
 set(BUILD_WXTERMINAL_DEMO
     OFF
@@ -349,6 +349,7 @@ set(KENNEL_APP_SOURCES
     src/app/MainFrame.cpp
     src/app/MainView.cpp
     src/app/SessionPage.cpp
+    src/app/SessionPageHelpers.cpp
     src/app/TerminalManager.cpp
     src/app/SearchBar.cpp
     src/app/StartAgentDialog.cpp
