@@ -61,31 +61,40 @@ SignatureText SignatureHelpPopup::GetText() const {
           counter.length() + signature.parameterEnd};
 }
 
+wxRect SignatureHelpPopup::GetWorkArea() const {
+  const int index = wxDisplay::GetFromWindow(GetParent());
+  return wxDisplay(index == wxNOT_FOUND ? 0 : index).GetClientArea();
+}
+
+int SignatureHelpPopup::GetMaxTextWidth() const {
+  const int around = 2 * FromDIP(kPaddingDip + kBorderDip);
+  return std::min(FromDIP(kMaxTextWidthDip), GetWorkArea().width - around);
+}
+
 wxSize SignatureHelpPopup::GetBestPopupSize() const {
   wxClientDC dc(m_panelText);
   dc.SetFont(m_panelText->GetFont());
-  const wxSize text = GetText().Measure(dc, FromDIP(kMaxTextWidthDip));
+  const wxSize text = GetText().Measure(dc, GetMaxTextWidth());
   const int around = 2 * FromDIP(kPaddingDip + kBorderDip);
   return text + wxSize(around, around);
 }
 
-wxPoint SignatureHelpPopup::GetPopupPosition(const wxRect &line,
-                                             const wxSize &size) const {
-  const int index = wxDisplay::GetFromWindow(GetParent());
-  const wxRect screen =
-      wxDisplay(index == wxNOT_FOUND ? 0 : index).GetClientArea();
-  wxPoint where{IsShown() ? GetScreenPosition().x : line.GetLeft(),
-                line.GetTop() - size.y};
-  if (where.y < screen.GetTop()) {
-    where.y = line.GetBottom() + 1; // No room above the line
-  }
-  where.x = std::min(where.x, screen.GetRight() - size.x);
-  return where;
+wxRect SignatureHelpPopup::GetPopupRect(const wxRect &line, wxSize size) const {
+  const wxRect screen = GetWorkArea();
+  const int above = line.GetTop() - screen.GetTop();
+  const int below = screen.GetBottom() - line.GetBottom();
+  // Above the line; below when only that has the room, or has more of it.
+  const bool isAbove = size.y <= above || (size.y > below && above >= below);
+  size.y = std::min(size.y, isAbove ? above : below);
+  const int wanted = IsShown() ? GetScreenPosition().x : line.GetLeft();
+  const int x =
+      std::max(screen.GetLeft(), std::min(wanted, screen.GetRight() - size.x));
+  const int y = isAbove ? line.GetTop() - size.y : line.GetBottom() + 1;
+  return {wxPoint(x, y), size};
 }
 
 void SignatureHelpPopup::ShowAt(const wxRect &line) {
-  const wxSize size = GetBestPopupSize();
-  SetSize(wxRect(GetPopupPosition(line, size), size));
+  SetSize(GetPopupRect(line, GetBestPopupSize()));
   Layout();
   Show();
   m_panelText->Refresh();
@@ -102,5 +111,10 @@ void SignatureHelpPopup::OnPaint(wxPaintEvent &) {
   dc.SetFont(m_panelText->GetFont());
   dc.SetTextForeground(wxSystemSettings::GetColour(wxSYS_COLOUR_LISTBOXTEXT));
   const int padding = FromDIP(kPaddingDip);
-  GetText().Draw(dc, {padding, padding}, FromDIP(kMaxTextWidthDip));
+  const SignatureText text = GetText();
+  const int width = GetMaxTextWidth();
+  // A text taller than the popup moves up until the active parameter shows.
+  const int room = m_panelText->GetClientSize().y - 2 * padding;
+  const int shift = std::max(0, text.GetBoldBottom(dc, width) - room);
+  text.Draw(dc, {padding, padding - shift}, width);
 }

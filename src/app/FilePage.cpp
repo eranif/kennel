@@ -498,6 +498,7 @@ void FilePage::NotifyLspTerminated() {
   m_lspRequestIds.clear();
   m_definitionRequestId = 0;
   m_outlineRequestId = 0;
+  m_signatureHelp->Close();
 }
 
 void FilePage::OnSemanticTokens(LspSemanticTokensEvent &event) {

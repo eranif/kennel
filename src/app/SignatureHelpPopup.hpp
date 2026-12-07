@@ -30,10 +30,15 @@ private:
   void OnPaint(wxPaintEvent &event) override;
   // What the popup shows now.
   SignatureText GetText() const;
+  // The usable part of the screen that the editor is on.
+  wxRect GetWorkArea() const;
+  // The widest that a line of the text may be, in pixels.
+  int GetMaxTextWidth() const;
   // The size of the popup for GetText().
   wxSize GetBestPopupSize() const;
-  // Where a popup of `size` goes on the screen for `line` (see ShowAt()).
-  wxPoint GetPopupPosition(const wxRect &line, const wxSize &size) const;
+  // Where a popup of `size` goes on the screen for `line` (see ShowAt()): not
+  // higher than the room on that side of the line.
+  wxRect GetPopupRect(const wxRect &line, wxSize size) const;
 
   // `active` is the index of the signature that shows.
   LspSignatures m_signatures;

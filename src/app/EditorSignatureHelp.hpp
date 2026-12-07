@@ -33,6 +33,9 @@ public:
   EditorSignatureHelp(const EditorSignatureHelp &) = delete;
   EditorSignatureHelp &operator=(const EditorSignatureHelp &) = delete;
 
+  // Hides the popup, and drops the request and the refresh that wait.
+  void Close();
+
 private:
   void OnCharAdded(wxStyledTextEvent &event);
   void OnKeyDown(wxKeyEvent &event);
@@ -42,8 +45,15 @@ private:
   void OnKillFocus(wxFocusEvent &event);
   void OnRefreshTimer(wxTimerEvent &event);
   void OnSignatureHelp(LspSignatureHelpEvent &event);
-  // Asks the server for the signatures at the caret.
-  void Request();
+  // Asks the server for the signatures at the caret. `character` is the one
+  // that was typed, for kTriggerCharacter.
+  void Request(LspSignatureTriggerKind kind,
+               const wxString &character = wxEmptyString);
+  // What the server is told about a request that is made now.
+  LspSignatureContext BuildContext(LspSignatureTriggerKind kind,
+                                   const wxString &character);
+  // Keeps the caret, the text and the scroll position of a request.
+  void RememberView(int pos);
   // Whether the caret or the text is not what the server was last asked for.
   bool IsStale() const;
   // Whether the editor scrolled since the server was last asked.
@@ -53,7 +63,6 @@ private:
   // Shows the popup at the line of the caret, or moves it there. Closes when
   // the caret is not in view.
   void ShowPopup();
-  void Close();
 
   IEditor *m_editor;
   wxStyledTextCtrl *m_ctrl;
@@ -68,4 +77,6 @@ private:
   uint64_t m_requestChange{0};
   int m_requestFirstLine{0};
   int m_requestXOffset{0};
+  // The user asked, and no popup has shown for it yet (until Close()).
+  bool m_manualPending{false};
 };

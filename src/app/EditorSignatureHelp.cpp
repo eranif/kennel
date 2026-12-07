@@ -38,18 +38,21 @@ void EditorSignatureHelp::OnCharAdded(wxStyledTextEvent &event) {
   if (triggers.open.Find(ch) != wxNOT_FOUND ||
       (m_popup->IsShown() && triggers.update.Find(ch) != wxNOT_FOUND)) {
     m_refreshTimer.Stop();
-    Request();
+    Request(LspSignatureTriggerKind::kTriggerCharacter, wxString(ch));
   }
 }
 
 void EditorSignatureHelp::OnKeyDown(wxKeyEvent &event) {
   if (event.GetKeyCode() == WXK_SPACE &&
       event.GetModifiers() == (wxMOD_RAW_CONTROL | wxMOD_SHIFT)) {
-    Request();
+    Request(LspSignatureTriggerKind::kInvoked);
     return;
   }
   if (m_popup->IsShown() && HandlePopupKey(event)) {
     return; // Not for the text
+  }
+  if (event.GetKeyCode() == WXK_ESCAPE) {
+    Close(); // A request or a refresh that waits; Esc goes on
   }
   event.Skip();
 }
@@ -111,18 +114,43 @@ void EditorSignatureHelp::OnKillFocus(wxFocusEvent &event) {
 
 void EditorSignatureHelp::OnRefreshTimer(wxTimerEvent &) {
   if (m_ctrl->HasFocus()) {
-    Request();
+    Request(LspSignatureTriggerKind::kContentChange);
   }
 }
 
-void EditorSignatureHelp::Request() {
+void EditorSignatureHelp::Request(LspSignatureTriggerKind kind,
+                                  const wxString &character) {
   const int pos = m_ctrl->GetCurrentPos();
   const int line = m_ctrl->LineFromPosition(pos);
   // The position of the server: the line from 0, and the bytes of the line.
   const auto requestId = LspManager::Get().GetSignatureHelpFor(
-      m_editor, line, pos - m_ctrl->PositionFromLine(line));
+      m_editor, line, pos - m_ctrl->PositionFromLine(line),
+      BuildContext(kind, character));
+  if (!requestId) {
+    Close(); // No server: what shows cannot be kept right
+    return;
+  }
   // A newer request replaces the one in flight: its answer is dropped.
-  m_requestId = requestId.value_or(0);
+  m_requestId = *requestId;
+  RememberView(pos);
+}
+
+LspSignatureContext
+EditorSignatureHelp::BuildContext(LspSignatureTriggerKind kind,
+                                  const wxString &character) {
+  // What the user asked for stays asked for until the popup shows, whatever
+  // makes the next request: a server may answer only that (gopls, inside a
+  // string).
+  m_manualPending =
+      !m_popup->IsShown() &&
+      (m_manualPending || kind == LspSignatureTriggerKind::kInvoked);
+  if (m_manualPending) {
+    return {LspSignatureTriggerKind::kInvoked, wxEmptyString, false};
+  }
+  return {kind, character, m_popup->IsShown()};
+}
+
+void EditorSignatureHelp::RememberView(int pos) {
   m_requestPos = pos;
   m_requestChange = m_editor->GetChangeCounter();
   m_requestFirstLine = m_ctrl->GetFirstVisibleLine();
@@ -168,6 +196,7 @@ void EditorSignatureHelp::ShowPopup() {
 void EditorSignatureHelp::Close() {
   m_refreshTimer.Stop();
   m_requestId = 0;
+  m_manualPending = false;
   if (m_popup->IsShown()) {
     m_popup->Hide();
   }

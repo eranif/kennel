@@ -16,6 +16,9 @@ public:
 
   // The size of the text in the font of `dc`, in lines of `maxWidth` pixels.
   wxSize Measure(wxDC &dc, int maxWidth) const;
+  // How far from the top the line that ends the bold part reaches (the first
+  // line when no part is bold).
+  int GetBoldBottom(wxDC &dc, int maxWidth) const;
   // Draws the text at `origin`, in the font and the colour of `dc`.
   void Draw(wxDC &dc, const wxPoint &origin, int maxWidth) const;
 
@@ -26,6 +29,9 @@ private:
   // when `origin` is not null, and returns where the next one goes.
   wxPoint PlacePiece(wxDC &dc, const wxString &piece, wxPoint at,
                      const wxPoint *origin, int maxWidth) const;
+  // How many characters of `piece` fit on a line of `maxWidth` pixels, in the
+  // font of `dc`.
+  size_t GetFitLength(wxDC &dc, const wxString &piece, int maxWidth) const;
   // The end of the piece that starts at `from`: after a space, or where the
   // bold part starts or ends.
   size_t GetPieceEnd(size_t from) const;

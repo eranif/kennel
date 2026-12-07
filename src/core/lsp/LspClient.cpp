@@ -396,12 +396,13 @@ void LspClient::SendCompletionEvent(const Request &request,
 }
 
 std::optional<RequestID>
-LspClient::GetSignatureHelpFor(IEditor *editor, int line, int character) {
+LspClient::GetSignatureHelpFor(IEditor *editor, int line, int character,
+                               const LspSignatureContext &context) {
   if (!SendPendingChanges(editor)) {
     return std::nullopt;
   }
   const StatusOr<int> sent =
-      RequestSignatureHelp(editor->GetFilePath(), line, character);
+      RequestSignatureHelp(editor->GetFilePath(), line, character, context);
   if (!sent.ok()) {
     KLOG_WARN() << "LSP | signature help " << editor->GetFilePath() << ": "
                 << sent.status().message();
@@ -414,12 +415,19 @@ LspSignatureTriggers LspClient::GetSignatureTriggers() const {
   return LspSignatureHelp().GetTriggers(m_serverCapabilities);
 }
 
-StatusOr<int> LspClient::RequestSignatureHelp(const wxString &path, int line,
-                                              int character) {
+StatusOr<int>
+LspClient::RequestSignatureHelp(const wxString &path, int line, int character,
+                                const LspSignatureContext &context) {
+  json why = {{"triggerKind", static_cast<int>(context.kind)},
+              {"isRetrigger", context.isRetrigger}};
+  if (!context.character.empty()) {
+    why["triggerCharacter"] = context.character.ToStdString(wxConvUTF8);
+  }
   const json params = {
       {"textDocument",
        {{"uri", LspUri(path).GetUri().ToStdString(wxConvUTF8)}}},
-      {"position", {{"line", line}, {"character", character}}}};
+      {"position", {{"line", line}, {"character", character}}},
+      {"context", why}};
   KLOG_DEBUG() << "LSP | signature help " << path << " " << line << ":"
                << character;
   return SendRequest("textDocument/signatureHelp", params.dump());

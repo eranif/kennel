@@ -35,6 +35,23 @@ struct LspSignatureTriggers {
   wxString update;
 };
 
+// Why the signature help is asked for (the SignatureHelpTriggerKind of the
+// protocol).
+enum class LspSignatureTriggerKind {
+  kInvoked = 1,          // The user asked
+  kTriggerCharacter = 2, // A trigger character was typed
+  kContentChange = 3,    // The caret moved, or the text changed
+};
+
+// What the server is told about a request.
+struct LspSignatureContext {
+  LspSignatureTriggerKind kind{LspSignatureTriggerKind::kInvoked};
+  // The character that was typed, for kTriggerCharacter; else empty.
+  wxString character;
+  // The help shows already.
+  bool isRetrigger{false};
+};
+
 // The answer of LspClient::GetSignatureHelpFor(). GetRequestId() is the ID that
 // the call gave. Sent at once (ProcessEvent). When the request failed there is
 // no signature, and GetString() says why.

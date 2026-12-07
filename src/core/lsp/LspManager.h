@@ -153,8 +153,9 @@ public:
   // GetCompletionsFor(), the call goes to the client of the server of the file
   // (LspClient::GetSignatureHelpFor()); the answer comes as
   // wxEVT_LSP_SIGNATURE_HELP with the returned ID.
-  std::optional<RequestID> GetSignatureHelpFor(IEditor *editor, int line,
-                                               int character);
+  std::optional<RequestID>
+  GetSignatureHelpFor(IEditor *editor, int line, int character,
+                      const LspSignatureContext &context);
   // The characters that open or update the signature help of the server of the
   // file of `editor`. Empty when it has no server that runs: no server is
   // started for it.

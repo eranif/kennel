@@ -587,9 +587,10 @@ wxString LspManager::GetCompletionTriggers(const IEditor &editor) const {
 }
 
 std::optional<RequestID>
-LspManager::GetSignatureHelpFor(IEditor *editor, int line, int character) {
+LspManager::GetSignatureHelpFor(IEditor *editor, int line, int character,
+                                const LspSignatureContext &context) {
   const auto client = GetReadyClientFor(editor);
-  return client ? client->GetSignatureHelpFor(editor, line, character)
+  return client ? client->GetSignatureHelpFor(editor, line, character, context)
                 : std::nullopt;
 }
 

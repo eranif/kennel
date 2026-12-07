@@ -77,6 +77,10 @@ Kennel discovers **Claude Code**, **OpenAI Codex**, **Kiro CLI**, and **OpenCode
 in WSL, and on remote machines when it first starts. It can also be configured for other
 command-line tools.
 
+New Claude Code agents start with `--permission-mode auto`, and new Codex agents with
+`--approve-for-me`. The Codex argument requires **Codex 0.147.0 or later**: with an earlier
+version, clear it from the agent's launch arguments in Edit Agents.
+
 ### Run tasks in parallel
 
 Keep multiple agent sessions in one window and see which agents are working, finished, or waiting

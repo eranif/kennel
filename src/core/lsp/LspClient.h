@@ -116,8 +116,9 @@ public:
   // GetSemanticHighlightsFor(). Returns the ID of the request:
   // wxEVT_LSP_SIGNATURE_HELP comes later with it. Nothing when the file is not
   // open on the server or the request could not be sent.
-  std::optional<RequestID> GetSignatureHelpFor(IEditor *editor, int line,
-                                               int character);
+  std::optional<RequestID>
+  GetSignatureHelpFor(IEditor *editor, int line, int character,
+                      const LspSignatureContext &context);
   // The characters that open or update the signature help (see
   // LspSignatureHelp::GetTriggers()). Empty until wxEVT_LSP_CLIENT_READY.
   LspSignatureTriggers GetSignatureTriggers() const;
@@ -233,7 +234,8 @@ private:
   // `textDocument/signatureHelp` for the document at `path`, at the place
   // `line` and `character` (from 0): the id of the request of the protocol.
   StatusOr<int> RequestSignatureHelp(const wxString &path, int line,
-                                     int character);
+                                     int character,
+                                     const LspSignatureContext &context);
   // Sends wxEVT_LSP_SIGNATURE_HELP for `request`: with `error` (empty when it
   // worked) and the `signatures` that the server named.
   void SendSignatureHelpEvent(const Request &request,

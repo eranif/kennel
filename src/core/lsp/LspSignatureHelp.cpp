@@ -45,10 +45,14 @@ private:
   LspSignature ReadSignature(const json &signature, int parameter) const {
     LspSignature read;
     read.label = ReadString(signature, "label");
-    const int active = ReadInt(signature, "activeParameter", parameter);
     if (signature.contains("parameters") &&
         signature["parameters"].is_array()) {
-      FindParameter(signature["parameters"], active, &read);
+      const json &parameters = signature["parameters"];
+      const int active = ReadInt(signature, "activeParameter", parameter);
+      // The protocol: outside of the list, it is the first one.
+      const bool inList =
+          active >= 0 && active < static_cast<int>(parameters.size());
+      FindParameter(parameters, inList ? active : 0, &read);
     }
     return read;
   }
@@ -93,7 +97,8 @@ private:
 std::string LspSignatureHelp::GetClientCapability() const {
   // No `labelOffsetSupport`: the label of a parameter comes as text.
   const json capability = {
-      {"signatureInformation", {{"activeParameterSupport", true}}}};
+      {"signatureInformation", {{"activeParameterSupport", true}}},
+      {"contextSupport", true}};
   return capability.dump();
 }
 

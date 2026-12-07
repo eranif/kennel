@@ -6,6 +6,13 @@ wxSize SignatureText::Measure(wxDC &dc, int maxWidth) const {
   return Walk(dc, nullptr, maxWidth);
 }
 
+int SignatureText::GetBoldBottom(wxDC &dc, int maxWidth) const {
+  // The text up to there is laid out as it is in the whole text.
+  const SignatureText upToBold{m_text.substr(0, m_boldEnd), m_boldStart,
+                               m_boldEnd};
+  return upToBold.Measure(dc, maxWidth).y;
+}
+
 void SignatureText::Draw(wxDC &dc, const wxPoint &origin, int maxWidth) const {
   Walk(dc, &origin, maxWidth);
 }
@@ -19,6 +26,7 @@ wxSize SignatureText::Walk(wxDC &dc, const wxPoint *origin,
     end = GetPieceEnd(from);
     const bool bold = from >= m_boldStart && from < m_boldEnd;
     dc.SetFont(bold ? normal.Bold() : normal);
+    end = from + GetFitLength(dc, m_text.substr(from, end - from), maxWidth);
     at = PlacePiece(dc, m_text.substr(from, end - from), at, origin, maxWidth);
     width = std::max(width, at.x);
   }
@@ -36,6 +44,17 @@ wxPoint SignatureText::PlacePiece(wxDC &dc, const wxString &piece, wxPoint at,
     dc.DrawText(piece, *origin + at);
   }
   return {at.x + width, at.y};
+}
+
+size_t SignatureText::GetFitLength(wxDC &dc, const wxString &piece,
+                                   int maxWidth) const {
+  wxArrayInt widths;
+  if (!dc.GetPartialTextExtents(piece, widths)) {
+    return piece.length();
+  }
+  const auto tooWide = std::upper_bound(widths.begin(), widths.end(), maxWidth);
+  // At least one character: the walk must go on.
+  return std::max<size_t>(tooWide - widths.begin(), 1);
 }
 
 size_t SignatureText::GetPieceEnd(size_t from) const {
