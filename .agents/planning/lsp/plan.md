@@ -1,7 +1,7 @@
 # Plan: LSP support in Kennel
 
 Progress: `[x]` done, `[ ]` open. Tick a box when its commit is pushed.
-Status as of 2026-12-07 (everything below marked done is pushed, up to `a8c32e4`, except signature help).
+Status as of 2026-12-07 (everything below marked done is pushed, up to `2570d91`).
 clangd works on this machine from start to end: the install question, launch, handshake,
 `didOpen` / `didChange` / `didSave` / `didClose`, semantic highlights for C and C++, the watcher
 with its backoff, the dead-server flow, and ending the servers that no page needs. The user saw
