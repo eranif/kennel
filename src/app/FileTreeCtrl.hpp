@@ -252,7 +252,11 @@ private:
   // open folder is listed at once and stays open (with the folders in it that
   // were open); a closed one is listed when it is opened.
   void RefreshFolder(const wxDataViewItem &item);
-  void AddNode(const wxDataViewItem &parent, const FileProvider::File &file);
+  // Puts the item of `file` in the folder `parent` of the store of the tree,
+  // with its icon (`dark`: the one for a dark look), and sends no notice: the
+  // caller sends one for all the items (see AddNodes()).
+  wxDataViewItem StoreNode(const wxDataViewItem &parent,
+                           const FileProvider::File &file, bool dark);
   // Gives the item of `file` the icon of its type.
   void SetFileIcon(const wxDataViewItem &item, const FileProvider::File &file);
   // Gives the file `path` the icon of the type its first line tells.

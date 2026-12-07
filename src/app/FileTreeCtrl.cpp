@@ -607,8 +607,16 @@ void FileTreeCtrl::AddNodes(const wxDataViewItem &parent,
                             std::vector<FileProvider::File> files,
                             const std::set<wxString> &expanded) {
   SortFiles(&files);
+  // Into the store first, then one notice for all of them: the tree of macOS
+  // reloads all the children of the folder for each notice, which made a big
+  // folder slow to open.
+  const bool dark = wxSystemSettings::GetAppearance().IsDark();
+  wxDataViewItemArray added;
   for (const auto &file : files) {
-    AddNode(parent, file);
+    added.push_back(StoreNode(parent, file, dark));
+  }
+  if (!added.empty()) {
+    m_tree->GetStore()->ItemsAdded(parent, added);
   }
   RequestFirstLines(files);
   // The folders that were open: listed now, and opened when they are there.
@@ -708,23 +716,24 @@ void FileTreeCtrl::RefreshFolder(const wxDataViewItem &item) {
   }
 }
 
-void FileTreeCtrl::AddNode(const wxDataViewItem &parent,
-                           const FileProvider::File &file) {
+wxDataViewItem FileTreeCtrl::StoreNode(const wxDataViewItem &parent,
+                                       const FileProvider::File &file,
+                                       bool dark) {
+  wxDataViewTreeStore *store = m_tree->GetStore();
   const wxString name = file.path.AfterLast(m_provider->GetPathSeparator());
   const auto &bitmaps = AppManager::Get().GetBitmaps();
-  if (file.IsFolder()) {
-    const wxDataViewItem item =
-        m_tree->AppendContainer(parent, name, wxDataViewTreeCtrl::NO_IMAGE,
-                                wxDataViewTreeCtrl::NO_IMAGE, new Node(file));
-    m_tree->SetItemIcon(item, bitmaps.GetByAlias("folder", false));
-    m_tree->SetItemExpandedIcon(item, bitmaps.GetByAlias("folder", false));
-    // Listed when the folder is opened (OnExpanding())
-    m_tree->AppendItem(item, wxEmptyString);
-    return;
+  if (!file.IsFolder()) {
+    return store->AppendItem(
+        parent, name, bitmaps.GetFileIcon(file.path, dark, file.firstLine),
+        new Node(file));
   }
-  const wxDataViewItem item = m_tree->AppendItem(
-      parent, name, wxDataViewTreeCtrl::NO_IMAGE, new Node(file));
-  SetFileIcon(item, file);
+  const auto &folder = bitmaps.GetByAlias("folder", false);
+  const wxDataViewItem item =
+      store->AppendContainer(parent, name, folder, folder, new Node(file));
+  // Listed when the folder is opened (OnExpanding()). The tree asks for the
+  // children of a folder when it opens it, so this needs no notice.
+  store->AppendItem(item, wxEmptyString);
+  return item;
 }
 
 void FileTreeCtrl::SetFileIcon(const wxDataViewItem &item,
