@@ -12,7 +12,7 @@ struct UpdateCheckResult {
   wxString downloadUrl;
 };
 
-// Fetches https://kennel.codelite.org/kennel-releases.json via wxWebRequest
+// Fetches https://codelite.org/downloads/kennel-releases.json via wxWebRequest
 // and compares the platform-specific version against the running app's
 // version. Async: Check() returns immediately and invokes the callback (on
 // the UI thread) once the request completes, whether it found an update,

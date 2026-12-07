@@ -20,7 +20,7 @@ const char *PlatformKey() {
 }
 
 constexpr const char *kReleasesUrl =
-    "https://kennel.codelite.org/kennel-releases.json";
+    "https://codelite.org/downloads/kennel-releases.json";
 
 } // namespace
 
