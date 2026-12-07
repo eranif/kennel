@@ -52,6 +52,9 @@ struct AgentDef {
   inline bool IsWSL() const { return loginShell.Contains(R"(wsl.exe)"); }
   inline bool IsBash() const { return loginShell.Contains("bash"); }
   bool IsCodex() const;
+  // The launch arguments that a new agent of this tool starts with (the user
+  // may change them). Empty for a tool that has none.
+  std::vector<wxString> GetDefaultLaunchArgs() const;
   // How long to wait before Enter, after a prompt was typed into this agent:
   // text and Enter that arrive together are a paste, where Enter is a new line.
   int GetPromptEnterDelayMs() const;

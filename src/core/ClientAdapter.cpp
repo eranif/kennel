@@ -79,6 +79,17 @@ bool AgentDef::IsCodex() const {
   return ClientKindOf(executable) == ClientKind::Codex;
 }
 
+std::vector<wxString> AgentDef::GetDefaultLaunchArgs() const {
+  switch (ClientKindOf(executable)) {
+  case ClientKind::Claude:
+    return {"--permission-mode", "auto"};
+  case ClientKind::Codex:
+    return {"--approve-for-me"};
+  default:
+    return {};
+  }
+}
+
 int AgentDef::GetPromptEnterDelayMs() const {
   // Codex takes the typed text as a paste for longer than the others: it times
   // the keys as it handles them, not as they arrive.

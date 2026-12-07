@@ -25,6 +25,14 @@ protected:
   bool m_manualEdit{false};
 
 private:
+  void PopulateLoginShells();
+  // Puts the agent that is edited in the controls.
+  void LoadAgent(const AgentDef &agent);
+  void SetRefreshButtonIcon();
+  void OnExecutableChanged(wxCommandEvent &event);
+  // Puts the default launch arguments of the program in the box, unless the
+  // user wrote there.
+  void ShowDefaultLaunchArgs();
   // Fills the list of programs for the host in the dialog: those found on this
   // machine when there is none, else those found on the host, asked on a thread
   // of its own (ssh blocks for seconds), so the dialog stays alive meanwhile.

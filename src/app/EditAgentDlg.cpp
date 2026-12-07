@@ -16,35 +16,52 @@
 
 EditAgentDlg::EditAgentDlg(wxWindow *parent, const AgentDef *agent)
     : EditAgentDlgBase(parent) {
-  const auto &pref = AppManager::Get().GetPrefs();
-  wxString loginShell = pref.terminalLoginShell;
+  PopulateLoginShells();
+  if (agent) {
+    LoadAgent(*agent);
+  } else {
+    // A new agent: its launch arguments follow the program that is chosen.
+    m_comboBoxExecutable->Bind(wxEVT_TEXT, &EditAgentDlg::OnExecutableChanged,
+                               this);
+    m_comboBoxExecutable->Bind(wxEVT_COMBOBOX,
+                               &EditAgentDlg::OnExecutableChanged, this);
+  }
+  SetRefreshButtonIcon();
 
-  wxArrayString shells = ::FindShellNames();
-  m_choiceShell->Append(shells);
-  auto shellName = ::FindShellNameByCommand(pref.terminalLoginShell);
-  if (shellName) {
+  // The programs of this machine, or of the host of the agent.
+  RefreshExecutables();
+
+  GetSizer()->Fit(this);
+  ::PositionDialog(this, Orientation::kTop);
+}
+
+void EditAgentDlg::PopulateLoginShells() {
+  m_choiceShell->Append(::FindShellNames());
+  const auto &pref = AppManager::Get().GetPrefs();
+  if (auto shellName = ::FindShellNameByCommand(pref.terminalLoginShell)) {
     m_choiceShell->SetStringSelection(*shellName);
   }
+}
 
-  if (agent) {
-    m_textCtrlName->SetValue(agent->name);
-    m_comboBoxExecutable->SetValue(agent->executable);
-    m_textCtrlLaunchArgs->SetValue(JoinStrings(agent->baseArgs, " "));
-    m_textCtrlHost->SetValue(agent->remoteHost);
-    m_textCtrlUser->SetValue(agent->remoteUser);
-    m_textCtrlBitmap->SetValue(ResolveIconPath(agent->iconPath));
-    auto shellName = ::FindShellNameByCommand(agent->loginShell);
-    if (shellName) {
-      m_choiceShell->SetStringSelection(*shellName);
-    }
-    for (const auto &[env_name, env_value] : agent->env) {
-      wxVector<wxVariant> cols;
-      cols.push_back(env_name);
-      cols.push_back(env_value);
-      m_dvListCtrlEnv->AppendItem(cols);
-    }
+void EditAgentDlg::LoadAgent(const AgentDef &agent) {
+  m_textCtrlName->SetValue(agent.name);
+  m_comboBoxExecutable->SetValue(agent.executable);
+  m_textCtrlLaunchArgs->SetValue(JoinStrings(agent.baseArgs, " "));
+  m_textCtrlHost->SetValue(agent.remoteHost);
+  m_textCtrlUser->SetValue(agent.remoteUser);
+  m_textCtrlBitmap->SetValue(ResolveIconPath(agent.iconPath));
+  if (auto shellName = ::FindShellNameByCommand(agent.loginShell)) {
+    m_choiceShell->SetStringSelection(*shellName);
   }
+  for (const auto &[name, value] : agent.env) {
+    wxVector<wxVariant> cols;
+    cols.push_back(name);
+    cols.push_back(value);
+    m_dvListCtrlEnv->AppendItem(cols);
+  }
+}
 
+void EditAgentDlg::SetRefreshButtonIcon() {
   // A small button with the icon of Reload, or its name when the icon is not
   // there.
   const wxBitmapBundle &reload =
@@ -54,12 +71,21 @@ EditAgentDlg::EditAgentDlg(wxWindow *parent, const AgentDef *agent)
   } else {
     m_buttonRefreshExecutables->SetLabel(_("Refresh"));
   }
+}
 
-  // The programs of this machine, or of the host of the agent.
-  RefreshExecutables();
+void EditAgentDlg::OnExecutableChanged(wxCommandEvent &event) {
+  event.Skip();
+  ShowDefaultLaunchArgs();
+}
 
-  GetSizer()->Fit(this);
-  ::PositionDialog(this, Orientation::kTop);
+void EditAgentDlg::ShowDefaultLaunchArgs() {
+  if (m_textCtrlLaunchArgs->IsModified()) {
+    return;
+  }
+  AgentDef agent;
+  agent.executable = m_comboBoxExecutable->GetValue();
+  m_textCtrlLaunchArgs->ChangeValue(
+      JoinStrings(agent.GetDefaultLaunchArgs(), " "));
 }
 
 EditAgentDlg::~EditAgentDlg() { m_alive->store(false); }

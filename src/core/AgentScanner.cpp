@@ -50,6 +50,7 @@ std::optional<AgentDef> MakeAgent(const wxString &executable,
                              : wxString::Format("%s (%s)", title, where);
   agent.executable = executable;
   ApplyClientDefaults(agent);
+  agent.baseArgs = agent.GetDefaultLaunchArgs();
   return agent;
 }
 

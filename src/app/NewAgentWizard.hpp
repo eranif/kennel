@@ -22,6 +22,10 @@ private:
   void OnNextUI(wxUpdateUIEvent &event);
   void OnPageShown(wxWizardEvent &event);
   void PopulateExecutables();
+  void OnExecutableChanged(wxCommandEvent &event);
+  // Puts the default launch arguments of the program in the box, unless the
+  // user wrote there.
+  void ShowDefaultLaunchArgs();
   void PopulateLoginShells();
 
   bool m_centered = false;

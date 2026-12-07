@@ -25,6 +25,10 @@ wxBitmapBundle LoadWizardBitmap(const wxString &name) {
 NewAgentWizard::NewAgentWizard(wxWindow *parent) : NewAgentWizardBase(parent) {
   SetLabel(_("Configure New Agent"));
   PopulateLoginShells();
+  m_comboBoxExecutable->Bind(wxEVT_TEXT, &NewAgentWizard::OnExecutableChanged,
+                             this);
+  m_comboBoxExecutable->Bind(wxEVT_COMBOBOX,
+                             &NewAgentWizard::OnExecutableChanged, this);
   Bind(wxEVT_UPDATE_UI, &NewAgentWizard::OnNextUI, this, wxID_FORWARD);
   Bind(wxEVT_WIZARD_PAGE_SHOWN, &NewAgentWizard::OnPageShown, this);
   PositionDialog(this);
@@ -45,6 +49,7 @@ void NewAgentWizard::OnPageShown(wxWizardEvent &event) {
     m_checkBoxLocalHost->SetFocus();
   } else if (page == m_wizardPageWhatToLaunch) {
     PopulateExecutables();
+    ShowDefaultLaunchArgs(); // The first one was chosen
     m_textCtrlName->SetFocus();
   } else if (page == m_wizardPageAdvanced) {
     m_choiceShell->SetFocus();
@@ -84,6 +89,21 @@ void NewAgentWizard::PopulateExecutables() {
   if (!execs.empty()) {
     m_comboBoxExecutable->SetSelection(0);
   }
+}
+
+void NewAgentWizard::OnExecutableChanged(wxCommandEvent &event) {
+  event.Skip();
+  ShowDefaultLaunchArgs();
+}
+
+void NewAgentWizard::ShowDefaultLaunchArgs() {
+  if (m_textCtrlLaunchArgs->IsModified()) {
+    return;
+  }
+  AgentDef agent;
+  agent.executable = m_comboBoxExecutable->GetValue();
+  m_textCtrlLaunchArgs->ChangeValue(
+      JoinStrings(agent.GetDefaultLaunchArgs(), " "));
 }
 
 void NewAgentWizard::OnNextUI(wxUpdateUIEvent &event) {
