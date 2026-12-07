@@ -106,9 +106,9 @@ example when an agent edits them, are reloaded (local and WSL files).
 ### Code intelligence in every workspace
 
 Kennel connects each session to a language server on the machine where the code resides. Features
-include **code completion**, semantic highlighting (not for Python), **Find Definition**, **Find
-References**, a **Document Outline**, and workspace symbol search. C/C++, Rust, and PHP work
-locally, in WSL, and on remote machines; Go and Python work on local files.
+include **code completion**, **signature help**, semantic highlighting (not for Python), **Find
+Definition**, **Find References**, a **Document Outline**, and workspace symbol search. C/C++, Rust,
+and PHP work locally, in WSL, and on remote machines; Go and Python work on local files.
 
 ### Find anything in any workspace
 
@@ -170,6 +170,7 @@ Choose color themes and fonts, arrange the window and tabs, and tailor the edito
 | Open Resource | `Ctrl`+`Shift`+`R` |
 | Find in Files | `Ctrl`+`Shift`+`F` |
 | Code completion | `Ctrl`+`Space` (the `Ctrl` key, also on macOS) |
+| Signature help | `Ctrl`+`Shift`+`Space` (the `Ctrl` key, also on macOS) |
 | Find Definition | `F12` |
 | Find References | `Shift`+`F12` |
 | Document Outline | `Ctrl`+`Shift`+`O` |

@@ -1,7 +1,7 @@
 # Plan: LSP support in Kennel
 
 Progress: `[x]` done, `[ ]` open. Tick a box when its commit is pushed.
-Status as of 2026-11-30 (everything below marked done is pushed, up to `bc9ffa3`).
+Status as of 2026-12-07 (everything below marked done is pushed, up to `a8c32e4`, except signature help).
 clangd works on this machine from start to end: the install question, launch, handshake,
 `didOpen` / `didChange` / `didSave` / `didClose`, semantic highlights for C and C++, the watcher
 with its backoff, the dead-server flow, and ending the servers that no page needs. The user saw
@@ -9,7 +9,8 @@ the highlights work. Verified by running (2026-11-28): local, WSL and ssh files 
 handshake, highlights); a killed server is restarted and the pages register again; quitting
 with C++ files open. Not verified by running: Save As and reload.
 Built since, not tried by running yet: the servers for Go, Rust, Python and PHP (Phase 9), Find
-Definition (Phase 4) and the Document Outline (Phase 5).
+Definition (Phase 4), the Document Outline (Phase 5) and signature help (Phase 8). The user says
+that Ctrl+Space (code completion) works.
 
 ## Context
 Kennel opens files in `FilePage` (an `Editor`, a `wxStyledTextCtrl`) for this machine, a WSL
@@ -221,14 +222,14 @@ stored in `DialogAnswers` and the user takes it back in Settings.
 - [x] A stale answer is refused: when the text changed since the request (`changeCounter`) the status
       bar says "Document Outline failed: The file changed, try again". A symbol that cannot be read
       does not hide its children.
-- [x] The popup `OutlineDlg` (`OutlineDlgBase` in `UI.wxcp`, a `wxPopupTransientWindow` like the
-      page switcher: made with `new`, it shows and destroys itself, a `wxEventFilter` takes the
-      keys, `wxEVT_OUTLINE_DONE` carries the line and the column to the `FilePage`, which jumps).
-      It is over the editor: at its top, centred horizontally, half of its width and height. A
-      search box (every word in the name or the kind) above a list with an icon and the name, and
-      the kind. Up / Down / Page Up / Page Down move, Enter chooses, Esc or a click outside closes.
-      The depth is empty space in front of the icon (made once for each icon and depth, with the
-      scale factor of the screen); a typed filter shows no indent.
+- [x] The dialog `OutlineDlg` (`OutlineDlgBase` in `UI.wxcp`, a `wxDialog`: made with `new`, it
+      shows and destroys itself, `wxEVT_OUTLINE_DONE` carries the line and the column to the
+      `FilePage`, which jumps). It is over the editor: at its top, centred horizontally, half of
+      its width and height. A search box (every word in the name or the kind) above a list with an
+      icon and the name, the `detail` and the kind. The symbol that holds the caret is selected
+      when it opens. Up / Down / Page Up / Page Down move, Enter chooses, Esc or another window
+      getting the focus closes. The depth is empty space in front of the icon (made once for each
+      icon and depth, with the scale factor of the screen); a typed filter shows no indent.
 - [x] 18 icons `assets/symbol-<name>.svg` for the 26 kinds (`LspSymbol::GetIconName()`), loaded by
       `Bitmaps::LoadSymbolIcons()`. A variable is a solid dot; the "f" of a function and the lines
       of a method are cut out of their shape (even-odd fill: nanosvg has no masks), so they are
@@ -237,11 +238,9 @@ stored in `DialogAnswers` and the user takes it back in Settings.
       so a terminal keeps the key). **Open File has no shortcut now** (the user's decision).
       The choice jumps through `MainNotebook::JumpTo()` (Navigate Back returns), selecting the
       word of the symbol.
-- Built, not tried by running: whether typing reaches the search box of the popup on every
-  platform (`Popup(m_searchCtrl)`), and how the icons look at 16 px.
-- [ ] Not done: the symbol that holds the caret is not preselected; the `detail` of a symbol is
-      read but not shown; no tool in the file toolbar; the column of a symbol is a byte offset
-      (wrong after non-ASCII text for a server that counts in UTF-16: Decision 4).
+- [x] A **Document Outline** tool in the file toolbar. A jump looks the name up on its line, for a
+      server that counts in UTF-16.
+- Built, not tried by running: how the icons look at 16 px.
 
 ### Phase 6 - Workspace symbols
 - [x] Step 1, the backend (built, not tried by running): `LspManager::GetWorkspaceSymbolsFor(editor,
@@ -298,9 +297,23 @@ stored in `DialogAnswers` and the user takes it back in Settings.
       preprocessor any more (`lexer.cpp.track.preprocessor` is 0), so a section that depends on a
       macro it does not know is not shown as inactive code (without colours).
 
-### Phase 8 - Editing features (later)
-- [ ] `GetCompletionsFor(editor)` (the second call of the manager that the user named): the popup,
-      trigger characters, `resolve`.
+### Phase 8 - Editing features
+- [x] Code completion (`textDocument/completion`): `LspManager::GetCompletionsFor()`,
+      `wxEVT_LSP_COMPLETION`, `EditorCompletion` and our own popup `CompletionPopup`
+      (`UI.wxcp`). It opens on Ctrl+Space, after a trigger character of the server and on a pause
+      in a word of 3 letters or more.
+- [ ] Completion: `completionItem/resolve`.
+- [x] Signature help (`textDocument/signatureHelp`): committed (`dfdfe71`, `caffd2b`), not tried
+      by running. `LspManager::GetSignatureHelpFor()`,
+      `wxEVT_LSP_SIGNATURE_HELP`, `EditorSignatureHelp`, `SignatureHelpPopup` (`UI.wxcp`) and
+      `SignatureText`. It opens on a trigger character of the server or Ctrl+Shift+Space, shows
+      above the line with the active parameter in bold, and Up / Down choose an overload. It closes
+      on Esc, a scroll, a focus change, a server that ends, or when the server has no signature
+      there. The request has its `context`; a request of the user stays `Invoked` until the popup
+      shows. Not shown: the documentation of a signature.
+- [ ] To try by running: nested calls (`f(g(x), y)`); typing `(` at the right edge of the editor;
+      scrolling right after `(`; a long C++ signature, also in dark mode; the completion list and
+      the signature help open together; Ctrl+Shift+Space inside a Go string.
 - [ ] Rename (a `WorkspaceEdit` across files; the riskiest, last).
 
 ### Phase 9 - Servers and install
@@ -332,11 +345,12 @@ stored in `DialogAnswers` and the user takes it back in Settings.
       quitting with C++ files open. Open: emoji and CJK (offsets); a big file; a server that is
       missing; two roots at once; Save As and reload; closing the last file; a file changed on
       disk (`workspace/didChangeWatchedFiles`).
-- [ ] Release notes and README mention.
+- [x] Release notes (`release-notes/RELEASE_NOTES_3_0.md`) and README mention.
+- [x] Signature help in the README and in the release notes of 3.2.0.
 
 ### Not scheduled
-Diagnostics (`publishDiagnostics` is ignored today: squiggles, a "Problems" list), hover, signature
-help, code actions, formatting. Add a phase when one is wanted.
+Diagnostics (`publishDiagnostics` is ignored today: squiggles, a "Problems" list), hover, code
+actions, formatting. Add a phase when one is wanted.
 
 ## Open items and known limits
 - A file that no session holds gets no server until a session that holds it is added.
@@ -347,6 +361,9 @@ help, code actions, formatting. Add a phase when one is wanted.
 - A page that is destroyed without its remove event leaves its entry in the map of the client
   until the server ends (harmless).
 - The review folder `828df2cb-...` is gone; its `response-1.md` still describes the older design.
+- Completion and signature help send the column in bytes, like Find Definition (Decision 4): with
+  a server that counts in UTF-16 (gopls) they can fail after non-ASCII text on the line. Code
+  review raised it for signature help.
 
 ## Decisions (were open questions)
 1. **Remote transport**: `ssh` runs as a local process, like WSL and local servers; needs the
