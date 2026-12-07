@@ -18,11 +18,11 @@
 
 <p align="center">
   <a href="https://eranif.github.io/kennel/#demo">
-    <img src="media/screenshots/kennel-3.0.png" alt="Watch the Kennel 3.0 promo video. Kennel is shown with an agent session, file explorer, Git, and activity panels.">
+    <img src="media/screenshots/kennel-3.0.png" alt="Watch Kennel promo video. Kennel is shown with an agent session, file explorer, Git, and activity panels.">
   </a>
 </p>
 
-**[▶ Watch the Kennel 3.0 promo video](https://eranif.github.io/kennel/#demo)**
+**[▶ Watch Kennel promo video](https://eranif.github.io/kennel/#demo)**
 
 </div>
 
