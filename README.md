@@ -2,7 +2,7 @@
 
 # Kennel
 
-![Version](https://img.shields.io/badge/version-3.0.0-blue)
+![Version](https://img.shields.io/badge/version-3.1.0-blue)
 ![License](https://img.shields.io/badge/license-BSD--3--Clause-green)
 ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-informational)
 
@@ -12,8 +12,8 @@
 
 | Platform | Download |
 |---|---|
-| **macOS** (Apple Silicon) | **[kennel-macOS_26.5.2_arm64.zip](https://github.com/eranif/kennel/releases/download/3.0.0/kennel-macOS_26.5.2_arm64.zip)** |
-| **Windows 11** | **[kennel-3.0.0-amd64-installer.exe](https://github.com/eranif/kennel/releases/download/3.0.0/kennel-3.0.0-amd64-installer.exe)** |
+| **macOS** (Apple Silicon) | **[kennel-macOS_26.5.2_arm64.zip](https://github.com/eranif/kennel/releases/download/3.1.0/kennel-macOS_26.5.2_arm64.zip)** |
+| **Windows 11** | **[kennel-3.1.0-amd64-installer.exe](https://github.com/eranif/kennel/releases/download/3.1.0/kennel-3.1.0-amd64-installer.exe)** |
 | **Linux** | [Build from source](BUILDING.md) |
 
 <p align="center">
