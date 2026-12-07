@@ -31,8 +31,6 @@ The macOS file name changes with the macOS version of the build machine: use the
 
 - [ ] `README.md` (`main`): version badge, both download links, release notes link.
 - [ ] `index.html` (`gh-pages` branch): both download links, release notes link.
-- [ ] `root@codelite.org:/var/www/html/kennel/kennel-releases.json`: `version` and
-      `download_url` for `linux`, `macOS` and `windows`.
 - [ ] Check that every new link downloads.
 
 ## For a major version
