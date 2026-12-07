@@ -148,6 +148,18 @@ public:
   // server is started for it.
   wxString GetCompletionTriggers(const IEditor &editor) const;
 
+  // The editor wants the signatures of the function that is called at a place
+  // (`line` and `character` as for GetDefinitionFor()). As for
+  // GetCompletionsFor(), the call goes to the client of the server of the file
+  // (LspClient::GetSignatureHelpFor()); the answer comes as
+  // wxEVT_LSP_SIGNATURE_HELP with the returned ID.
+  std::optional<RequestID> GetSignatureHelpFor(IEditor *editor, int line,
+                                               int character);
+  // The characters that open or update the signature help of the server of the
+  // file of `editor`. Empty when it has no server that runs: no server is
+  // started for it.
+  LspSignatureTriggers GetSignatureTriggers(const IEditor &editor) const;
+
   // The editor wants the symbols of the whole workspace of its server that fit
   // `query` (what the user typed: the server filters and orders them). Like
   // GetDefinitionFor(), the manager only gives the call to the client of the

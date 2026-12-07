@@ -47,22 +47,28 @@ Status LspClient::Start() {
   return SendInitialize();
 }
 
-std::string LspClient::GetClientCapabilities() const {
-  // What this client can do. More is added with the features that use it.
+std::string LspClient::GetTextDocumentCapabilities() const {
   const json semanticTokens = {
       {"requests", {{"full", true}}},
       {"tokenTypes", std::vector<std::string>(std::begin(kSemanticTokenTypes),
                                               std::end(kSemanticTokenTypes))},
       {"tokenModifiers", json::array()},
       {"formats", json::array({"relative"})}};
+  const json textDocument = {
+      {"synchronization", {{"didSave", true}}},
+      {"semanticTokens", semanticTokens},
+      {"documentSymbol",
+       json::parse(LspDocumentSymbols().GetClientCapability())},
+      {"completion", json::parse(LspCompletions().GetClientCapability())},
+      {"signatureHelp", json::parse(LspSignatureHelp().GetClientCapability())}};
+  return textDocument.dump();
+}
+
+std::string LspClient::GetClientCapabilities() const {
+  // What this client can do. More is added with the features that use it.
   const json capabilities = {
       {"general", {{"positionEncodings", json::array({"utf-8", "utf-16"})}}},
-      {"textDocument",
-       {{"synchronization", {{"didSave", true}}},
-        {"semanticTokens", semanticTokens},
-        {"documentSymbol",
-         json::parse(LspDocumentSymbols().GetClientCapability())},
-        {"completion", json::parse(LspCompletions().GetClientCapability())}}},
+      {"textDocument", json::parse(GetTextDocumentCapabilities())},
       {"workspace",
        {{"symbol", json::parse(LspWorkspaceSymbols().GetClientCapability())}}}};
   return capabilities.dump();
@@ -389,6 +395,60 @@ void LspClient::SendCompletionEvent(const Request &request,
   EventNotifier::Get()->ProcessEvent(event);
 }
 
+std::optional<RequestID>
+LspClient::GetSignatureHelpFor(IEditor *editor, int line, int character) {
+  if (!SendPendingChanges(editor)) {
+    return std::nullopt;
+  }
+  const StatusOr<int> sent =
+      RequestSignatureHelp(editor->GetFilePath(), line, character);
+  if (!sent.ok()) {
+    KLOG_WARN() << "LSP | signature help " << editor->GetFilePath() << ": "
+                << sent.status().message();
+    return std::nullopt;
+  }
+  return AddRequest(*sent, editor, RequestKind::kSignatureHelp);
+}
+
+LspSignatureTriggers LspClient::GetSignatureTriggers() const {
+  return LspSignatureHelp().GetTriggers(m_serverCapabilities);
+}
+
+StatusOr<int> LspClient::RequestSignatureHelp(const wxString &path, int line,
+                                              int character) {
+  const json params = {
+      {"textDocument",
+       {{"uri", LspUri(path).GetUri().ToStdString(wxConvUTF8)}}},
+      {"position", {{"line", line}, {"character", character}}}};
+  KLOG_DEBUG() << "LSP | signature help " << path << " " << line << ":"
+               << character;
+  return SendRequest("textDocument/signatureHelp", params.dump());
+}
+
+void LspClient::OnSignatureHelpResponse(const Request &request,
+                                        const std::string &result) {
+  // As for the completion: the editor decides whether it still fits.
+  if (FindRequestingEditor(request) == nullptr) {
+    return;
+  }
+  const auto signatures = LspSignatureHelp().GetSignatures(result);
+  if (!signatures.ok()) {
+    OnRequestFailed(request, signatures.status().message());
+    return;
+  }
+  SendSignatureHelpEvent(request, *signatures, wxEmptyString);
+}
+
+void LspClient::SendSignatureHelpEvent(const Request &request,
+                                       const LspSignatures &signatures,
+                                       const wxString &error) {
+  LspSignatureHelpEvent event(wxEVT_LSP_SIGNATURE_HELP);
+  SetRequestOnEvent(request, &event);
+  event.SetSignatures(signatures);
+  event.SetString(error);
+  EventNotifier::Get()->ProcessEvent(event);
+}
+
 StatusOr<int> LspClient::RequestReferences(const wxString &path, int line,
                                            int character) {
   const json params = {
@@ -437,6 +497,11 @@ void LspClient::OnResponse(int id, const std::string &result,
     OnRequestFailed(request, error);
     return;
   }
+  DispatchResponse(request, result);
+}
+
+void LspClient::DispatchResponse(const Request &request,
+                                 const std::string &result) {
   switch (request.kind) {
   case RequestKind::kSemanticTokens:
     return OnSemanticTokensResponse(request, result);
@@ -450,6 +515,8 @@ void LspClient::OnResponse(int id, const std::string &result,
     return OnReferencesResponse(request, result);
   case RequestKind::kCompletion:
     return OnCompletionResponse(request, result);
+  case RequestKind::kSignatureHelp:
+    return OnSignatureHelpResponse(request, result);
   }
 }
 
@@ -582,6 +649,11 @@ void LspClient::OnRequestFailed(const Request &request, const wxString &error) {
   if (FindRequestingEditor(request) == nullptr) {
     return;
   }
+  SendFailureEvent(request, error);
+}
+
+void LspClient::SendFailureEvent(const Request &request,
+                                 const wxString &error) {
   if (request.kind == RequestKind::kDefinition) {
     SendDefinitionEvent(request, {}, error);
   } else if (request.kind == RequestKind::kDocumentSymbols) {
@@ -592,6 +664,8 @@ void LspClient::OnRequestFailed(const Request &request, const wxString &error) {
     SendReferencesEvent(request, {}, error);
   } else if (request.kind == RequestKind::kCompletion) {
     SendCompletionEvent(request, {}, error);
+  } else if (request.kind == RequestKind::kSignatureHelp) {
+    SendSignatureHelpEvent(request, {}, error);
   }
 }
 

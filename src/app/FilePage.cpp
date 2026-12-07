@@ -165,6 +165,9 @@ void FilePage::CreateEditorArea(const wxTerminalTheme &theme) {
 void FilePage::BindEditorEvents() {
   wxStyledTextCtrl *ctrl = m_editor->GetCtrl();
   m_acceleratorInterceptor = std::make_unique<AcceleratorInterceptor>(ctrl);
+  // Before the completion: wx calls the handler that was bound last first, and
+  // an open completion list takes Up, Down and Esc.
+  m_signatureHelp = std::make_unique<EditorSignatureHelp>(this, ctrl);
   m_completion = std::make_unique<EditorCompletion>(this, ctrl);
   ctrl->Bind(wxEVT_KEY_DOWN, &FilePage::OnKeyDown, this);
   ctrl->Bind(wxEVT_STC_SAVEPOINTLEFT, &FilePage::OnSavePointChanged, this);

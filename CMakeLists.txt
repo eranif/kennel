@@ -319,6 +319,7 @@ add_library(
   src/core/lsp/LspReferences.cpp
   src/core/lsp/LspSemanticTokens.cpp
   src/core/lsp/LspServer.cpp
+  src/core/lsp/LspSignatureHelp.cpp
   src/core/lsp/LspServerKey.cpp
   src/core/lsp/LspUri.cpp
   src/core/lsp/LspWorkspaceSymbol.cpp
@@ -390,6 +391,9 @@ set(KENNEL_APP_SOURCES
     src/app/GotoAnythingDlg.cpp
     src/app/OutlineDlg.cpp
     src/app/CompletionPopup.cpp
+    src/app/SignatureHelpPopup.cpp
+    src/app/SignatureText.cpp
+    src/app/EditorSignatureHelp.cpp
     src/app/WorkspaceSymbolDlg.cpp
     src/app/EditorConverterDlg.cpp
     src/app/SessionHost.cpp

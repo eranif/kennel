@@ -2961,6 +2961,39 @@ CompletionPopupBase::~CompletionPopupBase()
 {
 }
 
+SignatureHelpPopupBase::SignatureHelpPopupBase(wxWindow* parent,long style)
+    : wxPopupWindow(parent, style)
+{
+    if ( !bBitmapLoaded ) {
+        // We need to initialise the default bitmap handler
+        wxXmlResource::Get()->AddHandler(new wxBitmapXmlHandler);
+        wxCrafterFiTVkcInitBitmapResources();
+        bBitmapLoaded = true;
+    }
+    
+    wxBoxSizer* signatureSizer = new wxBoxSizer(wxVERTICAL);
+    this->SetSizer(signatureSizer);
+    
+    m_panelText = new wxPanel(this, wxID_ANY, wxDefaultPosition, wxDLG_UNIT(this, wxSize(-1,-1)), wxFULL_REPAINT_ON_RESIZE|wxBORDER_NONE);
+    
+    signatureSizer->Add(m_panelText, 1, wxALL|wxEXPAND, WXC_FROM_DIP(1));
+    
+    SetName(wxT("SignatureHelpPopupBase"));
+    SetSize(wxDLG_UNIT(this, wxSize(-1,-1)));
+    if (GetSizer()) {
+         GetSizer()->Fit(this);
+    }
+    // Connect events
+    m_panelText->Bind(wxEVT_PAINT, &SignatureHelpPopupBase::OnPaint, this);
+    
+}
+
+SignatureHelpPopupBase::~SignatureHelpPopupBase()
+{
+    m_panelText->Unbind(wxEVT_PAINT, &SignatureHelpPopupBase::OnPaint, this);
+    
+}
+
 WorkspaceSymbolDlgBase::WorkspaceSymbolDlgBase(wxWindow* parent, wxWindowID id, const wxString& title, const wxPoint& pos, const wxSize& size, long style)
     : wxDialog(parent, id, title, pos, size, style)
 {

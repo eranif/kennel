@@ -12,6 +12,7 @@
 #include "core/lsp/LspSemanticTokens.h"
 #include "core/lsp/LspServer.h"
 #include "core/lsp/LspServerKey.h"
+#include "core/lsp/LspSignatureHelp.h"
 #include "core/lsp/LspWorkspaceSymbol.h"
 
 #include <map>
@@ -109,6 +110,18 @@ public:
   // wxEVT_LSP_CLIENT_READY.
   wxString GetCompletionTriggers() const;
 
+  // The editor wants the signatures of the function that is called at a place.
+  // `line` and `character` are as for GetDefinitionFor() (the place of the
+  // caret), and the changes of the text are sent first, as for
+  // GetSemanticHighlightsFor(). Returns the ID of the request:
+  // wxEVT_LSP_SIGNATURE_HELP comes later with it. Nothing when the file is not
+  // open on the server or the request could not be sent.
+  std::optional<RequestID> GetSignatureHelpFor(IEditor *editor, int line,
+                                               int character);
+  // The characters that open or update the signature help (see
+  // LspSignatureHelp::GetTriggers()). Empty until wxEVT_LSP_CLIENT_READY.
+  LspSignatureTriggers GetSignatureTriggers() const;
+
   // The editor wants the symbols of the workspace that fit `query` (the server
   // filters and orders them). Returns the ID of the request:
   // wxEVT_LSP_WORKSPACE_SYMBOLS comes later with it. Nothing when the request
@@ -155,6 +168,7 @@ private:
     kWorkspaceSymbols,
     kReferences,
     kCompletion,
+    kSignatureHelp,
   };
   // A request that waits for its answer.
   struct Request {
@@ -173,6 +187,8 @@ private:
   Status SendInitialize();
   // What this client can do, as JSON text.
   std::string GetClientCapabilities() const;
+  // The `textDocument` part of GetClientCapabilities(), as JSON text.
+  std::string GetTextDocumentCapabilities() const;
   // Writes `body` (JSON) with its `Content-Length` header to the server.
   Status Send(const std::string &body);
   // `textDocument/didOpen`: the document at `path` (a path on the machine of
@@ -214,6 +230,17 @@ private:
                            const std::vector<LspCompletionItem> &items,
                            const wxString &error);
   void OnCompletionResponse(const Request &request, const std::string &result);
+  // `textDocument/signatureHelp` for the document at `path`, at the place
+  // `line` and `character` (from 0): the id of the request of the protocol.
+  StatusOr<int> RequestSignatureHelp(const wxString &path, int line,
+                                     int character);
+  // Sends wxEVT_LSP_SIGNATURE_HELP for `request`: with `error` (empty when it
+  // worked) and the `signatures` that the server named.
+  void SendSignatureHelpEvent(const Request &request,
+                              const LspSignatures &signatures,
+                              const wxString &error);
+  void OnSignatureHelpResponse(const Request &request,
+                               const std::string &result);
   // Sends the changes of the text of `editor` that the server lacks
   // (didChange). False when the file is not open on the server, or the message
   // failed.
@@ -257,6 +284,10 @@ private:
   void OnReferencesResponse(const Request &request, const std::string &result);
   // The answer to the request `id` of the protocol.
   void OnResponse(int id, const std::string &result, const wxString &error);
+  // Gives the answer of `request` to the method of its kind.
+  void DispatchResponse(const Request &request, const std::string &result);
+  // Sends the event of the kind of `request`, with nothing but `error`.
+  void SendFailureEvent(const Request &request, const wxString &error);
   void OnSemanticTokensResponse(const Request &request,
                                 const std::string &result);
   void SendSemanticTokensEvent(const Request &request,

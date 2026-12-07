@@ -955,6 +955,21 @@ public:
 };
 
 
+class SignatureHelpPopupBase : public wxPopupWindow
+{
+protected:
+    wxPanel* m_panelText;
+
+protected:
+    virtual void OnPaint(wxPaintEvent& event) { event.Skip(); }
+
+public:
+    wxPanel* GetPanelText() { return m_panelText; }
+    SignatureHelpPopupBase(wxWindow* parent, long style = wxBORDER_NONE);
+    virtual ~SignatureHelpPopupBase();
+};
+
+
 class WorkspaceSymbolDlgBase : public wxDialog
 {
 protected:

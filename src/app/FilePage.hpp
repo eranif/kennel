@@ -4,6 +4,7 @@
 #include "app/CppCounterpartFinder.hpp"
 #include "app/Editor.h"
 #include "app/EditorCompletion.hpp"
+#include "app/EditorSignatureHelp.hpp"
 #include "app/EditorState.hpp"
 #include "app/SearchablePage.hpp"
 #include "core/Account.h"
@@ -487,4 +488,7 @@ private:
   // The completion of words from the language server (Ctrl+Space, trigger
   // characters, a pause in typing).
   std::unique_ptr<EditorCompletion> m_completion;
+  // The signatures of the function that is called at the caret, from the
+  // language server (Ctrl+Shift+Space, trigger characters).
+  std::unique_ptr<EditorSignatureHelp> m_signatureHelp;
 };
