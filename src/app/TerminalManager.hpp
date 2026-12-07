@@ -32,6 +32,9 @@ struct TerminalOptions {
 
   // Sets the colours of the progress bar that the user chose, if any.
   void SetProgressColoursFrom(const UiPrefs &prefs);
+  // Adds what makes Claude Code draw images in the terminal to `env` (see
+  // TerminalImagesEnv).
+  void ForceTerminalImages();
 };
 
 // Makes the terminals of the application. A terminal made here has the

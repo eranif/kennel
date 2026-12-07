@@ -230,6 +230,14 @@ private:
   // the commands of a job, or the attach of tmux for a terminal. Nothing for a
   // terminal without tmux.
   std::vector<wxString> ProgramCommands() const;
+  // The steps of ProgramCommands(). The spec is unset for a session that does
+  // not run in tmux; the script is what a terminal in tmux runs.
+  std::optional<tmux::LaunchSpec> GetTmuxLaunchSpec() const;
+  std::vector<wxString>
+  GetShellCommands(std::optional<tmux::LaunchSpec> spec) const;
+  wxString GetTmuxShellScript() const;
+  // What a terminal on a remote host without tmux gets after the login.
+  void AddRemoteShellCommands(std::vector<wxString> &commands) const;
   // The session is not in tmux (any more): forgets the name, saved at once.
   void DropTmux();
   // A text in the strip at the bottom of the terminal, in place of the header,
@@ -368,9 +376,15 @@ private:
   // What the terminal of this page is made from. A shell of the session that is
   // gone is forgotten.
   TerminalOptions MakeTerminalOptions();
+  // The folder of the session, for its shell and for the local process.
+  void ApplySessionFolder(TerminalOptions &options) const;
+  // Asks for images in the terminal, where they can be shown.
+  void ApplyTerminalImages(TerminalOptions &options) const;
   // The steps of StartReviewer().
   TerminalOptions MakeReviewerOptions(const AgentDef &reviewer,
                                       const wxString &folder);
+  void ApplyReviewerFolder(TerminalOptions &options, const AgentDef &reviewer,
+                           const wxString &folder);
   // `base`/`folder`, with one separator between them.
   wxString AppendFolder(const wxString &base, const wxString &folder) const;
   void SendReviewerCommands(const AgentDef &reviewer, const wxString &dir,

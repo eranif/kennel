@@ -3,6 +3,7 @@
 #include "ThemeManager.h"
 #include "core/AppManager.h"
 #include "core/Logger.h"
+#include "core/TerminalImagesEnv.h"
 
 #include <wx/utils.h>
 #include <wx/window.h>
@@ -34,6 +35,12 @@ void TerminalOptions::SetProgressColoursFrom(const UiPrefs &prefs) {
     progressEdgeColour = wxColour(prefs.progressEdgeColour);
     progressColour = wxColour(prefs.progressColour);
   }
+}
+
+void TerminalOptions::ForceTerminalImages() {
+  const TerminalImagesEnv images;
+  images.AddTo(env);
+  images.AddToWslEnv(env);
 }
 
 void TerminalManager::ApplySettings(wxTerminalViewCtrl *terminal,

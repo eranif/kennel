@@ -52,6 +52,9 @@ struct AgentDef {
   inline bool IsWSL() const { return loginShell.Contains(R"(wsl.exe)"); }
   inline bool IsBash() const { return loginShell.Contains("bash"); }
   bool IsCodex() const;
+  // A copy of this agent with the variable of TerminalImagesEnv in `env`, for
+  // the `export` lines of its command line.
+  AgentDef GetWithTerminalImages() const;
   // The launch arguments that a new agent of this tool starts with (the user
   // may change them). Empty for a tool that has none.
   std::vector<wxString> GetDefaultLaunchArgs() const;

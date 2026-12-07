@@ -22,6 +22,7 @@
 #include "core/Logger.h"
 #include "core/PromptFileRemover.h"
 #include "core/SftpClient.h"
+#include "core/TerminalImagesEnv.h"
 #include "core/TmuxClient.h"
 #include "core/TmuxShim.h"
 #include "core/WslPath.h"
@@ -395,12 +396,7 @@ void SessionPage::CreateTerminal() {
 
 TerminalOptions SessionPage::MakeTerminalOptions() {
   TerminalOptions options;
-  options.workingDir = m_session.workingDir;
-  // The folder of a terminal on a remote host is a folder of the host: the
-  // local shell that logs in there starts where it starts.
-  if (!m_session.workingDir.empty() && m_session.remoteHost.empty()) {
-    options.cwd = m_session.workingDir;
-  }
+  ApplySessionFolder(options);
   // The default login shell, unless the session or its agent has one.
   options.shellCommand = AppManager::Get().GetPrefs().terminalLoginShell;
   if (m_session.plainTerminal) {
@@ -409,8 +405,30 @@ TerminalOptions SessionPage::MakeTerminalOptions() {
   if (m_agent) {
     ApplyAgentOptions(options);
   }
+  ApplyTerminalImages(options);
   options.SetProgressColoursFrom(AppManager::Get().GetPrefs());
   return options;
+}
+
+void SessionPage::ApplySessionFolder(TerminalOptions &options) const {
+  options.workingDir = m_session.workingDir;
+  // The folder of a terminal on a remote host is a folder of the host: the
+  // local shell that logs in there starts where it starts.
+  if (!m_session.workingDir.empty() && m_session.remoteHost.empty()) {
+    options.cwd = m_session.workingDir;
+  }
+}
+
+void SessionPage::ApplyTerminalImages(TerminalOptions &options) const {
+  // Not for a plain terminal in tmux: its server has no passthrough, so tmux
+  // would drop the images.
+  const bool plainInTmux =
+      m_session.IsTmuxSession() &&
+      m_session.GetTmuxServer() == tmux::Server::kTerminal &&
+      TmuxClient::IsAvailableFor(GetTmuxMachine());
+  if (!plainInTmux) {
+    options.ForceTerminalImages();
+  }
 }
 
 void SessionPage::ApplySessionShell(TerminalOptions &options) {
@@ -547,27 +565,35 @@ std::vector<wxString> SessionPage::ProgramCommands() const {
   if (m_session.IsJobRun()) {
     return m_session.jobCommands;
   }
-
-  // In tmux when the session was made to (the name is kept with it) and the
-  // machine has said that it has tmux (see StartProgram()).
-  std::optional<tmux::LaunchSpec> spec;
-  if (m_session.IsTmuxSession() && m_tmuxVersion) {
-    const auto &prefs = AppManager::Get().GetPrefs();
-    spec = tmux::LaunchSpec{};
-    spec->server = m_session.GetTmuxServer();
-    spec->sessionName = m_session.tmuxName;
-    spec->settings = tmux::AdaptToVersion(
-        tmux::ParseCommands(spec->server == tmux::Server::kAgent
-                                ? prefs.tmuxAgentSettings
-                                : prefs.tmuxTerminalSettings),
-        *m_tmuxVersion);
-  }
-
+  const std::optional<tmux::LaunchSpec> spec = GetTmuxLaunchSpec();
   if (m_agent) {
-    return BuildCommandLine(*m_agent, m_session.workingDir, m_resume,
+    return BuildCommandLine(m_agent->GetWithTerminalImages(),
+                            m_session.workingDir, m_resume,
                             m_session.initialPrompt, spec);
   }
+  return GetShellCommands(spec);
+}
 
+std::optional<tmux::LaunchSpec> SessionPage::GetTmuxLaunchSpec() const {
+  // In tmux when the session was made to (the name is kept with it) and the
+  // machine has said that it has tmux (see StartProgram()).
+  if (!m_session.IsTmuxSession() || !m_tmuxVersion) {
+    return std::nullopt;
+  }
+  const auto &prefs = AppManager::Get().GetPrefs();
+  tmux::LaunchSpec spec;
+  spec.server = m_session.GetTmuxServer();
+  spec.sessionName = m_session.tmuxName;
+  spec.settings = tmux::AdaptToVersion(
+      tmux::ParseCommands(spec.server == tmux::Server::kAgent
+                              ? prefs.tmuxAgentSettings
+                              : prefs.tmuxTerminalSettings),
+      *m_tmuxVersion);
+  return spec;
+}
+
+std::vector<wxString>
+SessionPage::GetShellCommands(std::optional<tmux::LaunchSpec> spec) const {
   // A terminal is a shell of this machine. On a remote host it logs in with ssh
   // first (also when it is restored), and the folder is one of the host.
   std::vector<wxString> commands;
@@ -577,21 +603,33 @@ std::vector<wxString> SessionPage::ProgramCommands() const {
         SshLoginCommand(m_session.remoteHost, m_session.remoteUser));
   }
   if (spec) {
-    // Its shell, through the shim, in tmux. On a host the shell first goes to
-    // the folder of the session, with `$HOME` and `~` expanded there (only when
-    // the tmux session is made: an attach keeps its own folder, and a folder
-    // that is not there leaves the shell in the home folder).
-    wxString command = tmux::TerminalCommand(tmuxshim::ShellPath());
-    if (remote && !m_session.workingDir.empty()) {
-      command =
-          ChangeDirCommand(m_session.workingDir) + " 2>/dev/null; " + command;
-    }
-    spec->command = command;
+    spec->command = GetTmuxShellScript();
     commands.push_back(tmux::AttachOrCreate(*spec));
-  } else if (remote && !m_session.workingDir.empty()) {
-    commands.push_back(ChangeDirCommand(m_session.workingDir));
+  } else if (remote) {
+    AddRemoteShellCommands(commands);
   }
   return commands; // Nothing for a terminal of this machine: it is its shell
+}
+
+void SessionPage::AddRemoteShellCommands(
+    std::vector<wxString> &commands) const {
+  commands.push_back(TerminalImagesEnv{}.GetExportCommand());
+  if (!m_session.workingDir.empty()) {
+    commands.push_back(ChangeDirCommand(m_session.workingDir));
+  }
+}
+
+wxString SessionPage::GetTmuxShellScript() const {
+  // Its shell, through the shim, in tmux. On a host the shell first goes to the
+  // folder of the session, with `$HOME` and `~` expanded there (only when the
+  // tmux session is made: an attach keeps its own folder, and a folder that is
+  // not there leaves the shell in the home folder).
+  wxString command = tmux::TerminalCommand(tmuxshim::ShellPath());
+  if (!m_session.remoteHost.empty() && !m_session.workingDir.empty()) {
+    command =
+        ChangeDirCommand(m_session.workingDir) + " 2>/dev/null; " + command;
+  }
+  return command;
 }
 
 Account SessionPage::GetTmuxMachine() const {
@@ -1865,6 +1903,16 @@ TerminalOptions SessionPage::MakeReviewerOptions(const AgentDef &reviewer,
   TerminalOptions options;
   options.shellCommand = reviewer.loginShell.empty() ? prefs.terminalLoginShell
                                                      : reviewer.loginShell;
+  ApplyReviewerFolder(options, reviewer, folder);
+  options.env = reviewer.env;
+  options.ForceTerminalImages();
+  options.SetProgressColoursFrom(prefs);
+  return options;
+}
+
+void SessionPage::ApplyReviewerFolder(TerminalOptions &options,
+                                      const AgentDef &reviewer,
+                                      const wxString &folder) {
   // The reviewer does not run in the folder of the main agent: the tools keep
   // their history (what --continue / --resume pick up) per folder.
   options.workingDir = AppendFolder(
@@ -1874,9 +1922,6 @@ TerminalOptions SessionPage::MakeReviewerOptions(const AgentDef &reviewer,
       !m_session.workingDir.empty()) {
     options.cwd = AppendFolder(HostWorkingDir(), folder);
   }
-  options.env = reviewer.env;
-  options.SetProgressColoursFrom(prefs);
-  return options;
 }
 
 wxString SessionPage::AppendFolder(const wxString &base,
@@ -1888,7 +1933,7 @@ void SessionPage::SendReviewerCommands(const AgentDef &reviewer,
                                        const wxString &dir,
                                        const wxString &prompt) {
   for (const wxString &command :
-       BuildCommandLine(reviewer, dir, false, prompt)) {
+       BuildCommandLine(reviewer.GetWithTerminalImages(), dir, false, prompt)) {
     m_reviewTerminal->SendCommand(command);
   }
 }

@@ -1,5 +1,6 @@
 #include "core/ClientAdapter.h"
 
+#include "core/TerminalImagesEnv.h"
 #include "core/TmuxShim.h"
 
 #include <wx/arrstr.h>
@@ -88,6 +89,12 @@ std::vector<wxString> AgentDef::GetDefaultLaunchArgs() const {
   default:
     return {};
   }
+}
+
+AgentDef AgentDef::GetWithTerminalImages() const {
+  AgentDef agent = *this;
+  TerminalImagesEnv{}.AddTo(agent.env);
+  return agent;
 }
 
 int AgentDef::GetPromptEnterDelayMs() const {
