@@ -96,8 +96,10 @@ public:
   // WriteFile this is not atomic, it is meant for small new files. With
   // `exclusive`, a path that exists (a file, a folder or a symbolic link, which
   // is not followed) is an error and is left as it is; a file that this call
-  // created and could not write (or close) is removed again. Blocking.
+  // created and could not write (or close) is removed again. `mode` is the
+  // permission of a file that this call creates (a file that is there keeps
+  // its own). Blocking.
   static Status PutFile(const wxString &host, const wxString &user,
                         const wxString &path, const std::string &content,
-                        bool exclusive = false);
+                        bool exclusive = false, int mode = 0644);
 };

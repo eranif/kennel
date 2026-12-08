@@ -119,6 +119,10 @@ inline wxString WrapWithDoubleQuotes(const wxString &str) {
   return str;
 }
 
+// `str` as a safe file name: only the ASCII letters, the digits, `_`, `.` and
+// `-` are kept; any other character becomes `_`.
+wxString NormaliseFilename(const wxString &str);
+
 struct FindShellResult {
   std::vector<std::pair<wxString, wxString>> shells;
   int defaultShell{wxNOT_FOUND};

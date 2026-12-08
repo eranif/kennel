@@ -430,7 +430,7 @@ StatusOr<bool> SftpClient::Exists(const wxString &host, const wxString &user,
 
 Status SftpClient::PutFile(const wxString &host, const wxString &user,
                            const wxString &path, const std::string &content,
-                           bool exclusive) {
+                           bool exclusive, int mode) {
   // `created`: this call made the file (exclusive only) and it is still there.
   // The connection may die after the create, and WithConnection() may try
   // once more on a new one, or not: a second try does not create again (O_EXCL
@@ -471,7 +471,8 @@ Status SftpClient::PutFile(const wxString &host, const wxString &user,
 
         // O_EXCL: the open fails on a path that exists, a symbolic link too.
         const int flags = O_WRONLY | O_CREAT | (exclusive ? O_EXCL : O_TRUNC);
-        SftpFilePtr file{sftp_open(sftp, target.c_str(), flags, 0644)};
+        SftpFilePtr file{
+            sftp_open(sftp, target.c_str(), flags, static_cast<mode_t>(mode))};
         if (!file) {
           return SshError(wxString::Format("Could not create %s", path),
                           session);

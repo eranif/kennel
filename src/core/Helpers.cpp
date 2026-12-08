@@ -1,6 +1,18 @@
 #include "core/Helpers.h"
 #include "core/Logger.h"
 
+wxString NormaliseFilename(const wxString &str) {
+  wxString fixed;
+  fixed.reserve(str.size());
+  for (const wxUniChar ch : str) {
+    const bool kept = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+                      (ch >= '0' && ch <= '9') || ch == '_' || ch == '.' ||
+                      ch == '-';
+    fixed << (kept ? ch : wxUniChar('_'));
+  }
+  return fixed;
+}
+
 #ifdef __WXMSW__
 
 #include <mutex>

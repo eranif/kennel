@@ -14,6 +14,7 @@
 #include "core/AppPaths.h"
 #include "core/Config.h"
 #include "core/ISession.h"
+#include "core/LaunchScriptWriter.h"
 #include "core/PageViewEvent.hpp"
 #include "core/Workspace.h"
 #include <atomic>
@@ -225,7 +226,19 @@ private:
   // once. Both end in FinaliseTerminalCreate().
   void StartProgram();
   // Types the commands of the session into the terminal (ProgramCommands()).
+  // On a remote host, all but the login go into a script there first
+  // (WriteLaunchScript()).
   void FinaliseTerminalCreate();
+  // Whether the commands are typed through a launch script (see
+  // LaunchScriptWriter): a tmux session on a remote host.
+  bool IsLaunchedByScript(const std::vector<wxString> &commands) const;
+  // Writes the launch script on the host; OnLaunchScriptWritten() goes on.
+  void WriteLaunchScript(const std::vector<wxString> &commands);
+  // Where the launch script of this session is, on the host.
+  wxString GetLaunchScriptPath() const;
+  void OnLaunchScriptWritten(LaunchScriptEvent &event);
+  // Types `commands`, then what waited for the program (SendCommands()).
+  void TypeProgram(const std::vector<wxString> &commands);
   // What is typed into the shell: the agent (resume or not, in tmux or not),
   // the commands of a job, or the attach of tmux for a terminal. Nothing for a
   // terminal without tmux.
@@ -537,6 +550,10 @@ private:
   // Counts the questions of CheckTmuxSessionAfterTerminated(); Restart() makes
   // the answer of an earlier one stale.
   int m_endedCheck{0};
+  // Counts the terminals that CreateTerminal() made: the answer of a launch
+  // script for an earlier terminal is stale.
+  int m_terminalCount{0};
+  LaunchScriptWriter m_scriptWriter;
   // The program of the session was typed into the terminal. Until then,
   // SendCommands() keeps its commands in m_commandsAfterStart.
   bool m_programStarted{false};

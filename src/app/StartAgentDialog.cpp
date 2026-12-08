@@ -15,21 +15,6 @@
 #include <wx/textdlg.h>
 #include <wx/utils.h>
 
-namespace {
-wxString NormaliseFilename(const wxString &str) {
-  wxString fixed;
-  fixed.reserve(str.size());
-  for (const auto &ch : str) {
-    if (wxIsalnum(ch) || ch == '-' || ch == '_' || ch == '.') {
-      fixed << ch;
-      continue;
-    }
-    fixed << '_';
-  }
-  return fixed;
-}
-} // namespace
-
 StartAgentDialog::StartAgentDialog(wxWindow *parent)
     : StartAgentDialogBase(parent) {
   wxString existMessage;

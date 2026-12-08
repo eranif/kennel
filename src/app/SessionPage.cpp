@@ -103,6 +103,8 @@ void SessionPage::BindEvents() {
        m_promptEnterTimer.GetId());
   EventNotifier::Get()->Bind(wxEVT_TMUX_MACHINE, &SessionPage::OnTmuxMachine,
                              this);
+  m_scriptWriter.Bind(wxEVT_LAUNCH_SCRIPT_WRITTEN,
+                      &SessionPage::OnLaunchScriptWritten, this);
   EventNotifier::Get()->Bind(wxEVT_APP_PREFS_CHANGED,
                              &SessionPage::OnPrefsChanged, this);
 }
@@ -376,6 +378,7 @@ void SessionPage::SetDefaultSessionName(const wxString &name) {
 
 void SessionPage::CreateTerminal() {
   m_programStarted = false; // Of the terminal that this creates
+  ++m_terminalCount;
   // Phase 1 of starting a session (the caller then calls StartProgram()): the
   // terminal and its shell. The page has a terminal after it.
   m_terminal = TerminalManager::Get().CreateTerminal(m_agentPanel,
@@ -866,7 +869,57 @@ void SessionPage::SendCommands(const std::vector<wxString> &commands) {
 
 void SessionPage::FinaliseTerminalCreate() {
   CHECK_NOT_NULL_RETURN(m_terminal);
-  for (const wxString &command : ProgramCommands()) {
+  const std::vector<wxString> commands = ProgramCommands();
+  if (IsLaunchedByScript(commands)) {
+    WriteLaunchScript(commands);
+    return;
+  }
+  TypeProgram(commands);
+}
+
+bool SessionPage::IsLaunchedByScript(
+    const std::vector<wxString> &commands) const {
+  // A tmux session on a remote host: the first command is the login (ssh), and
+  // the attach of tmux follows it.
+  return m_session.IsTmuxSession() && GetAccount().IsRemote() &&
+         commands.size() > 1;
+}
+
+void SessionPage::WriteLaunchScript(const std::vector<wxString> &commands) {
+  // Typed at once, the login and the long lines after it do not all reach the
+  // host: the terminal keeps only about 1 KB until ssh reads it (macOS).
+  const Account account = GetAccount();
+  SetNote(wxString::Format(_("Preparing the session on %s..."),
+                           account.GetDisplayName()));
+  m_scriptWriter.Write(account, GetLaunchScriptPath(), commands,
+                       m_terminalCount);
+}
+
+wxString SessionPage::GetLaunchScriptPath() const {
+  // The tmux name is for the reader; two names can give the same text, so
+  // the process, the page and the terminal make it unique for each write.
+  return wxString::Format(
+      R"($HOME/.kennel/launch/%s-%lu-%llu-%d.sh)",
+      NormaliseFilename(m_session.tmuxName), wxGetProcessId(),
+      static_cast<unsigned long long>(GetSessionUID()), m_terminalCount);
+}
+
+void SessionPage::OnLaunchScriptWritten(LaunchScriptEvent &event) {
+  if (m_terminal == nullptr || event.GetInt() != m_terminalCount) {
+    event.RemoveScript(); // For a terminal that is gone (Restart())
+    return;
+  }
+  SetNote({});
+  if (!event.GetStatus().ok()) {
+    KLOG_WARN() << "Session '" << m_session.name
+                << "': no launch script, the commands are typed: "
+                << event.GetStatus().message();
+  }
+  TypeProgram(event.GetLinesToType());
+}
+
+void SessionPage::TypeProgram(const std::vector<wxString> &commands) {
+  for (const wxString &command : commands) {
     KLOG_DEBUG() << "Session '" << m_session.name << "' > " << command;
     m_terminal->SendCommand(command);
   }
