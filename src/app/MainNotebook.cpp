@@ -802,6 +802,36 @@ void MainNotebook::ToggleGroupTabs() {
       wxCommandEvent(wxEVT_APP_PREFS_CHANGED));
 }
 
+bool MainNotebook::CanCollapseAnyGroup() const {
+  if (!m_book->AreGroupsShown()) {
+    return false;
+  }
+  for (const int group : m_book->GetGroups()) {
+    if (!m_book->IsGroupCollapsed(group) && !m_book->IsSelectedInGroup(group)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool MainNotebook::CanExpandAnyGroup() const {
+  if (!m_book->AreGroupsShown()) {
+    return false;
+  }
+  for (const int group : m_book->GetGroups()) {
+    if (m_book->IsGroupCollapsed(group)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void MainNotebook::SetAllGroupsCollapsed(bool collapsed) {
+  for (const int group : m_book->GetGroups()) {
+    m_book->SetGroupCollapsed(group, collapsed);
+  }
+}
+
 void MainNotebook::SelectTab(wxWindow *page) {
   if (const int index = FindTabIndex(page); index != wxNOT_FOUND) {
     m_book->ChangeSelection(index); // sends no event

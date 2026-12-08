@@ -98,6 +98,13 @@ public:
   void SetTabHeight(TabHeight height);
   // Groups the tabs by session group, or ungroups them, and saves the choice.
   void ToggleGroupTabs();
+  // Whether a group of the tab bar can be collapsed (the group of the selected
+  // tab can not), or a collapsed one can be expanded.
+  bool CanCollapseAnyGroup() const;
+  bool CanExpandAnyGroup() const;
+  // Collapses (or expands) every group of the tab bar; the group of the
+  // selected tab stays open.
+  void SetAllGroupsCollapsed(bool collapsed);
 
   // Launches a one-shot session running `job`'s command/prompt, under a
   // "Jobs" group. Never persisted to workspace.json. `selectAfterLaunch`
@@ -562,6 +569,24 @@ private:
   // Adds the commands for the group `groupName` (Start Agent, Rename, Close
   // and Refresh Group) to `menu`, under a "Group" sub menu.
   void AppendGroupMenu(wxMenu &menu, const wxString &groupName);
+  // The steps of ShowSessionMenu().
+  void AppendCloseItem(wxMenu &menu, const SessionRef &ref);
+  void AppendTerminalItems(wxMenu &menu, SessionPage *page);
+  void AppendAgentItems(wxMenu &menu, SessionPage *page);
+  void AppendDuplicateItems(wxMenu &menu, SessionPage *page);
+  void AppendArchiveItem(wxMenu &menu, const SessionRef &ref);
+  wxMenu *CreateMoveToGroupMenu(const Session &session);
+  void AppendMoveToGroupItem(wxMenu &menu, const SessionRef &ref,
+                             const wxString &groupName);
+  void AppendNewGroupItem(wxMenu &menu, const SessionRef &ref,
+                          const wxString &currentGroupName);
+  void AppendTmuxItems(wxMenu &menu, SessionPage *page);
+  // The layout of the tabs, at the end of the menu of a tab and of the bar:
+  // Collapse / Expand All Groups, Group Tabs, Tab Position and Tab Height.
+  void AppendTabLayoutItems(wxMenu &menu);
+  void AppendTabGroupsItems(wxMenu &menu);
+  wxMenu *CreateTabPositionMenu();
+  wxMenu *CreateTabHeightMenu();
 
   // ---- Showing pages ----------------------------------------------------
   // Whether `page` is a page of this notebook.

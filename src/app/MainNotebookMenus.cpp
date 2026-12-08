@@ -13,6 +13,34 @@
 #include <wx/textdlg.h>
 #include <wx/xrc/xmlres.h>
 
+namespace {
+// The entries of the Tab Position menu (the same as Settings).
+struct TabPlace {
+  const char *id;
+  const char *label;
+  wxDirection direction;
+};
+const TabPlace kTabPlaces[] = {
+    {"tab-position-top", "Top", wxTOP},
+    {"tab-position-bottom", "Bottom", wxBOTTOM},
+    {"tab-position-left", "Left", wxLEFT},
+    {"tab-position-right", "Right", wxRIGHT},
+};
+
+// The entries of the Tab Height menu (the same as Settings).
+struct TabHeightEntry {
+  const char *id;
+  const char *label;
+  TabHeight height;
+};
+const TabHeightEntry kTabHeights[] = {
+    {"tab-height-short", "Short", TabHeight::Short},
+    {"tab-height-small", "Small", TabHeight::Small},
+    {"tab-height-medium", "Medium", TabHeight::Medium},
+    {"tab-height-tall", "Tall", TabHeight::Tall},
+};
+} // namespace
+
 void MainNotebook::ShowPageMenu(wxWindow *page, wxWindow *on) {
   // A file has no tab in the top bar: the menu of its tab is the host's.
   if (auto *session = dynamic_cast<SessionPage *>(page)) {
@@ -22,10 +50,21 @@ void MainNotebook::ShowPageMenu(wxWindow *page, wxWindow *on) {
 
 void MainNotebook::ShowSessionMenu(SessionPage *page, wxWindow *on) {
   CHECK_NOT_NULL_RETURN(page);
-  const SessionRef ref = page->GetSession().GetRef();
-  const wxString currentGroupName = page->GetSession().groupName;
-
   wxMenu menu;
+  AppendCloseItem(menu, page->GetSession().GetRef());
+  menu.AppendSeparator();
+  if (page->IsPlainTerminal()) {
+    AppendTerminalItems(menu, page);
+  } else {
+    AppendAgentItems(menu, page);
+  }
+  AppendTmuxItems(menu, page);
+  // Also here: with many tabs, the bar has no empty space for its own menu.
+  AppendTabLayoutItems(menu);
+  on->PopupMenu(&menu);
+}
+
+void MainNotebook::AppendCloseItem(wxMenu &menu, const SessionRef &ref) {
   menu.Append(XRCID("session-group-close-session"), _("Close"),
               _("Close Session"));
   menu.Bind(
@@ -36,110 +75,130 @@ void MainNotebook::ShowSessionMenu(SessionPage *page, wxWindow *on) {
         CallAfter(&MainNotebook::CloseOrArchiveSession, ref);
       },
       XRCID("session-group-close-session"));
+}
 
+void MainNotebook::AppendTerminalItems(wxMenu &menu, SessionPage *page) {
+  menu.Append(XRCID("rename-terminal"), _("Rename Terminal"),
+              _("Rename Terminal"));
+  menu.Bind(
+      wxEVT_MENU, [page, this](wxCommandEvent &) { RenameSession(page); },
+      XRCID("rename-terminal"));
   menu.AppendSeparator();
-  if (page->IsPlainTerminal()) {
-    menu.Append(XRCID("rename-terminal"), _("Rename Terminal"),
-                _("Rename Terminal"));
-    menu.Bind(
-        wxEVT_MENU, [page, this](wxCommandEvent &) { RenameSession(page); },
-        XRCID("rename-terminal"));
-    menu.AppendSeparator();
-    menu.Append(wxID_ADD, _("New Terminal..."));
-    menu.Bind(
-        wxEVT_MENU, [this](wxCommandEvent &) { StartTerminal(); }, wxID_ADD);
-  } else {
-    menu.Append(XRCID("rename-session"), _("Rename..."), _("Rename Session"));
-    menu.Bind(
-        wxEVT_MENU, [page, this](wxCommandEvent &) { RenameSession(page); },
-        XRCID("rename-session"));
+  menu.Append(wxID_ADD, _("New Terminal..."));
+  menu.Bind(
+      wxEVT_MENU, [this](wxCommandEvent &) { StartTerminal(); }, wxID_ADD);
+}
 
-    menu.Append(XRCID("duplicate-session"), _("Duplicate..."),
-                _("Duplicate Session"));
-    menu.Bind(
-        wxEVT_MENU, [page, this](wxCommandEvent &) { DuplicateSession(page); },
-        XRCID("duplicate-session"));
-    // The agent writes a summary of this session first: only while it waits
-    // for the user (see SessionPage::CanStartHandoff()).
-    menu.Append(XRCID("duplicate-session-summary"),
-                _("Duplicate with Summary..."),
-                _("Duplicate the session, and start the new one with a summary "
-                  "of this one"));
-    menu.Enable(XRCID("duplicate-session-summary"), page->CanStartHandoff());
-    // The dialog opens when the summary is there (OnSessionSummaryReady()).
-    menu.Bind(
-        wxEVT_MENU, [page](wxCommandEvent &) { page->StartHandoff(); },
-        XRCID("duplicate-session-summary"));
-    menu.Append(XRCID("archive-session"), _("Archive"),
-                _("Close the session and keep it in the archive"));
-    menu.Bind(
-        wxEVT_MENU,
-        [ref, this](wxCommandEvent &) {
-          // Deferred: see RemovePage.
-          CallAfter(&MainNotebook::ArchiveSession, ref);
-        },
-        XRCID("archive-session"));
-    menu.AppendSeparator();
+void MainNotebook::AppendAgentItems(wxMenu &menu, SessionPage *page) {
+  menu.Append(XRCID("rename-session"), _("Rename..."), _("Rename Session"));
+  menu.Bind(
+      wxEVT_MENU, [page, this](wxCommandEvent &) { RenameSession(page); },
+      XRCID("rename-session"));
+  AppendDuplicateItems(menu, page);
+  AppendArchiveItem(menu, page->GetSession().GetRef());
+  menu.AppendSeparator();
+  menu.AppendSubMenu(CreateMoveToGroupMenu(page->GetSession()),
+                     _("Move To Group"));
+  AppendGroupMenu(menu, page->GetSession().groupName);
+}
 
-    wxMenu *moveMenu = new wxMenu;
-    wxArrayString groups;
-    for (const wxString &name : GetGroupNames()) {
-      if (name != currentGroupName) {
-        groups.Add(name);
-      }
+void MainNotebook::AppendDuplicateItems(wxMenu &menu, SessionPage *page) {
+  menu.Append(XRCID("duplicate-session"), _("Duplicate..."),
+              _("Duplicate Session"));
+  menu.Bind(
+      wxEVT_MENU, [page, this](wxCommandEvent &) { DuplicateSession(page); },
+      XRCID("duplicate-session"));
+  // The agent writes a summary of this session first: only while it waits
+  // for the user (see SessionPage::CanStartHandoff()).
+  menu.Append(XRCID("duplicate-session-summary"),
+              _("Duplicate with Summary..."),
+              _("Duplicate the session, and start the new one with a summary "
+                "of this one"));
+  menu.Enable(XRCID("duplicate-session-summary"), page->CanStartHandoff());
+  // The dialog opens when the summary is there (OnSessionSummaryReady()).
+  menu.Bind(
+      wxEVT_MENU, [page](wxCommandEvent &) { page->StartHandoff(); },
+      XRCID("duplicate-session-summary"));
+}
+
+void MainNotebook::AppendArchiveItem(wxMenu &menu, const SessionRef &ref) {
+  menu.Append(XRCID("archive-session"), _("Archive"),
+              _("Close the session and keep it in the archive"));
+  menu.Bind(
+      wxEVT_MENU,
+      [ref, this](wxCommandEvent &) {
+        // Deferred: see RemovePage.
+        CallAfter(&MainNotebook::ArchiveSession, ref);
+      },
+      XRCID("archive-session"));
+}
+
+wxMenu *MainNotebook::CreateMoveToGroupMenu(const Session &session) {
+  const SessionRef ref = session.GetRef();
+  auto *moveMenu = new wxMenu;
+  bool hasOthers = false;
+  for (const wxString &groupName : GetGroupNames()) {
+    if (groupName != session.groupName) {
+      AppendMoveToGroupItem(*moveMenu, ref, groupName);
+      hasOthers = true;
     }
+  }
+  if (hasOthers) {
+    moveMenu->AppendSeparator();
+  }
+  AppendNewGroupItem(*moveMenu, ref, session.groupName);
+  return moveMenu;
+}
 
-    if (!groups.empty()) {
-      for (const wxString &groupName : groups) {
-        int id = wxXmlResource::GetXRCID(
-            wxString::Format("move-to-group-%s", groupName));
-        moveMenu->Append(id, groupName,
-                         wxString::Format(_("Move to group: %s"), groupName));
-        moveMenu->Bind(
-            wxEVT_MENU,
-            [groupName, ref, this](wxCommandEvent &) {
-              // Deferred: see RemovePage.
-              CallAfter([this, ref, groupName] {
-                MoveSessionToGroup(ref, groupName);
-              });
-            },
-            id);
-      }
-      moveMenu->AppendSeparator();
-    }
-    moveMenu->Append(XRCID("create-new-group"), _("New Group..."));
-    moveMenu->Bind(
-        wxEVT_MENU,
-        [ref, currentGroupName, this](wxCommandEvent &) {
-          wxString newGroup = ::wxGetTextFromUser(_("New Group Name"), "Kennel",
-                                                  wxEmptyString, this);
-          if (newGroup.empty() || newGroup == currentGroupName)
-            return;
-          // Deferred: see RemovePage.
-          CallAfter(
-              [this, ref, newGroup] { MoveSessionToGroup(ref, newGroup); });
-        },
-        XRCID("create-new-group"));
-    menu.AppendSubMenu(moveMenu, _("Move To Group"));
-    AppendGroupMenu(menu, currentGroupName);
+void MainNotebook::AppendMoveToGroupItem(wxMenu &menu, const SessionRef &ref,
+                                         const wxString &groupName) {
+  const int id =
+      wxXmlResource::GetXRCID(wxString::Format("move-to-group-%s", groupName));
+  menu.Append(id, groupName,
+              wxString::Format(_("Move to group: %s"), groupName));
+  menu.Bind(
+      wxEVT_MENU,
+      [groupName, ref, this](wxCommandEvent &) {
+        // Deferred: see RemovePage.
+        CallAfter(
+            [this, ref, groupName] { MoveSessionToGroup(ref, groupName); });
+      },
+      id);
+}
+
+void MainNotebook::AppendNewGroupItem(wxMenu &menu, const SessionRef &ref,
+                                      const wxString &currentGroupName) {
+  menu.Append(XRCID("create-new-group"), _("New Group..."));
+  menu.Bind(
+      wxEVT_MENU,
+      [ref, currentGroupName, this](wxCommandEvent &) {
+        wxString newGroup = ::wxGetTextFromUser(_("New Group Name"), "Kennel",
+                                                wxEmptyString, this);
+        if (newGroup.empty() || newGroup == currentGroupName)
+          return;
+        // Deferred: see RemovePage.
+        CallAfter([this, ref, newGroup] { MoveSessionToGroup(ref, newGroup); });
+      },
+      XRCID("create-new-group"));
+}
+
+void MainNotebook::AppendTmuxItems(wxMenu &menu, SessionPage *page) {
+  if (!page->GetSession().IsTmuxSession()) {
+    return;
   }
-  if (page->GetSession().IsTmuxSession()) {
-    menu.AppendSeparator();
-    menu.Append(XRCID("tmux-kill"), _("Kill tmux session and close"),
-                _("End the tmux session and close the tab"));
-    menu.Bind(
-        wxEVT_MENU,
-        [ref, this](wxCommandEvent &) {
-          // Deferred: see RemovePage. No question about archiving: the tmux
-          // session is ended, so there is nothing to keep.
-          CallAfter([this, ref] {
-            // The files first: the user may say Cancel, and tmux stays.
-            StopAndCloseSession(ref);
-          });
-        },
-        XRCID("tmux-kill"));
-  }
-  on->PopupMenu(&menu);
+  const SessionRef ref = page->GetSession().GetRef();
+  menu.AppendSeparator();
+  menu.Append(XRCID("tmux-kill"), _("Kill tmux session and close"),
+              _("End the tmux session and close the tab"));
+  menu.Bind(
+      wxEVT_MENU,
+      [ref, this](wxCommandEvent &) {
+        // Deferred: see RemovePage. No question about archiving: the tmux
+        // session is ended, so there is nothing to keep. The files first: the
+        // user may say Cancel, and tmux stays.
+        CallAfter([this, ref] { StopAndCloseSession(ref); });
+      },
+      XRCID("tmux-kill"));
 }
 
 void MainNotebook::AppendGroupMenu(wxMenu &menu, const wxString &groupName) {
@@ -197,23 +256,40 @@ void MainNotebook::ShowBackgroundMenu(wxWindow *on) {
   menu.Bind(
       wxEVT_MENU, [this](wxCommandEvent &) { StartTerminal(); },
       XRCID("start-terminal"));
+  AppendTabLayoutItems(menu);
+  on->PopupMenu(&menu);
+}
 
-  // Where the tabs are (the same as Settings).
+void MainNotebook::AppendTabLayoutItems(wxMenu &menu) {
   menu.AppendSeparator();
-  struct Place {
-    const char *id;
-    const char *label;
-    wxDirection direction;
-  };
-  static const Place kPlaces[] = {
-      {"tab-position-top", "Top", wxTOP},
-      {"tab-position-bottom", "Bottom", wxBOTTOM},
-      {"tab-position-left", "Left", wxLEFT},
-      {"tab-position-right", "Right", wxRIGHT},
-  };
+  AppendTabGroupsItems(menu);
+  menu.AppendSeparator();
+  menu.AppendSubMenu(CreateTabPositionMenu(), _("Tab Position"));
+  menu.AppendSubMenu(CreateTabHeightMenu(), _("Tab Height"));
+}
+
+void MainNotebook::AppendTabGroupsItems(wxMenu &menu) {
+  menu.Append(XRCID("collapse-all-groups"), _("Collapse All Groups"));
+  menu.Enable(XRCID("collapse-all-groups"), CanCollapseAnyGroup());
+  menu.Bind(
+      wxEVT_MENU, [this](wxCommandEvent &) { SetAllGroupsCollapsed(true); },
+      XRCID("collapse-all-groups"));
+  menu.Append(XRCID("expand-all-groups"), _("Expand All Groups"));
+  menu.Enable(XRCID("expand-all-groups"), CanExpandAnyGroup());
+  menu.Bind(
+      wxEVT_MENU, [this](wxCommandEvent &) { SetAllGroupsCollapsed(false); },
+      XRCID("expand-all-groups"));
+  menu.AppendCheckItem(XRCID("group-tabs"), _("Group Tabs by Session Group"))
+      ->Check(AppManager::Get().GetPrefs().groupTabs);
+  menu.Bind(
+      wxEVT_MENU, [this](wxCommandEvent &) { ToggleGroupTabs(); },
+      XRCID("group-tabs"));
+}
+
+wxMenu *MainNotebook::CreateTabPositionMenu() {
   auto *placeMenu = new wxMenu;
   const wxDirection current = AppManager::Get().GetPrefs().tabPosition;
-  for (const Place &place : kPlaces) {
+  for (const TabPlace &place : kTabPlaces) {
     placeMenu->AppendRadioItem(XRCID(place.id), wxGetTranslation(place.label))
         ->Check(place.direction == current);
     placeMenu->Bind(
@@ -223,25 +299,15 @@ void MainNotebook::ShowBackgroundMenu(wxWindow *on) {
         },
         XRCID(place.id));
   }
-  menu.AppendSubMenu(placeMenu, _("Tab Position"));
+  return placeMenu;
+}
 
-  // How tall the tabs are (the same as Settings).
-  struct Height {
-    const char *id;
-    const char *label;
-    TabHeight height;
-  };
-  static const Height kHeights[] = {
-      {"tab-height-short", "Short", TabHeight::Short},
-      {"tab-height-small", "Small", TabHeight::Small},
-      {"tab-height-medium", "Medium", TabHeight::Medium},
-      {"tab-height-tall", "Tall", TabHeight::Tall},
-  };
+wxMenu *MainNotebook::CreateTabHeightMenu() {
   auto *heightMenu = new wxMenu;
-  const TabHeight currentHeight = AppManager::Get().GetPrefs().tabHeight;
-  for (const Height &entry : kHeights) {
+  const TabHeight current = AppManager::Get().GetPrefs().tabHeight;
+  for (const TabHeightEntry &entry : kTabHeights) {
     heightMenu->AppendRadioItem(XRCID(entry.id), wxGetTranslation(entry.label))
-        ->Check(entry.height == currentHeight);
+        ->Check(entry.height == current);
     heightMenu->Bind(
         wxEVT_MENU,
         [this, height = entry.height](wxCommandEvent &) {
@@ -249,11 +315,5 @@ void MainNotebook::ShowBackgroundMenu(wxWindow *on) {
         },
         XRCID(entry.id));
   }
-  menu.AppendSubMenu(heightMenu, _("Tab Height"));
-  menu.AppendCheckItem(XRCID("group-tabs"), _("Group Tabs by Session Group"))
-      ->Check(AppManager::Get().GetPrefs().groupTabs);
-  menu.Bind(
-      wxEVT_MENU, [this](wxCommandEvent &) { ToggleGroupTabs(); },
-      XRCID("group-tabs"));
-  on->PopupMenu(&menu);
+  return heightMenu;
 }
