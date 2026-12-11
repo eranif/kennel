@@ -266,7 +266,9 @@ void MainNotebook::AppendTabLayoutItems(wxMenu &menu) {
     AppendTabGroupsItems(menu);
     menu.AppendSeparator();
   }
-  menu.AppendSubMenu(CreateTabPositionMenu(), _("Tab Position"));
+  if (HasTabPositionChoice()) {
+    menu.AppendSubMenu(CreateTabPositionMenu(), _("Tab Position"));
+  }
   if (m_book->SupportsTabHeight()) {
     menu.AppendSubMenu(CreateTabHeightMenu(), _("Tab Height"));
   }
@@ -275,14 +277,16 @@ void MainNotebook::AppendTabLayoutItems(wxMenu &menu) {
 void MainNotebook::AppendTabGroupsItems(wxMenu &menu) {
   menu.Append(XRCID("collapse-all-groups"), _("Collapse All Groups"));
   menu.Enable(XRCID("collapse-all-groups"), m_book->CanCollapseAnyGroup());
-  menu.Bind(wxEVT_MENU,
-            [this](wxCommandEvent &) { m_book->SetAllGroupsCollapsed(true); },
-            XRCID("collapse-all-groups"));
+  menu.Bind(
+      wxEVT_MENU,
+      [this](wxCommandEvent &) { m_book->SetAllGroupsCollapsed(true); },
+      XRCID("collapse-all-groups"));
   menu.Append(XRCID("expand-all-groups"), _("Expand All Groups"));
   menu.Enable(XRCID("expand-all-groups"), m_book->CanExpandAnyGroup());
-  menu.Bind(wxEVT_MENU,
-            [this](wxCommandEvent &) { m_book->SetAllGroupsCollapsed(false); },
-            XRCID("expand-all-groups"));
+  menu.Bind(
+      wxEVT_MENU,
+      [this](wxCommandEvent &) { m_book->SetAllGroupsCollapsed(false); },
+      XRCID("expand-all-groups"));
   menu.AppendCheckItem(XRCID("group-tabs"), _("Group Tabs by Session Group"))
       ->Check(AppManager::Get().GetPrefs().groupTabs);
   menu.Bind(
@@ -290,10 +294,19 @@ void MainNotebook::AppendTabGroupsItems(wxMenu &menu) {
       XRCID("group-tabs"));
 }
 
+bool MainNotebook::HasTabPositionChoice() const {
+  int supported = 0;
+  for (const TabPlace &place : kTabPlaces) {
+    supported += m_book->SupportsTabPosition(place.direction) ? 1 : 0;
+  }
+  return supported > 1;
+}
+
 wxMenu *MainNotebook::CreateTabPositionMenu() {
   auto *placeMenu = new wxMenu;
   const wxDirection saved = AppManager::Get().GetPrefs().tabPosition;
-  const wxDirection current = m_book->SupportsTabPosition(saved) ? saved : wxLEFT;
+  const wxDirection current =
+      m_book->SupportsTabPosition(saved) ? saved : wxLEFT;
   for (const TabPlace &place : kTabPlaces) {
     if (!m_book->SupportsTabPosition(place.direction)) {
       continue;

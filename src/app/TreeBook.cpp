@@ -511,7 +511,31 @@ void TreeBook::SendSelectionChanged(int selection, int previous) {
 }
 
 void TreeBook::OnTreeContextMenu(wxDataViewEvent &event) {
-  const int index = FindPage(GetPageFromItem(event.GetItem()));
+  // Select the row first: the rows do not show which one has the menu.
+  wxWindow *page = GetPageFromItem(event.GetItem());
+  if (page != nullptr) {
+    SelectPageFromItem(event.GetItem());
+    CallAfter(&TreeBook::SendTabContextMenu, page);
+    return;
+  }
+  SelectGroupRow(event.GetItem());
+  CallAfter(&TreeBook::SendContextMenu, static_cast<int>(wxNOT_FOUND));
+}
+
+void TreeBook::SelectGroupRow(const wxDataViewItem &item) {
+  if (item.IsOk() && m_pageTree->IsContainer(item)) {
+    wxEventBlocker blockTree(m_pageTree, wxEVT_DATAVIEW_SELECTION_CHANGED);
+    m_pageTree->Select(item);
+  }
+}
+
+void TreeBook::SendTabContextMenu(wxWindow *page) {
+  if (const int index = FindPage(page); index != wxNOT_FOUND) {
+    SendContextMenu(index);
+  }
+}
+
+void TreeBook::SendContextMenu(int index) {
   wxCommandEvent menu(index == wxNOT_FOUND ? wxEVT_BOOK_BAR_CONTEXT_MENU
                                            : wxEVT_BOOK_TAB_CONTEXT_MENU,
                       GetId());
@@ -522,31 +546,12 @@ void TreeBook::OnTreeContextMenu(wxDataViewEvent &event) {
 }
 
 bool TreeBook::SupportsTabPosition(wxDirection position) const {
-  return position == wxLEFT || position == wxRIGHT;
-}
-
-wxDirection TreeBook::GetTabPosition() const {
-  return m_pageSplitter->GetWindow1() == m_treePane ? wxLEFT : wxRIGHT;
+  return position == wxLEFT;
 }
 
 void TreeBook::ApplyTabPosition(const UiPrefs &prefs) {
-  const auto position =
-      SupportsTabPosition(prefs.tabPosition) ? prefs.tabPosition : wxLEFT;
-  if (position != GetTabPosition()) {
-    SwapPanes(position, prefs.treeBookSashPosition);
-  } else {
-    m_pageSplitter->SetSashPosition(prefs.treeBookSashPosition);
-  }
-}
-
-void TreeBook::SwapPanes(wxDirection position, int sash) {
-  wxWindowUpdateLocker lock(m_pageSplitter);
-  const bool left = position == wxLEFT;
-  m_pageSplitter->Unsplit(m_treePane);
-  m_treePane->Show();
-  m_pageSplitter->SetSashGravity(left ? 0 : 1);
-  m_pageSplitter->SplitVertically(left ? m_treePane : m_pagePane,
-                                  left ? m_pagePane : m_treePane, sash);
+  // The tree is always on the left: only its width is applied.
+  m_pageSplitter->SetSashPosition(prefs.treeBookSashPosition);
 }
 
 void TreeBook::OnSashChanged(wxSplitterEvent &event) {

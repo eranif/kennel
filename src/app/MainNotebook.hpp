@@ -588,6 +588,8 @@ private:
   // Collapse / Expand All Groups, Group Tabs, Tab Position and Tab Height.
   void AppendTabLayoutItems(wxMenu &menu);
   void AppendTabGroupsItems(wxMenu &menu);
+  // Whether the book has more than one tab position: else there is no menu.
+  bool HasTabPositionChoice() const;
   wxMenu *CreateTabPositionMenu();
   wxMenu *CreateTabHeightMenu();
 

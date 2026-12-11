@@ -82,14 +82,15 @@ private:
   void RemoveRow(const wxDataViewItem &item);
   bool DeleteBookPage(int bookIndex, size_t treeIndex);
   void SelectNeighbourBeforeRemoval(size_t index);
-  wxDirection GetTabPosition() const;
-  void SwapPanes(wxDirection position, int sash);
   void OnSashChanged(wxSplitterEvent &event) override;
   void SyncTreeSelection();
   void SendSelectionChanged(int selection, int previous);
   void OnTreeSelection(wxDataViewEvent &event) override;
   bool SelectPageFromItem(const wxDataViewItem &item);
   void SendPageClickedWhenReleased();
+  void SendTabContextMenu(wxWindow *page);
+  void SelectGroupRow(const wxDataViewItem &item);
+  void SendContextMenu(int index);
   void OnTreeContextMenu(wxDataViewEvent &event) override;
   void OnGroupCollapsing(wxDataViewEvent &event) override;
 
