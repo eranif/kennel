@@ -111,7 +111,7 @@ struct UiPrefs {
   std::vector<wxString> recentHosts;       // most-recent first, capped at 10
   wxString tabOutlineColour{"default"};
   wxDirection tabPosition{wxDirection::wxTOP};
-  int treeBookWidthDip{220}; // Width of the tree pane, regardless of its side.
+  int treeBookSashPosition{220}; // Where the sash of the TreeBook is.
 #if defined(__WXMAC__) || defined(__WXMSW__)
   TabHeight tabHeight{TabHeight::Medium};
 #else

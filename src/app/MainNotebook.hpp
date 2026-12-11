@@ -483,7 +483,7 @@ private:
   void OnThemeApplied(wxCommandEvent &event);
   // wxEVT_APP_TAB_HEIGHT: shows the tab height.
   void OnTabHeight(wxCommandEvent &event);
-  void OnTreeWidthChanged(wxCommandEvent &event);
+  void OnTreeSashChanged(wxCommandEvent &event);
   void OnPageClicked(wxCommandEvent &event);
   // The application is closing: each file with changes is closed like the user
   // does (CloseFile() asks Save / Discard / Cancel). Cancel stops the closing.

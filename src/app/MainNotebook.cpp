@@ -170,7 +170,7 @@ void MainNotebook::BindBookEvents() {
              this);
   book->Bind(wxEVT_BOOK_BAR_CONTEXT_MENU, &MainNotebook::OnBarContextMenu,
              this);
-  book->Bind(wxEVT_BOOK_TREE_WIDTH_CHANGED, &MainNotebook::OnTreeWidthChanged,
+  book->Bind(wxEVT_BOOK_TREE_SASH_CHANGED, &MainNotebook::OnTreeSashChanged,
              this);
   book->Bind(wxEVT_BOOK_PAGE_CLICKED, &MainNotebook::OnPageClicked, this);
   // Consume child focus before the book can select a different tab.
@@ -2453,16 +2453,17 @@ void MainNotebook::OnPageClicked(wxCommandEvent &event) {
   FocusPage(GetCurrentPage());
 }
 
-void MainNotebook::OnTreeWidthChanged(wxCommandEvent &event) {
+void MainNotebook::OnTreeSashChanged(wxCommandEvent &event) {
   auto &app = AppManager::Get();
-  auto &saved = app.GetPrefs().treeBookWidthDip;
-  const int widthDip = event.GetInt();
-  if (widthDip <= 0 || saved == widthDip) {
+  auto &saved = app.GetPrefs().treeBookSashPosition;
+  const int position = event.GetInt();
+  if (position <= 0 || saved == position) {
     return;
   }
-  saved = widthDip;
+  saved = position;
   if (Status status = app.SavePrefs(); !status.ok()) {
-    KLOG_WARN() << "Could not save the tree pane width: " << status.message();
+    KLOG_WARN() << "Could not save the tree sash position: "
+                << status.message();
   }
 }
 

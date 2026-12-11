@@ -12,7 +12,7 @@
 #include <algorithm>
 #include <memory>
 
-wxDEFINE_EVENT(wxEVT_BOOK_TREE_WIDTH_CHANGED, wxCommandEvent);
+wxDEFINE_EVENT(wxEVT_BOOK_TREE_SASH_CHANGED, wxCommandEvent);
 wxDEFINE_EVENT(wxEVT_BOOK_PAGE_CLICKED, wxCommandEvent);
 
 namespace {
@@ -532,50 +532,33 @@ wxDirection TreeBook::GetTabPosition() const {
 void TreeBook::ApplyTabPosition(const UiPrefs &prefs) {
   const auto position =
       SupportsTabPosition(prefs.tabPosition) ? prefs.tabPosition : wxLEFT;
-  const int width = m_pageSplitter->FromDIP(prefs.treeBookWidthDip);
   if (position != GetTabPosition()) {
-    SwapPanes(position, width);
+    SwapPanes(position, prefs.treeBookSashPosition);
   } else {
-    m_pageSplitter->SetSashPosition(GetSashPositionFromWidth(position, width));
+    m_pageSplitter->SetSashPosition(prefs.treeBookSashPosition);
   }
 }
 
-int TreeBook::GetSashPositionFromWidth(wxDirection position,
-                                       int treeWidth) const {
-  const int widthWithBorder = treeWidth + m_pageSplitter->GetBorderSize();
-  return position == wxLEFT
-             ? widthWithBorder
-             : -(widthWithBorder + m_pageSplitter->GetSashSize());
-}
-
-void TreeBook::SwapPanes(wxDirection position, int treeWidth) {
+void TreeBook::SwapPanes(wxDirection position, int sash) {
   wxWindowUpdateLocker lock(m_pageSplitter);
   const bool left = position == wxLEFT;
   m_pageSplitter->Unsplit(m_treePane);
   m_treePane->Show();
   m_pageSplitter->SetSashGravity(left ? 0 : 1);
-  m_pageSplitter->SplitVertically(
-      left ? m_treePane : m_pagePane, left ? m_pagePane : m_treePane,
-      GetSashPositionFromWidth(position, treeWidth));
-}
-
-int TreeBook::GetTreeWidthDipFromSash(int sash) const {
-  const int distance = GetTabPosition() == wxLEFT
-                           ? sash
-                           : m_pageSplitter->GetClientSize().x - sash -
-                                 m_pageSplitter->GetSashSize();
-  return m_pageSplitter->ToDIP(distance - m_pageSplitter->GetBorderSize());
+  m_pageSplitter->SplitVertically(left ? m_treePane : m_pagePane,
+                                  left ? m_pagePane : m_treePane, sash);
 }
 
 void TreeBook::OnSashChanged(wxSplitterEvent &event) {
   event.Skip();
-  const int width = GetTreeWidthDipFromSash(event.GetSashPosition());
-  if (width < m_pageSplitter->ToDIP(m_pageSplitter->GetMinimumPaneSize())) {
-    return; // A layout side effect (a tiny window), not a width the user chose.
+  const int sash = event.GetSashPosition();
+  if (sash < m_pageSplitter->GetMinimumPaneSize()) {
+    return; // A layout side effect (a tiny window), not a position the user
+            // chose.
   }
-  wxCommandEvent changed(wxEVT_BOOK_TREE_WIDTH_CHANGED, GetId());
+  wxCommandEvent changed(wxEVT_BOOK_TREE_SASH_CHANGED, GetId());
   changed.SetEventObject(this);
-  changed.SetInt(width);
+  changed.SetInt(sash);
   ProcessWindowEvent(changed);
 }
 

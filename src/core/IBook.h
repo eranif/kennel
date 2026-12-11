@@ -18,8 +18,8 @@ wxDECLARE_EVENT(wxEVT_BOOK_TAB_CLOSE_REQUESTED, wxNotifyEvent);
 wxDECLARE_EVENT(wxEVT_BOOK_TAB_CONTEXT_MENU, wxCommandEvent);
 // Empty bar context menu: GetInt() is wxNOT_FOUND.
 wxDECLARE_EVENT(wxEVT_BOOK_BAR_CONTEXT_MENU, wxCommandEvent);
-// Tree pane resized: GetInt() is the width in device-independent pixels.
-wxDECLARE_EVENT(wxEVT_BOOK_TREE_WIDTH_CHANGED, wxCommandEvent);
+// The sash of the tree pane moved: GetInt() is its position.
+wxDECLARE_EVENT(wxEVT_BOOK_TREE_SASH_CHANGED, wxCommandEvent);
 // A click on a page's tab is over (the mouse is released) and the page is the
 // current one: the book's own control may have taken the focus, so the page
 // can take it back now.

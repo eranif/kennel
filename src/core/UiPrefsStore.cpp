@@ -88,7 +88,7 @@ private:
         {"lastTerminalShell", ToUtf8(p.lastTerminalShell)},
         {"tabOutlineColour", p.tabOutlineColour},
         {"tabPosition", static_cast<int>(p.tabPosition)},
-        {"treeBookWidthDip", p.treeBookWidthDip},
+        {"treeBookSashPosition", p.treeBookSashPosition},
         {"tabHeight", static_cast<int>(p.tabHeight)},
         {"sideBarTabPosition", static_cast<int>(p.sideBarTabPosition)},
         {"lastSelectedSession", ToUtf8(p.lastSelectedSession)},
@@ -183,8 +183,8 @@ private:
     p.tabOutlineColour = GetStr(m_root, "tabOutlineColour", p.tabOutlineColour);
     p.tabPosition = static_cast<wxDirection>(
         GetInt(m_root, "tabPosition", static_cast<int>(p.tabPosition)));
-    p.treeBookWidthDip =
-        std::max(1, GetInt(m_root, "treeBookWidthDip", p.treeBookWidthDip));
+    p.treeBookSashPosition = std::max(
+        1, GetInt(m_root, "treeBookSashPosition", p.treeBookSashPosition));
     {
       const int height =
           GetInt(m_root, "tabHeight", static_cast<int>(p.tabHeight));

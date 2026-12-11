@@ -83,9 +83,7 @@ private:
   bool DeleteBookPage(int bookIndex, size_t treeIndex);
   void SelectNeighbourBeforeRemoval(size_t index);
   wxDirection GetTabPosition() const;
-  int GetSashPositionFromWidth(wxDirection position, int treeWidth) const;
-  int GetTreeWidthDipFromSash(int sash) const;
-  void SwapPanes(wxDirection position, int treeWidth);
+  void SwapPanes(wxDirection position, int sash);
   void OnSashChanged(wxSplitterEvent &event) override;
   void SyncTreeSelection();
   void SendSelectionChanged(int selection, int previous);
