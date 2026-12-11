@@ -1,0 +1,90 @@
+#pragma once
+
+#include "UI.hpp"
+#include "core/IBook.h"
+
+class TreeBook final : public TreeBookBase, public IBook {
+public:
+  TreeBook(wxWindow *parent, const UiPrefs &prefs);
+
+  wxWindow *GetWindow() override;
+  wxWindow *GetPageParent() override;
+  bool AddPage(wxWindow *page, const wxString &title) override;
+  bool DeletePage(size_t page) override;
+  bool DeleteAllPages() override;
+  size_t GetPageCount() const override;
+  wxWindow *GetPage(size_t page) const override;
+  std::vector<wxWindow *> GetPageWindows() const override;
+  wxWindow *GetCurrentPage() const override;
+  int FindPage(const wxWindow *page) const override;
+  int ChangeSelection(size_t page) override;
+  void MovePage(size_t page, size_t position) override;
+  wxString GetPageText(size_t page) const override;
+  bool SetPageText(size_t page, const wxString &text) override;
+  wxBitmap GetPageBitmap(size_t page) const override;
+  bool SetPageBitmap(size_t page, const wxBitmapBundle &bitmap) override;
+
+  // Optional features this book leaves out.
+  bool SetPageToolTip(size_t, const wxString &) override { return false; }
+  bool SupportsTabCloseButtons() const override { return false; }
+  bool SupportsTabHeight() const override { return false; }
+  void SetTabHeight(TabHeight) override {}
+
+  int AddPageToNewGroup(size_t page, const wxString &name) override;
+  bool AddPageToGroup(size_t page, int group) override;
+  void Ungroup(int group) override;
+  std::vector<int> GetGroups() const override;
+  wxString GetGroupName(int group) const override;
+  void SetGroupName(int group, const wxString &name) override;
+  bool AreGroupsShown() const override { return true; }
+  bool IsGroupCollapsed(int group) const override;
+  bool IsSelectedInGroup(int group) const override;
+  bool SetGroupCollapsed(int group, bool collapsed) override;
+
+  bool SupportsTabPosition(wxDirection position) const override;
+  void ApplyTabPosition(const UiPrefs &prefs) override;
+  void SendSizeEvent() override;
+  void ApplyAppearance(const UiPrefs &prefs) override;
+
+private:
+  // The tree owns the visible order. A row links to the matching simplebook
+  // page.
+  class PageData final : public wxClientData {
+  public:
+    explicit PageData(wxWindow *window) : page(window) {}
+    wxWindow *const page;
+  };
+
+  class GroupData final : public wxClientData {
+  public:
+    explicit GroupData(int group) : id(group) {}
+    const int id;
+  };
+
+  wxDataViewItem GetItemAt(size_t index) const;
+  wxDataViewItemArray GetPageItems() const;
+  wxDataViewItem GetNextSibling(const wxDataViewItem &item) const;
+  wxDataViewItem GetGroupItem(int group) const;
+  int GetGroupId(const wxDataViewItem &item) const;
+  wxDataViewItem GetSelectedGroup() const;
+  wxWindow *GetPageFromItem(const wxDataViewItem &item) const;
+  wxDataViewIconText GetRow(const wxDataViewItem &item) const;
+  void MoveRow(const wxDataViewItem &item, const wxDataViewItem &parent,
+               const wxDataViewItem &before = {});
+  void DeleteEmptyGroup(const wxDataViewItem &group);
+  void RemoveRow(const wxDataViewItem &item);
+  bool DeleteBookPage(int bookIndex, size_t treeIndex);
+  void SelectNeighbourBeforeRemoval(size_t index);
+  wxDirection GetTabPosition() const;
+  int GetSashPositionFromWidth(wxDirection position, int treeWidth) const;
+  int GetTreeWidthDipFromSash(int sash) const;
+  void SwapPanes(wxDirection position, int treeWidth);
+  void OnSashChanged(wxSplitterEvent &event) override;
+  void SyncTreeSelection();
+  void SendSelectionChanged(int selection, int previous);
+  void OnTreeSelection(wxDataViewEvent &event) override;
+  void OnTreeContextMenu(wxDataViewEvent &event) override;
+  void OnGroupCollapsing(wxDataViewEvent &event) override;
+
+  int m_nextGroupId = 0;
+};

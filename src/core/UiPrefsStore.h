@@ -4,6 +4,8 @@
 #include "core/Status.h"
 #include "core/UiPrefs.h"
 
+#include <string>
+
 // Loads and saves .persist.json (UI preferences). Tolerant by design: a
 // missing or unreadable/corrupt file yields default UiPrefs rather than an
 // error, since these settings are non-essential and safely deletable. Only a
@@ -19,5 +21,8 @@ public:
   Status Save(const UiPrefs &);
 
 private:
+  class JsonCodec;
+  Status ReadPrefsFile(const wxString &path, std::string &raw) const;
+
   AppPaths m_paths;
 };

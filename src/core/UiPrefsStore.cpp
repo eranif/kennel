@@ -16,197 +16,266 @@ using jsonutil::ToUtf8;
 using jsonutil::WriteFileUtf8;
 using nlohmann::json;
 
-json ToJson(const UiPrefs &p) {
-  auto toStrArr = [](const std::vector<wxString> &v) {
-    json arr = json::array();
-    for (const auto &s : v) {
-      arr.push_back(ToUtf8(s));
-    }
-    return arr;
-  };
-  return json{
-      {"version", p.version},
-      {"window",
-       {{"x", p.window.x},
-        {"y", p.window.y},
-        {"width", p.window.width},
-        {"height", p.window.height},
-        {"maximized", p.window.maximized}}},
-      {"auiLayout", p.auiLayout},
-      {"sideBookLayout", ToUtf8(p.sideBookLayout)},
-      {"scrollbackLines", p.scrollbackLines},
-      {"customProgressColours", p.customProgressColours},
-      {"progressEdgeColour", ToUtf8(p.progressEdgeColour)},
-      {"progressColour", ToUtf8(p.progressColour)},
-      {"tabHasCloseButton", p.tabHasCloseButton},
-      {"sessionCloseAction", static_cast<int>(p.sessionCloseAction)},
-      {"localAgentsScanned", p.localAgentsScanned},
-      {"remoteScanOffered", p.remoteScanOffered},
-      {"lastTerminalShell", ToUtf8(p.lastTerminalShell)},
-      {"tabOutlineColour", p.tabOutlineColour},
-      {"tabPosition", static_cast<int>(p.tabPosition)},
-      {"tabHeight", static_cast<int>(p.tabHeight)},
-      {"sideBarTabPosition", static_cast<int>(p.sideBarTabPosition)},
-      {"lastSelectedSession", ToUtf8(p.lastSelectedSession)},
-      {"terminalTheme", ToUtf8(p.terminalTheme)},
-      {"terminalFontDesc", ToUtf8(p.terminalFontDesc)},
-      {"appTheme", ToUtf8(p.appTheme)},
-      {"terminalOptimizedDrawing", p.terminalOptimizedDrawing},
-      {"checkForUpdatesOnStartup", p.checkForUpdatesOnStartup},
-      {"reviewMaxRounds", p.reviewMaxRounds},
-      {"reviewTimeoutMinutes", p.reviewTimeoutMinutes},
-      {"closeReviewBuddyOnDismiss", p.closeReviewBuddyOnDismiss},
-      {"recentWorkingDirs", toStrArr(p.recentWorkingDirs)},
-      {"recentHosts", toStrArr(p.recentHosts)},
-      {"blockCursor", p.blockCursor},
-      {"wrapLines", p.wrapLines},
-      {"groupTabs", p.groupTabs},
-      {"fileTabShowsFolder", p.fileTabShowsFolder},
-      {"switcherAllSessions", p.switcherAllSessions},
-      {"gitSignoff", p.gitSignoff},
-      {"highlightBraces", p.highlightBraces},
-      {"highlightIndentLines", p.highlightIndentLines},
-      {"showIndentWhitespace", p.showIndentWhitespace},
-      {"showLineNumbers", p.showLineNumbers},
-      {"highlightWord", p.highlightWord},
-      {"indentWithTabs", p.indentWithTabs},
-      {"indentSize", p.indentSize},
-      {"terminalLoginShell", ToUtf8(p.terminalLoginShell)},
-      {"terminalHomeDir", ToUtf8(p.terminalHomeDir)},
-      {"findPattern", ToUtf8(p.findPattern)},
-      {"findRegex", p.findRegex},
-      {"findMatchCase", p.findMatchCase},
-      {"findWholeWord", p.findWholeWord},
-      {"findInclude", ToUtf8(p.findInclude)},
-      {"findExclude", ToUtf8(p.findExclude)},
-      {"findFolder", ToUtf8(p.findFolder)},
-      {"tmuxEnabled", p.tmuxEnabled},
-      {"tmuxAgentSettings", ToUtf8(p.tmuxAgentSettings)},
-      {"tmuxTerminalSettings", ToUtf8(p.tmuxTerminalSettings)},
-  };
-}
+} // namespace
 
-void ParsePrefs(const json &root, UiPrefs &p) {
-  p.version = GetInt(root, "version", p.version);
-  if (auto it = root.find("window"); it != root.end() && it->is_object()) {
-    p.window.x = GetInt(*it, "x", p.window.x);
-    p.window.y = GetInt(*it, "y", p.window.y);
-    p.window.width = GetInt(*it, "width", p.window.width);
-    p.window.height = GetInt(*it, "height", p.window.height);
-    p.window.maximized = GetBool(*it, "maximized", p.window.maximized);
+class UiPrefsStore::JsonCodec {
+public:
+  explicit JsonCodec(json &root) : m_root(root) {}
+
+  void ToJson(const UiPrefs &p) {
+    WriteWindow(p);
+    WriteTabs(p);
+    WriteThemesAndReview(p);
+    WriteEditor(p);
+    WriteTerminalAndFind(p);
   }
-  p.auiLayout = GetStr(root, "auiLayout", p.auiLayout);
-  p.sideBookLayout = GetStr(root, "sideBookLayout", p.sideBookLayout);
-  p.tabHasCloseButton = GetBool(root, "tabHasCloseButton", p.tabHasCloseButton);
-  {
-    const int action = GetInt(root, "sessionCloseAction",
-                              static_cast<int>(p.sessionCloseAction));
-    if (action >= static_cast<int>(CloseAction::Ask) &&
-        action <= static_cast<int>(CloseAction::Close)) {
-      p.sessionCloseAction = static_cast<CloseAction>(action);
+
+  void ParsePrefs(UiPrefs &p) const {
+    ReadWindow(p);
+    ReadTabBehaviour(p);
+    ReadTabAppearance(p);
+    ReadThemes(p);
+    ReadTerminalAndFind(p);
+    ReadEditor(p);
+    ReadIndentationAndReview(p);
+    ReadStrings("recentWorkingDirs", p.recentWorkingDirs);
+    ReadStrings("recentHosts", p.recentHosts);
+  }
+
+private:
+  json GetJsonArrayFrom(const std::vector<wxString> &values) const {
+    json result = json::array();
+    for (const wxString &value : values) {
+      result.push_back(ToUtf8(value));
     }
+    return result;
   }
-  // A prefs file from before the agents were looked for is not a first run:
-  // the user has set up Kennel already, and an agent they removed must not come
-  // back. Only a missing file (no one ran Kennel here) is a first run.
-  p.localAgentsScanned = GetBool(root, "localAgentsScanned", true);
-  p.remoteScanOffered = GetBool(root, "remoteScanOffered", true);
-  p.lastTerminalShell = GetStr(root, "lastTerminalShell", p.lastTerminalShell);
-  p.tabOutlineColour = GetStr(root, "tabOutlineColour", p.tabOutlineColour);
-  p.tabPosition = static_cast<wxDirection>(
-      GetInt(root, "tabPosition", static_cast<int>(p.tabPosition)));
-  {
-    const int height = GetInt(root, "tabHeight", static_cast<int>(p.tabHeight));
-    if (height >= static_cast<int>(TabHeight::Short) &&
-        height <= static_cast<int>(TabHeight::Small)) {
-      p.tabHeight = static_cast<TabHeight>(height);
-    }
-  }
-  p.sideBarTabPosition = static_cast<wxDirection>(GetInt(
-      root, "sideBarTabPosition", static_cast<int>(p.sideBarTabPosition)));
-  p.scrollbackLines = GetSizeT(root, "scrollbackLines", p.scrollbackLines);
-  p.customProgressColours =
-      GetBool(root, "customProgressColours", p.customProgressColours);
-  p.progressEdgeColour =
-      GetStr(root, "progressEdgeColour", p.progressEdgeColour);
-  p.progressColour = GetStr(root, "progressColour", p.progressColour);
-  p.lastSelectedSession =
-      GetStr(root, "lastSelectedSession", p.lastSelectedSession);
-  p.terminalTheme = GetStr(root, "terminalTheme", p.terminalTheme);
-  p.terminalFontDesc = GetStr(root, "terminalFontDesc", p.terminalFontDesc);
-  p.appTheme = GetStr(root, "appTheme", p.appTheme);
-  p.terminalLoginShell =
-      GetStr(root, "terminalLoginShell", p.terminalLoginShell);
-  p.terminalHomeDir = GetStr(root, "terminalHomeDir", p.terminalHomeDir);
-  p.findPattern = GetStr(root, "findPattern", p.findPattern);
-  p.findRegex = GetBool(root, "findRegex", p.findRegex);
-  p.findMatchCase = GetBool(root, "findMatchCase", p.findMatchCase);
-  p.findWholeWord = GetBool(root, "findWholeWord", p.findWholeWord);
-  p.findInclude = GetStr(root, "findInclude", p.findInclude);
-  p.findExclude = GetStr(root, "findExclude", p.findExclude);
-  p.findFolder = GetStr(root, "findFolder", p.findFolder);
-  p.tmuxEnabled = GetBool(root, "tmuxEnabled", p.tmuxEnabled);
-  p.tmuxAgentSettings = GetStr(root, "tmuxAgentSettings", p.tmuxAgentSettings);
-  p.tmuxTerminalSettings =
-      GetStr(root, "tmuxTerminalSettings", p.tmuxTerminalSettings);
-  p.terminalOptimizedDrawing =
-      GetBool(root, "terminalOptimizedDrawing", p.terminalOptimizedDrawing);
-  p.blockCursor = GetBool(root, "blockCursor", p.blockCursor);
-  p.wrapLines = GetBool(root, "wrapLines", p.wrapLines);
-  p.groupTabs = GetBool(root, "groupTabs", p.groupTabs);
-  p.fileTabShowsFolder =
-      GetBool(root, "fileTabShowsFolder", p.fileTabShowsFolder);
-  p.switcherAllSessions =
-      GetBool(root, "switcherAllSessions", p.switcherAllSessions);
-  p.gitSignoff = GetBool(root, "gitSignoff", p.gitSignoff);
-  p.highlightBraces = GetBool(root, "highlightBraces", p.highlightBraces);
-  p.highlightIndentLines =
-      GetBool(root, "highlightIndentLines", p.highlightIndentLines);
-  p.showIndentWhitespace =
-      GetBool(root, "showIndentWhitespace", p.showIndentWhitespace);
-  p.showLineNumbers = GetBool(root, "showLineNumbers", p.showLineNumbers);
-  p.highlightWord = GetBool(root, "highlightWord", p.highlightWord);
-  p.indentWithTabs = GetBool(root, "indentWithTabs", p.indentWithTabs);
-  p.indentSize = GetInt(root, "indentSize", p.indentSize);
-  if (p.indentSize != 2 && p.indentSize != 4 && p.indentSize != 8) {
-    p.indentSize = 0; // Not one of the sizes of the menu: none was chosen
-  }
-  p.checkForUpdatesOnStartup =
-      GetBool(root, "checkForUpdatesOnStartup", p.checkForUpdatesOnStartup);
-  p.closeReviewBuddyOnDismiss =
-      GetBool(root, "closeReviewBuddyOnDismiss", p.closeReviewBuddyOnDismiss);
-  p.reviewMaxRounds =
-      std::max(GetInt(root, "reviewMaxRounds", p.reviewMaxRounds), 1);
-  p.reviewTimeoutMinutes =
-      std::max(GetInt(root, "reviewTimeoutMinutes", p.reviewTimeoutMinutes), 1);
-  auto parseStrArr = [&](const char *key, std::vector<wxString> &out) {
-    if (auto it = root.find(key); it != root.end() && it->is_array()) {
-      for (const auto &el : *it) {
-        if (el.is_string()) {
-          out.push_back(wxString::FromUTF8(el.get<std::string>()));
+
+  void ReadStrings(const char *key, std::vector<wxString> &values) const {
+    if (auto it = m_root.find(key); it != m_root.end() && it->is_array()) {
+      for (const auto &item : *it) {
+        if (item.is_string()) {
+          values.push_back(wxString::FromUTF8(item.get<std::string>()));
         }
       }
     }
-  };
-  parseStrArr("recentWorkingDirs", p.recentWorkingDirs);
-  parseStrArr("recentHosts", p.recentHosts);
-}
+  }
 
-} // namespace
+  void WriteWindow(const UiPrefs &p) {
+    m_root.update({
+        {"version", p.version},
+        {"window",
+         {{"x", p.window.x},
+          {"y", p.window.y},
+          {"width", p.window.width},
+          {"height", p.window.height},
+          {"maximized", p.window.maximized}}},
+        {"auiLayout", p.auiLayout},
+        {"sideBookLayout", ToUtf8(p.sideBookLayout)},
+        {"scrollbackLines", p.scrollbackLines},
+        {"customProgressColours", p.customProgressColours},
+        {"progressEdgeColour", ToUtf8(p.progressEdgeColour)},
+        {"progressColour", ToUtf8(p.progressColour)},
+    });
+  }
+
+  void WriteTabs(const UiPrefs &p) {
+    m_root.update({
+        {"tabHasCloseButton", p.tabHasCloseButton},
+        {"sessionCloseAction", static_cast<int>(p.sessionCloseAction)},
+        {"localAgentsScanned", p.localAgentsScanned},
+        {"remoteScanOffered", p.remoteScanOffered},
+        {"lastTerminalShell", ToUtf8(p.lastTerminalShell)},
+        {"tabOutlineColour", p.tabOutlineColour},
+        {"tabPosition", static_cast<int>(p.tabPosition)},
+        {"treeBookWidthDip", p.treeBookWidthDip},
+        {"tabHeight", static_cast<int>(p.tabHeight)},
+        {"sideBarTabPosition", static_cast<int>(p.sideBarTabPosition)},
+        {"lastSelectedSession", ToUtf8(p.lastSelectedSession)},
+    });
+  }
+
+  void WriteThemesAndReview(const UiPrefs &p) {
+    m_root.update({
+        {"terminalTheme", ToUtf8(p.terminalTheme)},
+        {"terminalFontDesc", ToUtf8(p.terminalFontDesc)},
+        {"appTheme", ToUtf8(p.appTheme)},
+        {"terminalOptimizedDrawing", p.terminalOptimizedDrawing},
+        {"checkForUpdatesOnStartup", p.checkForUpdatesOnStartup},
+        {"reviewMaxRounds", p.reviewMaxRounds},
+        {"reviewTimeoutMinutes", p.reviewTimeoutMinutes},
+        {"closeReviewBuddyOnDismiss", p.closeReviewBuddyOnDismiss},
+        {"recentWorkingDirs", GetJsonArrayFrom(p.recentWorkingDirs)},
+        {"recentHosts", GetJsonArrayFrom(p.recentHosts)},
+    });
+  }
+
+  void WriteEditor(const UiPrefs &p) {
+    m_root.update({
+        {"blockCursor", p.blockCursor},
+        {"wrapLines", p.wrapLines},
+        {"groupTabs", p.groupTabs},
+        {"fileTabShowsFolder", p.fileTabShowsFolder},
+        {"switcherAllSessions", p.switcherAllSessions},
+        {"gitSignoff", p.gitSignoff},
+        {"highlightBraces", p.highlightBraces},
+        {"highlightIndentLines", p.highlightIndentLines},
+        {"showIndentWhitespace", p.showIndentWhitespace},
+        {"showLineNumbers", p.showLineNumbers},
+        {"highlightWord", p.highlightWord},
+        {"indentWithTabs", p.indentWithTabs},
+        {"indentSize", p.indentSize},
+    });
+  }
+
+  void WriteTerminalAndFind(const UiPrefs &p) {
+    m_root.update({
+        {"terminalLoginShell", ToUtf8(p.terminalLoginShell)},
+        {"terminalHomeDir", ToUtf8(p.terminalHomeDir)},
+        {"findPattern", ToUtf8(p.findPattern)},
+        {"findRegex", p.findRegex},
+        {"findMatchCase", p.findMatchCase},
+        {"findWholeWord", p.findWholeWord},
+        {"findInclude", ToUtf8(p.findInclude)},
+        {"findExclude", ToUtf8(p.findExclude)},
+        {"findFolder", ToUtf8(p.findFolder)},
+        {"tmuxEnabled", p.tmuxEnabled},
+        {"tmuxAgentSettings", ToUtf8(p.tmuxAgentSettings)},
+        {"tmuxTerminalSettings", ToUtf8(p.tmuxTerminalSettings)},
+    });
+  }
+
+  void ReadWindow(UiPrefs &p) const {
+    p.version = GetInt(m_root, "version", p.version);
+    if (auto it = m_root.find("window");
+        it != m_root.end() && it->is_object()) {
+      p.window.x = GetInt(*it, "x", p.window.x);
+      p.window.y = GetInt(*it, "y", p.window.y);
+      p.window.width = GetInt(*it, "width", p.window.width);
+      p.window.height = GetInt(*it, "height", p.window.height);
+      p.window.maximized = GetBool(*it, "maximized", p.window.maximized);
+    }
+    p.auiLayout = GetStr(m_root, "auiLayout", p.auiLayout);
+    p.sideBookLayout = GetStr(m_root, "sideBookLayout", p.sideBookLayout);
+  }
+
+  void ReadTabBehaviour(UiPrefs &p) const {
+    p.tabHasCloseButton =
+        GetBool(m_root, "tabHasCloseButton", p.tabHasCloseButton);
+    {
+      const int action = GetInt(m_root, "sessionCloseAction",
+                                static_cast<int>(p.sessionCloseAction));
+      if (action >= static_cast<int>(CloseAction::Ask) &&
+          action <= static_cast<int>(CloseAction::Close)) {
+        p.sessionCloseAction = static_cast<CloseAction>(action);
+      }
+    }
+    // A prefs file from before the agents were looked for is not a first run:
+    // the user has set up Kennel already, and an agent they removed must not
+    // come back. Only a missing file (no one ran Kennel here) is a first run.
+    p.localAgentsScanned = GetBool(m_root, "localAgentsScanned", true);
+    p.remoteScanOffered = GetBool(m_root, "remoteScanOffered", true);
+    p.lastTerminalShell =
+        GetStr(m_root, "lastTerminalShell", p.lastTerminalShell);
+  }
+
+  void ReadTabAppearance(UiPrefs &p) const {
+    p.tabOutlineColour = GetStr(m_root, "tabOutlineColour", p.tabOutlineColour);
+    p.tabPosition = static_cast<wxDirection>(
+        GetInt(m_root, "tabPosition", static_cast<int>(p.tabPosition)));
+    p.treeBookWidthDip =
+        std::max(1, GetInt(m_root, "treeBookWidthDip", p.treeBookWidthDip));
+    {
+      const int height =
+          GetInt(m_root, "tabHeight", static_cast<int>(p.tabHeight));
+      if (height >= static_cast<int>(TabHeight::Short) &&
+          height <= static_cast<int>(TabHeight::Small)) {
+        p.tabHeight = static_cast<TabHeight>(height);
+      }
+    }
+    p.sideBarTabPosition = static_cast<wxDirection>(GetInt(
+        m_root, "sideBarTabPosition", static_cast<int>(p.sideBarTabPosition)));
+  }
+
+  void ReadThemes(UiPrefs &p) const {
+    p.scrollbackLines = GetSizeT(m_root, "scrollbackLines", p.scrollbackLines);
+    p.customProgressColours =
+        GetBool(m_root, "customProgressColours", p.customProgressColours);
+    p.progressEdgeColour =
+        GetStr(m_root, "progressEdgeColour", p.progressEdgeColour);
+    p.progressColour = GetStr(m_root, "progressColour", p.progressColour);
+    p.lastSelectedSession =
+        GetStr(m_root, "lastSelectedSession", p.lastSelectedSession);
+    p.terminalTheme = GetStr(m_root, "terminalTheme", p.terminalTheme);
+    p.terminalFontDesc = GetStr(m_root, "terminalFontDesc", p.terminalFontDesc);
+    p.appTheme = GetStr(m_root, "appTheme", p.appTheme);
+  }
+
+  void ReadTerminalAndFind(UiPrefs &p) const {
+    p.terminalLoginShell =
+        GetStr(m_root, "terminalLoginShell", p.terminalLoginShell);
+    p.terminalHomeDir = GetStr(m_root, "terminalHomeDir", p.terminalHomeDir);
+    p.findPattern = GetStr(m_root, "findPattern", p.findPattern);
+    p.findRegex = GetBool(m_root, "findRegex", p.findRegex);
+    p.findMatchCase = GetBool(m_root, "findMatchCase", p.findMatchCase);
+    p.findWholeWord = GetBool(m_root, "findWholeWord", p.findWholeWord);
+    p.findInclude = GetStr(m_root, "findInclude", p.findInclude);
+    p.findExclude = GetStr(m_root, "findExclude", p.findExclude);
+    p.findFolder = GetStr(m_root, "findFolder", p.findFolder);
+    p.tmuxEnabled = GetBool(m_root, "tmuxEnabled", p.tmuxEnabled);
+    p.tmuxAgentSettings =
+        GetStr(m_root, "tmuxAgentSettings", p.tmuxAgentSettings);
+    p.tmuxTerminalSettings =
+        GetStr(m_root, "tmuxTerminalSettings", p.tmuxTerminalSettings);
+    p.terminalOptimizedDrawing =
+        GetBool(m_root, "terminalOptimizedDrawing", p.terminalOptimizedDrawing);
+  }
+
+  void ReadEditor(UiPrefs &p) const {
+    p.blockCursor = GetBool(m_root, "blockCursor", p.blockCursor);
+    p.wrapLines = GetBool(m_root, "wrapLines", p.wrapLines);
+    p.groupTabs = GetBool(m_root, "groupTabs", p.groupTabs);
+    p.fileTabShowsFolder =
+        GetBool(m_root, "fileTabShowsFolder", p.fileTabShowsFolder);
+    p.switcherAllSessions =
+        GetBool(m_root, "switcherAllSessions", p.switcherAllSessions);
+    p.gitSignoff = GetBool(m_root, "gitSignoff", p.gitSignoff);
+    p.highlightBraces = GetBool(m_root, "highlightBraces", p.highlightBraces);
+    p.highlightIndentLines =
+        GetBool(m_root, "highlightIndentLines", p.highlightIndentLines);
+    p.showIndentWhitespace =
+        GetBool(m_root, "showIndentWhitespace", p.showIndentWhitespace);
+    p.showLineNumbers = GetBool(m_root, "showLineNumbers", p.showLineNumbers);
+    p.highlightWord = GetBool(m_root, "highlightWord", p.highlightWord);
+    p.indentWithTabs = GetBool(m_root, "indentWithTabs", p.indentWithTabs);
+  }
+
+  void ReadIndentationAndReview(UiPrefs &p) const {
+    p.indentSize = GetInt(m_root, "indentSize", p.indentSize);
+    if (p.indentSize != 2 && p.indentSize != 4 && p.indentSize != 8) {
+      p.indentSize = 0; // Not one of the sizes of the menu: none was chosen
+    }
+    p.checkForUpdatesOnStartup =
+        GetBool(m_root, "checkForUpdatesOnStartup", p.checkForUpdatesOnStartup);
+    p.closeReviewBuddyOnDismiss = GetBool(m_root, "closeReviewBuddyOnDismiss",
+                                          p.closeReviewBuddyOnDismiss);
+    p.reviewMaxRounds =
+        std::max(GetInt(m_root, "reviewMaxRounds", p.reviewMaxRounds), 1);
+    p.reviewTimeoutMinutes = std::max(
+        GetInt(m_root, "reviewTimeoutMinutes", p.reviewTimeoutMinutes), 1);
+  }
+
+  json &m_root;
+};
 
 UiPrefsStore::UiPrefsStore(AppPaths paths) : m_paths(std::move(paths)) {}
 
 Status UiPrefsStore::Load(UiPrefs &prefs) {
   const wxString path = m_paths.PersistFile().GetFullPath();
 
-  if (!wxFileExists(path)) {
-    return Status::Error("Prefs file not found");
-  }
-
   std::string raw;
-  if (!ReadFileUtf8(path, &raw)) {
-    KLOG_WARN() << "Could not read .persist.json; using default UI prefs";
-    return Status::Error("Failed to read prefs file");
+  if (Status status = ReadPrefsFile(path, raw); !status.ok()) {
+    return status;
   }
 
   json root = json::parse(raw, /*cb=*/nullptr, /*allow_exceptions=*/false);
@@ -215,13 +284,28 @@ Status UiPrefsStore::Load(UiPrefs &prefs) {
         "Ignoring corrupt .persist.json; using default UI prefs");
   }
 
-  ParsePrefs(root, prefs);
+  JsonCodec(root).ParsePrefs(prefs);
+  return Status::Ok();
+}
+
+Status UiPrefsStore::ReadPrefsFile(const wxString &path,
+                                   std::string &raw) const {
+  if (!wxFileExists(path)) {
+    return Status::Error("Prefs file not found");
+  }
+  if (!ReadFileUtf8(path, &raw)) {
+    KLOG_WARN() << "Could not read .persist.json; using default UI prefs";
+    return Status::Error("Failed to read prefs file");
+  }
+
   return Status::Ok();
 }
 
 Status UiPrefsStore::Save(const UiPrefs &prefs) {
   const wxString path = m_paths.PersistFile().GetFullPath();
-  const std::string text = ToJson(prefs).dump(2);
+  json root = json::object();
+  JsonCodec(root).ToJson(prefs);
+  const std::string text = root.dump(2);
   if (!WriteFileUtf8(path, text)) {
     return Status::Error(
         wxString::Format("Could not write UI prefs file: %s", path));

@@ -94,18 +94,18 @@ public:
   std::optional<wxString> AskLoginShell();
   // Moves the tabs to `direction` and remembers it in the preferences.
   void SetTabPosition(wxDirection direction);
+  bool SupportsTabPosition(wxDirection direction) const {
+    return m_book->SupportsTabPosition(direction);
+  }
+  bool SupportsTabHeight() const { return m_book->SupportsTabHeight(); }
+  bool SupportsTabCloseButtons() const {
+    return m_book->SupportsTabCloseButtons();
+  }
   // Shows `height` on the tab bars (this one and the side bar's) and remembers
   // it in the preferences.
   void SetTabHeight(TabHeight height);
   // Groups the tabs by session group, or ungroups them, and saves the choice.
   void ToggleGroupTabs();
-  // Whether a group of the tab bar can be collapsed (the group of the selected
-  // tab can not), or a collapsed one can be expanded.
-  bool CanCollapseAnyGroup() const;
-  bool CanExpandAnyGroup() const;
-  // Collapses (or expands) every group of the tab bar; the group of the
-  // selected tab stays open.
-  void SetAllGroupsCollapsed(bool collapsed);
 
   // Launches a one-shot session running `job`'s command/prompt, under a
   // "Jobs" group. Never persisted to workspace.json. `selectAfterLaunch`
@@ -382,7 +382,7 @@ private:
   // ---- The tabs ------------------------------------------------------------
   // The window to create a file page with: it is a child of the book. A session
   // is made in a SessionHost (see AddSessionPage()).
-  wxWindow *GetPageParent() const { return m_book->GetWindow(); }
+  wxWindow *GetPageParent() { return m_book->GetPageParent(); }
   // The window that is the tab of `page` in the book: the host of a session,
   // the page itself for a file.
   wxWindow *GetTabWindowFrom(wxWindow *page) const;
@@ -483,6 +483,7 @@ private:
   void OnThemeApplied(wxCommandEvent &event);
   // wxEVT_APP_TAB_HEIGHT: shows the tab height.
   void OnTabHeight(wxCommandEvent &event);
+  void OnTreeWidthChanged(wxCommandEvent &event);
   // The application is closing: each file with changes is closed like the user
   // does (CloseFile() asks Save / Discard / Cancel). Cancel stops the closing.
   // The files are closed one by one, so the ones that were answered before a

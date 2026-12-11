@@ -1012,4 +1012,30 @@ public:
     virtual ~EditorConverterDlgBase();
 };
 
+
+class TreeBookBase : public wxPanel
+{
+protected:
+    wxSplitterWindow* m_pageSplitter;
+    wxPanel* m_treePane;
+    wxDataViewTreeCtrl* m_pageTree;
+    wxPanel* m_pagePane;
+    wxSimplebook* m_pages;
+
+protected:
+    virtual void OnSashChanged(wxSplitterEvent& event) { event.Skip(); }
+    virtual void OnTreeSelection(wxDataViewEvent& event) { event.Skip(); }
+    virtual void OnTreeContextMenu(wxDataViewEvent& event) { event.Skip(); }
+    virtual void OnGroupCollapsing(wxDataViewEvent& event) { event.Skip(); }
+
+public:
+    wxDataViewTreeCtrl* GetPageTree() { return m_pageTree; }
+    wxPanel* GetTreePane() { return m_treePane; }
+    wxSimplebook* GetPages() { return m_pages; }
+    wxPanel* GetPagePane() { return m_pagePane; }
+    wxSplitterWindow* GetPageSplitter() { return m_pageSplitter; }
+    TreeBookBase(wxWindow* parent, wxWindowID id = wxID_ANY, const wxPoint& pos = wxDefaultPosition, const wxSize& size = wxSize(-1,-1), long style = wxTAB_TRAVERSAL|wxBORDER_NONE);
+    virtual ~TreeBookBase();
+};
+
 #endif

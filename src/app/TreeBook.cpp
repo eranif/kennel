@@ -1,0 +1,494 @@
+#include "app/TreeBook.hpp"
+
+#include "core/UiPrefs.h"
+
+#include <wx/bookctrl.h>
+#include <wx/wupdlock.h>
+
+wxDEFINE_EVENT(wxEVT_BOOK_TREE_WIDTH_CHANGED, wxCommandEvent);
+
+TreeBook::TreeBook(wxWindow *parent, const UiPrefs &prefs)
+    : TreeBookBase(parent) {
+  ApplyAppearance(prefs);
+}
+
+wxWindow *TreeBook::GetWindow() { return this; }
+
+wxWindow *TreeBook::GetPageParent() { return m_pages; }
+
+bool TreeBook::AddPage(wxWindow *page, const wxString &title) {
+  if (page == nullptr || FindPage(page) != wxNOT_FOUND) {
+    return false;
+  }
+  if (page->GetParent() != m_pages && !page->Reparent(m_pages)) {
+    return false;
+  }
+  wxEventBlocker blockBook(m_pages, wxEVT_BOOKCTRL_PAGE_CHANGING);
+  blockBook.Block(wxEVT_BOOKCTRL_PAGE_CHANGED);
+  if (!m_pages->AddPage(page, title, false)) {
+    return false;
+  }
+  m_pageTree->AppendItem({}, title, wxWithImages::NO_IMAGE, new PageData(page));
+  SyncTreeSelection();
+  return true;
+}
+
+bool TreeBook::DeletePage(size_t index) {
+  const wxDataViewItem item = GetItemAt(index);
+  const int bookIndex = m_pages->FindPage(GetPageFromItem(item));
+  if (bookIndex == wxNOT_FOUND) {
+    return false;
+  }
+  const bool wasSelected = bookIndex == m_pages->GetSelection();
+  wxEventBlocker blockTree(m_pageTree, wxEVT_DATAVIEW_SELECTION_CHANGED);
+  const bool removed = DeleteBookPage(bookIndex, index);
+  if (removed) {
+    RemoveRow(item);
+  }
+  SyncTreeSelection();
+  if (removed && wasSelected) {
+    SendSelectionChanged(FindPage(GetCurrentPage()), wxNOT_FOUND);
+  }
+  return removed;
+}
+
+void TreeBook::SelectNeighbourBeforeRemoval(size_t index) {
+  const size_t count = GetPageCount();
+  if (count > 1) {
+    const size_t neighbour = index + 1 < count ? index + 1 : index - 1;
+    m_pages->ChangeSelection(m_pages->FindPage(GetPage(neighbour)));
+  }
+}
+
+bool TreeBook::DeleteBookPage(int bookIndex, size_t treeIndex) {
+  wxEventBlocker blockBook(m_pages, wxEVT_BOOKCTRL_PAGE_CHANGING);
+  blockBook.Block(wxEVT_BOOKCTRL_PAGE_CHANGED);
+  const bool wasSelected = bookIndex == m_pages->GetSelection();
+  if (wasSelected) {
+    SelectNeighbourBeforeRemoval(treeIndex);
+  }
+  const bool removed = m_pages->DeletePage(bookIndex);
+  if (!removed && wasSelected) {
+    m_pages->ChangeSelection(bookIndex);
+  }
+  return removed;
+}
+
+void TreeBook::RemoveRow(const wxDataViewItem &item) {
+  const wxDataViewItem group = m_pageTree->GetItemParent(item);
+  m_pageTree->DeleteItem(item);
+  DeleteEmptyGroup(group);
+}
+
+bool TreeBook::DeleteAllPages() {
+  wxEventBlocker blockTree(m_pageTree, wxEVT_DATAVIEW_SELECTION_CHANGED);
+  wxEventBlocker blockBook(m_pages, wxEVT_BOOKCTRL_PAGE_CHANGING);
+  blockBook.Block(wxEVT_BOOKCTRL_PAGE_CHANGED);
+  m_pageTree->DeleteAllItems();
+  return m_pages->DeleteAllPages();
+}
+
+size_t TreeBook::GetPageCount() const { return m_pages->GetPageCount(); }
+
+wxDataViewItem TreeBook::GetItemAt(size_t index) const {
+  for (int i = 0, count = m_pageTree->GetChildCount({}); i < count; ++i) {
+    const wxDataViewItem item = m_pageTree->GetNthChild({}, i);
+    if (m_pageTree->IsContainer(item)) {
+      const size_t children = m_pageTree->GetChildCount(item);
+      if (index < children) {
+        return m_pageTree->GetNthChild(item, index);
+      }
+      index -= children;
+    } else {
+      if (index == 0) {
+        return item;
+      }
+      --index;
+    }
+  }
+  return {};
+}
+
+wxWindow *TreeBook::GetPageFromItem(const wxDataViewItem &item) const {
+  if (!item.IsOk() || m_pageTree->IsContainer(item)) {
+    return nullptr;
+  }
+  const auto *data =
+      static_cast<const PageData *>(m_pageTree->GetItemData(item));
+  return data ? data->page : nullptr;
+}
+
+wxWindow *TreeBook::GetPage(size_t index) const {
+  return GetPageFromItem(GetItemAt(index));
+}
+
+wxDataViewItemArray TreeBook::GetPageItems() const {
+  wxDataViewItemArray roots;
+  m_pageTree->GetStore()->GetChildren({}, roots);
+  wxDataViewItemArray pages;
+  pages.reserve(GetPageCount());
+  for (const auto &item : roots) {
+    if (m_pageTree->IsContainer(item)) {
+      wxDataViewItemArray children;
+      m_pageTree->GetStore()->GetChildren(item, children);
+      for (const auto &child : children) {
+        pages.push_back(child);
+      }
+    } else {
+      pages.push_back(item);
+    }
+  }
+  return pages;
+}
+
+std::vector<wxWindow *> TreeBook::GetPageWindows() const {
+  std::vector<wxWindow *> pages;
+  pages.reserve(GetPageCount());
+  for (const auto &item : GetPageItems()) {
+    pages.push_back(GetPageFromItem(item));
+  }
+  return pages;
+}
+
+wxWindow *TreeBook::GetCurrentPage() const { return m_pages->GetCurrentPage(); }
+
+int TreeBook::FindPage(const wxWindow *page) const {
+  if (page == nullptr) {
+    return wxNOT_FOUND;
+  }
+  int index = 0;
+  for (const auto &item : GetPageItems()) {
+    if (GetPageFromItem(item) == page) {
+      return index;
+    }
+    ++index;
+  }
+  return wxNOT_FOUND;
+}
+
+int TreeBook::ChangeSelection(size_t page) {
+  wxWindowUpdateLocker locker{this};
+  const int previous = FindPage(GetCurrentPage());
+  const int index = m_pages->FindPage(GetPage(page));
+  if (index != wxNOT_FOUND) {
+    m_pages->ChangeSelection(index);
+    SyncTreeSelection();
+  }
+  return previous;
+}
+
+void TreeBook::SyncTreeSelection() {
+  wxEventBlocker blockTree(m_pageTree, wxEVT_DATAVIEW_SELECTION_CHANGED);
+  const int index = FindPage(GetCurrentPage());
+  if (index == wxNOT_FOUND) {
+    m_pageTree->UnselectAll();
+    return;
+  }
+  const wxDataViewItem item = GetItemAt(index);
+  const wxDataViewItem parent = m_pageTree->GetItemParent(item);
+  if (parent.IsOk() && !m_pageTree->IsExpanded(parent)) {
+    m_pageTree->Expand(parent);
+  }
+  if (m_pageTree->GetSelection() != item) {
+    m_pageTree->Select(item);
+  }
+}
+
+wxDataViewItem TreeBook::GetNextSibling(const wxDataViewItem &item) const {
+  const wxDataViewItem parent = m_pageTree->GetItemParent(item);
+  const int count = m_pageTree->GetChildCount(parent);
+  for (int index = 0; index + 1 < count; ++index) {
+    if (m_pageTree->GetNthChild(parent, index) == item) {
+      return m_pageTree->GetNthChild(parent, index + 1);
+    }
+  }
+  return {};
+}
+
+void TreeBook::MoveRow(const wxDataViewItem &item, const wxDataViewItem &parent,
+                       const wxDataViewItem &before) {
+  auto *data = new PageData(GetPageFromItem(item));
+  const wxDataViewIconText row = GetRow(item);
+  const auto added = before.IsOk()
+                         ? m_pageTree->InsertItem(parent, before, row.GetText(),
+                                                  wxWithImages::NO_IMAGE, data)
+                         : m_pageTree->AppendItem(parent, row.GetText(),
+                                                  wxWithImages::NO_IMAGE, data);
+  m_pageTree->SetItemIcon(added, row.GetBitmapBundle());
+  m_pageTree->DeleteItem(item);
+}
+
+wxDataViewIconText TreeBook::GetRow(const wxDataViewItem &item) const {
+  wxVariant value;
+  m_pageTree->GetStore()->GetValue(value, item, 0);
+  wxDataViewIconText row;
+  row << value;
+  return row;
+}
+
+void TreeBook::DeleteEmptyGroup(const wxDataViewItem &group) {
+  if (group.IsOk() && m_pageTree->GetChildCount(group) == 0) {
+    m_pageTree->DeleteItem(group);
+  }
+}
+
+void TreeBook::MovePage(size_t index, size_t position) {
+  const wxDataViewItem item = GetItemAt(index);
+  const wxDataViewItem target = GetItemAt(position);
+  if (!item.IsOk() || !target.IsOk() || index == position) {
+    return;
+  }
+  wxEventBlocker blockTree(m_pageTree, wxEVT_DATAVIEW_SELECTION_CHANGED);
+  const wxDataViewItem oldParent = m_pageTree->GetItemParent(item);
+  const wxDataViewItem before =
+      index < position ? GetNextSibling(target) : target;
+  MoveRow(item, m_pageTree->GetItemParent(target), before);
+  DeleteEmptyGroup(oldParent);
+  SyncTreeSelection();
+}
+
+wxString TreeBook::GetPageText(size_t index) const {
+  const wxDataViewItem item = GetItemAt(index);
+  return item.IsOk() ? m_pageTree->GetItemText(item) : wxString{};
+}
+
+bool TreeBook::SetPageText(size_t index, const wxString &text) {
+  const wxDataViewItem item = GetItemAt(index);
+  if (!item.IsOk()) {
+    return false;
+  }
+  m_pageTree->SetItemText(item, text);
+  return true;
+}
+
+wxBitmap TreeBook::GetPageBitmap(size_t index) const {
+  const wxDataViewItem item = GetItemAt(index);
+  return item.IsOk() ? GetRow(item).GetBitmapBundle().GetBitmapFor(this)
+                     : wxBitmap{};
+}
+
+bool TreeBook::SetPageBitmap(size_t index, const wxBitmapBundle &bitmap) {
+  const wxDataViewItem item = GetItemAt(index);
+  if (!item.IsOk()) {
+    return false;
+  }
+  m_pageTree->SetItemIcon(item, bitmap);
+  return true;
+}
+
+int TreeBook::AddPageToNewGroup(size_t page, const wxString &name) {
+  const wxDataViewItem item = GetItemAt(page);
+  if (!item.IsOk()) {
+    return wxNOT_FOUND;
+  }
+  const wxDataViewItem parent = m_pageTree->GetItemParent(item);
+  const int id = m_nextGroupId++;
+  const int noImage = wxWithImages::NO_IMAGE;
+  const wxDataViewItem group =
+      m_pageTree->InsertContainer({}, parent.IsOk() ? parent : item, name,
+                                  noImage, noImage, new GroupData(id));
+  AddPageToGroup(page, id);
+  m_pageTree->Expand(group);
+  return id;
+}
+
+bool TreeBook::AddPageToGroup(size_t page, int id) {
+  const wxDataViewItem item = GetItemAt(page);
+  const wxDataViewItem group = GetGroupItem(id);
+  if (!item.IsOk() || !group.IsOk()) {
+    return false;
+  }
+  const wxDataViewItem parent = m_pageTree->GetItemParent(item);
+  if (parent != group) {
+    wxEventBlocker blockTree(m_pageTree, wxEVT_DATAVIEW_SELECTION_CHANGED);
+    MoveRow(item, group);
+    DeleteEmptyGroup(parent);
+    SyncTreeSelection();
+  }
+  return true;
+}
+
+void TreeBook::Ungroup(int id) {
+  const wxDataViewItem group = GetGroupItem(id);
+  if (!group.IsOk()) {
+    return;
+  }
+  wxEventBlocker blockTree(m_pageTree, wxEVT_DATAVIEW_SELECTION_CHANGED);
+  while (m_pageTree->GetChildCount(group) != 0) {
+    MoveRow(m_pageTree->GetNthChild(group, 0), {}, group);
+  }
+  m_pageTree->DeleteItem(group);
+  SyncTreeSelection();
+}
+
+int TreeBook::GetGroupId(const wxDataViewItem &item) const {
+  if (!item.IsOk() || !m_pageTree->IsContainer(item)) {
+    return wxNOT_FOUND;
+  }
+  return static_cast<const GroupData *>(m_pageTree->GetItemData(item))->id;
+}
+
+wxDataViewItem TreeBook::GetGroupItem(int id) const {
+  if (id != wxNOT_FOUND) {
+    for (int index = 0, count = m_pageTree->GetChildCount({}); index < count;
+         ++index) {
+      const wxDataViewItem item = m_pageTree->GetNthChild({}, index);
+      if (GetGroupId(item) == id) {
+        return item;
+      }
+    }
+  }
+  return {};
+}
+
+std::vector<int> TreeBook::GetGroups() const {
+  std::vector<int> ids;
+  for (int index = 0, count = m_pageTree->GetChildCount({}); index < count;
+       ++index) {
+    const int id = GetGroupId(m_pageTree->GetNthChild({}, index));
+    if (id != wxNOT_FOUND) {
+      ids.push_back(id);
+    }
+  }
+  return ids;
+}
+
+wxString TreeBook::GetGroupName(int id) const {
+  const wxDataViewItem group = GetGroupItem(id);
+  return group.IsOk() ? m_pageTree->GetItemText(group) : wxString{};
+}
+
+void TreeBook::SetGroupName(int id, const wxString &name) {
+  const wxDataViewItem group = GetGroupItem(id);
+  if (group.IsOk()) {
+    m_pageTree->SetItemText(group, name);
+  }
+}
+
+bool TreeBook::IsGroupCollapsed(int id) const {
+  const wxDataViewItem group = GetGroupItem(id);
+  return group.IsOk() && !m_pageTree->IsExpanded(group);
+}
+
+wxDataViewItem TreeBook::GetSelectedGroup() const {
+  const int page = FindPage(GetCurrentPage());
+  return page == wxNOT_FOUND ? wxDataViewItem{}
+                             : m_pageTree->GetItemParent(GetItemAt(page));
+}
+
+bool TreeBook::IsSelectedInGroup(int id) const {
+  return id != wxNOT_FOUND && GetGroupId(GetSelectedGroup()) == id;
+}
+
+bool TreeBook::SetGroupCollapsed(int id, bool collapsed) {
+  const wxDataViewItem group = GetGroupItem(id);
+  if (!group.IsOk() || collapsed == !m_pageTree->IsExpanded(group)) {
+    return false;
+  }
+  if (collapsed) {
+    if (group == GetSelectedGroup()) {
+      return false;
+    }
+    m_pageTree->Collapse(group);
+  } else {
+    m_pageTree->Expand(group);
+  }
+  return collapsed == !m_pageTree->IsExpanded(group);
+}
+
+void TreeBook::OnGroupCollapsing(wxDataViewEvent &event) {
+  if (event.GetItem() == GetSelectedGroup()) {
+    event.Veto();
+  } else {
+    event.Skip();
+  }
+}
+
+void TreeBook::OnTreeSelection(wxDataViewEvent &event) {
+  // Group rows stay selectable so keyboard navigation can pass through them.
+  const int index = FindPage(GetPageFromItem(event.GetItem()));
+  if (index != wxNOT_FOUND) {
+    SendSelectionChanged(index, ChangeSelection(index));
+  }
+}
+
+void TreeBook::SendSelectionChanged(int selection, int previous) {
+  if (selection == wxNOT_FOUND || selection == previous) {
+    return;
+  }
+  wxBookCtrlEvent changed(wxEVT_BOOKCTRL_PAGE_CHANGED, GetId(), selection,
+                          previous);
+  changed.SetEventObject(this);
+  ProcessWindowEvent(changed);
+}
+
+void TreeBook::OnTreeContextMenu(wxDataViewEvent &event) {
+  const int index = FindPage(GetPageFromItem(event.GetItem()));
+  wxCommandEvent menu(index == wxNOT_FOUND ? wxEVT_BOOK_BAR_CONTEXT_MENU
+                                           : wxEVT_BOOK_TAB_CONTEXT_MENU,
+                      GetId());
+  menu.SetInt(index);
+  menu.SetEventObject(this);
+  menu.StopPropagation();
+  ProcessWindowEvent(menu);
+}
+
+bool TreeBook::SupportsTabPosition(wxDirection position) const {
+  return position == wxLEFT || position == wxRIGHT;
+}
+
+wxDirection TreeBook::GetTabPosition() const {
+  return m_pageSplitter->GetWindow1() == m_treePane ? wxLEFT : wxRIGHT;
+}
+
+void TreeBook::ApplyTabPosition(const UiPrefs &prefs) {
+  const auto position =
+      SupportsTabPosition(prefs.tabPosition) ? prefs.tabPosition : wxLEFT;
+  const int width = m_pageSplitter->FromDIP(prefs.treeBookWidthDip);
+  if (position != GetTabPosition()) {
+    SwapPanes(position, width);
+  } else {
+    m_pageSplitter->SetSashPosition(GetSashPositionFromWidth(position, width));
+  }
+}
+
+int TreeBook::GetSashPositionFromWidth(wxDirection position,
+                                       int treeWidth) const {
+  const int widthWithBorder = treeWidth + m_pageSplitter->GetBorderSize();
+  return position == wxLEFT
+             ? widthWithBorder
+             : -(widthWithBorder + m_pageSplitter->GetSashSize());
+}
+
+void TreeBook::SwapPanes(wxDirection position, int treeWidth) {
+  wxWindowUpdateLocker lock(m_pageSplitter);
+  const bool left = position == wxLEFT;
+  m_pageSplitter->Unsplit(m_treePane);
+  m_treePane->Show();
+  m_pageSplitter->SetSashGravity(left ? 0 : 1);
+  m_pageSplitter->SplitVertically(
+      left ? m_treePane : m_pagePane, left ? m_pagePane : m_treePane,
+      GetSashPositionFromWidth(position, treeWidth));
+}
+
+int TreeBook::GetTreeWidthDipFromSash(int sash) const {
+  const int distance = GetTabPosition() == wxLEFT
+                           ? sash
+                           : m_pageSplitter->GetClientSize().x - sash -
+                                 m_pageSplitter->GetSashSize();
+  return m_pageSplitter->ToDIP(distance - m_pageSplitter->GetBorderSize());
+}
+
+void TreeBook::OnSashChanged(wxSplitterEvent &event) {
+  event.Skip();
+  wxCommandEvent changed(wxEVT_BOOK_TREE_WIDTH_CHANGED, GetId());
+  changed.SetEventObject(this);
+  changed.SetInt(GetTreeWidthDipFromSash(event.GetSashPosition()));
+  ProcessWindowEvent(changed);
+}
+
+void TreeBook::SendSizeEvent() { TreeBookBase::SendSizeEvent(); }
+
+void TreeBook::ApplyAppearance(const UiPrefs &prefs) {
+  ApplyTabPosition(prefs);
+}

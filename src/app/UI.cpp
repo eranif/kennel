@@ -3128,3 +3128,65 @@ EditorConverterDlgBase::EditorConverterDlgBase(wxWindow* parent, wxWindowID id, 
 EditorConverterDlgBase::~EditorConverterDlgBase()
 {
 }
+
+TreeBookBase::TreeBookBase(wxWindow* parent, wxWindowID id, const wxPoint& pos, const wxSize& size, long style)
+    : wxPanel(parent, id, pos, size, style)
+{
+    if ( !bBitmapLoaded ) {
+        // We need to initialise the default bitmap handler
+        wxXmlResource::Get()->AddHandler(new wxBitmapXmlHandler);
+        wxCrafterFiTVkcInitBitmapResources();
+        bBitmapLoaded = true;
+    }
+    
+    wxBoxSizer* treeBookSizer = new wxBoxSizer(wxVERTICAL);
+    this->SetSizer(treeBookSizer);
+    
+    m_pageSplitter = new wxSplitterWindow(this, wxID_ANY, wxDefaultPosition, wxDLG_UNIT(this, wxSize(-1,-1)), wxSP_LIVE_UPDATE|wxSP_3DSASH|wxTAB_TRAVERSAL);
+    m_pageSplitter->SetSashGravity(0);
+    m_pageSplitter->SetMinimumPaneSize(100);
+    
+    treeBookSizer->Add(m_pageSplitter, 1, wxEXPAND, WXC_FROM_DIP(0));
+    
+    m_treePane = new wxPanel(m_pageSplitter, wxID_ANY, wxDefaultPosition, wxDLG_UNIT(m_pageSplitter, wxSize(-1,-1)), wxTAB_TRAVERSAL);
+    
+    wxBoxSizer* treePaneSizer = new wxBoxSizer(wxVERTICAL);
+    m_treePane->SetSizer(treePaneSizer);
+    
+    m_pageTree = new wxDataViewTreeCtrl(m_treePane, wxID_ANY, wxDefaultPosition, wxDLG_UNIT(m_treePane, wxSize(-1,-1)), wxDV_NO_HEADER|wxDV_SINGLE|wxBORDER_NONE);
+    
+    treePaneSizer->Add(m_pageTree, 1, wxEXPAND, WXC_FROM_DIP(0));
+    
+    m_pagePane = new wxPanel(m_pageSplitter, wxID_ANY, wxDefaultPosition, wxDLG_UNIT(m_pageSplitter, wxSize(-1,-1)), wxTAB_TRAVERSAL);
+    m_pageSplitter->SplitVertically(m_treePane, m_pagePane, 220);
+    
+    wxBoxSizer* pagePaneSizer = new wxBoxSizer(wxVERTICAL);
+    m_pagePane->SetSizer(pagePaneSizer);
+    
+    m_pages = new wxSimplebook(m_pagePane, wxID_ANY, wxDefaultPosition, wxDLG_UNIT(m_pagePane, wxSize(-1,-1)), wxTAB_TRAVERSAL|wxBORDER_NONE);
+    m_pages->SetName(wxT("m_pages"));
+    m_pages->SetEffect(wxSHOW_EFFECT_NONE);
+    
+    pagePaneSizer->Add(m_pages, 1, wxEXPAND, WXC_FROM_DIP(0));
+    
+    SetName(wxT("TreeBookBase"));
+    SetSize(wxDLG_UNIT(this, wxSize(-1,-1)));
+    if (GetSizer()) {
+         GetSizer()->Fit(this);
+    }
+    // Connect events
+    m_pageSplitter->Bind(wxEVT_COMMAND_SPLITTER_SASH_POS_CHANGED, &TreeBookBase::OnSashChanged, this);
+    m_pageTree->Bind(wxEVT_COMMAND_DATAVIEW_SELECTION_CHANGED, &TreeBookBase::OnTreeSelection, this);
+    m_pageTree->Bind(wxEVT_COMMAND_DATAVIEW_ITEM_CONTEXT_MENU, &TreeBookBase::OnTreeContextMenu, this);
+    m_pageTree->Bind(wxEVT_COMMAND_DATAVIEW_ITEM_COLLAPSING, &TreeBookBase::OnGroupCollapsing, this);
+    
+}
+
+TreeBookBase::~TreeBookBase()
+{
+    m_pageSplitter->Unbind(wxEVT_COMMAND_SPLITTER_SASH_POS_CHANGED, &TreeBookBase::OnSashChanged, this);
+    m_pageTree->Unbind(wxEVT_COMMAND_DATAVIEW_SELECTION_CHANGED, &TreeBookBase::OnTreeSelection, this);
+    m_pageTree->Unbind(wxEVT_COMMAND_DATAVIEW_ITEM_CONTEXT_MENU, &TreeBookBase::OnTreeContextMenu, this);
+    m_pageTree->Unbind(wxEVT_COMMAND_DATAVIEW_ITEM_COLLAPSING, &TreeBookBase::OnGroupCollapsing, this);
+    
+}

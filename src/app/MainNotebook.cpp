@@ -21,6 +21,7 @@
 #include "app/SessionPage.hpp"
 #include "app/TabIcon.h"
 #include "app/TmuxMachines.hpp"
+#include "app/TreeBook.hpp"
 #include "app/WorkspaceSymbolDlg.hpp"
 #include "core/AdapterRegistry.h"
 #include "core/AppManager.h"
@@ -125,7 +126,7 @@ MainNotebook::MainNotebook(wxWindow *parent, wxWindowID winid,
 bool MainNotebook::PrepareGlassBackground() {
   // A glass background shows through the tab bar (see below): the panel must
   // be transparent, and wx can only make it so before the window exists.
-#ifdef __WXMAC__
+#if defined(__WXMAC__) && !defined(KENNEL_USE_TREE_BOOK)
   const bool glass = IsTransparentBackgroundSupported();
   if (glass) {
     SetBackgroundStyle(wxBG_STYLE_TRANSPARENT);
@@ -138,8 +139,14 @@ bool MainNotebook::PrepareGlassBackground() {
 
 void MainNotebook::CreateBook(bool glass) {
   SetSizer(new wxBoxSizer(wxVERTICAL));
+  const auto &prefs = AppManager::Get().GetPrefs();
+#ifdef KENNEL_USE_TREE_BOOK
+  wxUnusedVar(glass);
+  m_book = std::make_unique<TreeBook>(this, prefs);
+#else
   m_book = std::make_unique<GlyphBookAdapter>(this, glass);
-  m_book->SetTabHeight(AppManager::Get().GetPrefs().tabHeight);
+  m_book->SetTabHeight(prefs.tabHeight);
+#endif
   GetSizer()->Add(m_book->GetWindow(), wxSizerFlags(1).Expand());
   Layout();
 }
@@ -161,6 +168,8 @@ void MainNotebook::BindBookEvents() {
   book->Bind(wxEVT_BOOK_TAB_CLOSE_REQUESTED, &MainNotebook::OnPageClose, this);
   book->Bind(wxEVT_BOOK_TAB_CONTEXT_MENU, &MainNotebook::OnTabContextMenu, this);
   book->Bind(wxEVT_BOOK_BAR_CONTEXT_MENU, &MainNotebook::OnBarContextMenu, this);
+  book->Bind(wxEVT_BOOK_TREE_WIDTH_CHANGED, &MainNotebook::OnTreeWidthChanged,
+             this);
   // Consume child focus before the book can select a different tab.
   book->Bind(wxEVT_CHILD_FOCUS, &MainNotebook::OnChildFocus, this);
 }
@@ -622,7 +631,6 @@ void MainNotebook::AddTab(wxWindow *page) {
   m_book->AddPage(GetTabWindowFrom(page), title);
   if (const int index = FindTabIndex(page); index != wxNOT_FOUND) {
     m_book->SetPageBitmap(index, IconOf(page));
-    // A fixed width tab can cut the title; the tooltip shows all of it.
     m_book->SetPageToolTip(index, title);
   }
   if (SessionHost *host = SessionHost::FindHostFrom(page)) {
@@ -632,7 +640,7 @@ void MainNotebook::AddTab(wxWindow *page) {
 }
 
 void MainNotebook::GroupPage(wxWindow *page) {
-  if (!AppManager::Get().GetPrefs().groupTabs) {
+  if (!m_book->SupportsTabGroups() || !AppManager::Get().GetPrefs().groupTabs) {
     return;
   }
   const auto ref = RefOf(page);
@@ -664,8 +672,8 @@ void MainNotebook::ApplyTabGrouping() {
     return; // As it is (and the groups keep their state)
   }
   if (wanted) {
-    for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
-      GroupPage(GetPageAtTab(i));
+    for (SessionPage *page : GetSessions()) {
+      GroupPage(page);
     }
   } else {
     for (const int group : groups) {
@@ -771,8 +779,8 @@ wxWindow *MainNotebook::GetPageAtTab(size_t index) const {
 
 std::vector<SessionHost *> MainNotebook::GetSessionHosts() const {
   std::vector<SessionHost *> hosts;
-  for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
-    auto *host = dynamic_cast<SessionHost *>(m_book->GetPage(i));
+  for (wxWindow *page : m_book->GetPageWindows()) {
+    auto *host = dynamic_cast<SessionHost *>(page);
     if (host != nullptr && !host->IsClosing()) { // A closing one is gone
       hosts.push_back(host);
     }
@@ -789,36 +797,6 @@ void MainNotebook::ToggleGroupTabs() {
   // The pages follow the preferences.
   EventNotifier::Get()->AddPendingEvent(
       wxCommandEvent(wxEVT_APP_PREFS_CHANGED));
-}
-
-bool MainNotebook::CanCollapseAnyGroup() const {
-  if (!m_book->AreGroupsShown()) {
-    return false;
-  }
-  for (const int group : m_book->GetGroups()) {
-    if (!m_book->IsGroupCollapsed(group) && !m_book->IsSelectedInGroup(group)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-bool MainNotebook::CanExpandAnyGroup() const {
-  if (!m_book->AreGroupsShown()) {
-    return false;
-  }
-  for (const int group : m_book->GetGroups()) {
-    if (m_book->IsGroupCollapsed(group)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-void MainNotebook::SetAllGroupsCollapsed(bool collapsed) {
-  for (const int group : m_book->GetGroups()) {
-    m_book->SetGroupCollapsed(group, collapsed);
-  }
 }
 
 void MainNotebook::SelectTab(wxWindow *page) {
@@ -1733,8 +1711,8 @@ void MainNotebook::ApplyTabOrder() {
       m_book->MovePage(static_cast<size_t>(index), place++);
     }
   }
-  for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
-    GroupPage(GetPageAtTab(i));
+  for (SessionPage *page : GetSessions()) {
+    GroupPage(page);
   }
 }
 
@@ -1954,11 +1932,11 @@ void MainNotebook::CloseFiles(const std::vector<wxString> &keys) {
 
 void MainNotebook::SetTabPosition(wxDirection direction) {
   auto &prefs = AppManager::Get().GetPrefs();
-  if (prefs.tabPosition == direction) {
+  if (prefs.tabPosition == direction || !m_book->SupportsTabPosition(direction)) {
     return;
   }
   prefs.tabPosition = direction;
-  m_book->SetTabPosition(direction);
+  m_book->ApplyTabPosition(prefs);
   if (Status st = AppManager::Get().SavePrefs(); !st.ok()) {
     KLOG_WARN() << "Could not save the tab position: " << st.message();
   }
@@ -2461,7 +2439,22 @@ void MainNotebook::OnThemeApplied(wxCommandEvent &event) {
 
 void MainNotebook::OnTabHeight(wxCommandEvent &event) {
   event.Skip(); // The side bar shows it too
-  m_book->SetTabHeight(static_cast<TabHeight>(event.GetInt()));
+  if (m_book->SupportsTabHeight()) {
+    m_book->SetTabHeight(static_cast<TabHeight>(event.GetInt()));
+  }
+}
+
+void MainNotebook::OnTreeWidthChanged(wxCommandEvent &event) {
+  auto &app = AppManager::Get();
+  auto &saved = app.GetPrefs().treeBookWidthDip;
+  const int widthDip = event.GetInt();
+  if (widthDip <= 0 || saved == widthDip) {
+    return;
+  }
+  saved = widthDip;
+  if (Status status = app.SavePrefs(); !status.ok()) {
+    KLOG_WARN() << "Could not save the tree pane width: " << status.message();
+  }
 }
 
 void MainNotebook::ApplyTheme(const wxString &themeName) {

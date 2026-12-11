@@ -262,23 +262,27 @@ void MainNotebook::ShowBackgroundMenu(wxWindow *on) {
 
 void MainNotebook::AppendTabLayoutItems(wxMenu &menu) {
   menu.AppendSeparator();
-  AppendTabGroupsItems(menu);
-  menu.AppendSeparator();
+  if (m_book->SupportsTabGroups()) {
+    AppendTabGroupsItems(menu);
+    menu.AppendSeparator();
+  }
   menu.AppendSubMenu(CreateTabPositionMenu(), _("Tab Position"));
-  menu.AppendSubMenu(CreateTabHeightMenu(), _("Tab Height"));
+  if (m_book->SupportsTabHeight()) {
+    menu.AppendSubMenu(CreateTabHeightMenu(), _("Tab Height"));
+  }
 }
 
 void MainNotebook::AppendTabGroupsItems(wxMenu &menu) {
   menu.Append(XRCID("collapse-all-groups"), _("Collapse All Groups"));
-  menu.Enable(XRCID("collapse-all-groups"), CanCollapseAnyGroup());
-  menu.Bind(
-      wxEVT_MENU, [this](wxCommandEvent &) { SetAllGroupsCollapsed(true); },
-      XRCID("collapse-all-groups"));
+  menu.Enable(XRCID("collapse-all-groups"), m_book->CanCollapseAnyGroup());
+  menu.Bind(wxEVT_MENU,
+            [this](wxCommandEvent &) { m_book->SetAllGroupsCollapsed(true); },
+            XRCID("collapse-all-groups"));
   menu.Append(XRCID("expand-all-groups"), _("Expand All Groups"));
-  menu.Enable(XRCID("expand-all-groups"), CanExpandAnyGroup());
-  menu.Bind(
-      wxEVT_MENU, [this](wxCommandEvent &) { SetAllGroupsCollapsed(false); },
-      XRCID("expand-all-groups"));
+  menu.Enable(XRCID("expand-all-groups"), m_book->CanExpandAnyGroup());
+  menu.Bind(wxEVT_MENU,
+            [this](wxCommandEvent &) { m_book->SetAllGroupsCollapsed(false); },
+            XRCID("expand-all-groups"));
   menu.AppendCheckItem(XRCID("group-tabs"), _("Group Tabs by Session Group"))
       ->Check(AppManager::Get().GetPrefs().groupTabs);
   menu.Bind(
@@ -288,8 +292,12 @@ void MainNotebook::AppendTabGroupsItems(wxMenu &menu) {
 
 wxMenu *MainNotebook::CreateTabPositionMenu() {
   auto *placeMenu = new wxMenu;
-  const wxDirection current = AppManager::Get().GetPrefs().tabPosition;
+  const wxDirection saved = AppManager::Get().GetPrefs().tabPosition;
+  const wxDirection current = m_book->SupportsTabPosition(saved) ? saved : wxLEFT;
   for (const TabPlace &place : kTabPlaces) {
+    if (!m_book->SupportsTabPosition(place.direction)) {
+      continue;
+    }
     placeMenu->AppendRadioItem(XRCID(place.id), wxGetTranslation(place.label))
         ->Check(place.direction == current);
     placeMenu->Bind(

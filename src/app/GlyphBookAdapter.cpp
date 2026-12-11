@@ -70,7 +70,7 @@ void GlyphBookAdapter::OnBarContextMenu(GlyphBookEvent &event) {
   m_book->ProcessWindowEvent(request);
 }
 
-wxWindow *GlyphBookAdapter::GetWindow() const { return m_book; }
+wxWindow *GlyphBookAdapter::GetWindow() { return m_book; }
 
 bool GlyphBookAdapter::AddPage(wxWindow *page, const wxString &title) {
   return m_book->AddPage(page, title, false);
@@ -163,8 +163,8 @@ bool GlyphBookAdapter::SetGroupCollapsed(int group, bool collapsed) {
   return m_book->SetGroupCollapsed(group, collapsed);
 }
 
-void GlyphBookAdapter::SetTabPosition(wxDirection position) {
-  m_book->SetTabPosition(position);
+void GlyphBookAdapter::ApplyTabPosition(const UiPrefs &prefs) {
+  m_book->SetTabPosition(prefs.tabPosition);
 }
 
 void GlyphBookAdapter::SendSizeEvent() { m_book->SendSizeEvent(); }
@@ -199,7 +199,7 @@ void GlyphBookAdapter::ApplyAppearance(const UiPrefs &prefs) {
   m_book->SetTheme(
       theme, SettingsDlg::GetTabOutlineColourOf(theme, prefs.tabOutlineColour));
   SetCloseButtons(prefs.tabHasCloseButton);
-  SetTabPosition(prefs.tabPosition);
+  ApplyTabPosition(prefs);
   SetTabHeight(prefs.tabHeight);
 }
 

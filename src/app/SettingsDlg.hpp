@@ -4,10 +4,14 @@
 #include "app/AppTheme.h"
 #include <wx/app.h>
 
+class MainNotebook;
+
 class SettingsDlg : public SettingsDlgBase {
 public:
   SettingsDlg(wxWindow *parent);
   ~SettingsDlg() override;
+  void ConfigureMainTabs(const MainNotebook &notebook);
+  void StorePrefs(UiPrefs &prefs) const;
 
   wxString GetTheme() const { return m_choiceTheme->GetStringSelection(); }
   wxString GetDefaultLoginShell() const {
@@ -123,6 +127,9 @@ protected:
   // Tells the tab bars (the notebook and the side bar) to show a tab height.
   static void SendTabHeight(TabHeight height);
   void PreviewTabHeight();
+  wxDirection GetAvailableTabPosition(wxDirection saved) const;
+  void StoreTerminalPrefs(UiPrefs &prefs) const;
+  void StoreTabPrefs(UiPrefs &prefs) const;
 
   wxFont m_initialFont{wxNullFont};
   wxString m_initialTheme;

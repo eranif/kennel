@@ -414,6 +414,7 @@ set(KENNEL_APP_SOURCES
     src/app/ActivityView.cpp
     src/app/MainNotebook.cpp
     src/app/GlyphBookAdapter.cpp
+    src/app/TreeBook.cpp
     src/app/SideView.cpp
     src/app/SessionStatusEvent.cpp)
 
@@ -533,6 +534,12 @@ elseif(WIN32)
   add_executable(kennel WIN32 ${KENNEL_APP_SOURCES})
 else()
   add_executable(kennel ${KENNEL_APP_SOURCES})
+endif()
+
+option(KENNEL_USE_TREE_BOOK "Use a tree for the main notebook tabs" ON)
+if(KENNEL_USE_TREE_BOOK)
+  set_property(SOURCE src/app/MainNotebook.cpp
+               APPEND PROPERTY COMPILE_DEFINITIONS KENNEL_USE_TREE_BOOK)
 endif()
 
 # Non-bundle platforms: stage the license next to the executable. The assets are

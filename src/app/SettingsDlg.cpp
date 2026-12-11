@@ -1,6 +1,7 @@
 #include "SettingsDlg.hpp"
 #include "app/FileBrowserDlg.hpp"
 #include "app/MainFrame.h"
+#include "app/MainNotebook.hpp"
 #include "app/ThemeManager.h"
 #include "core/AppManager.h"
 #include "core/EventNotifier.hpp"
@@ -84,16 +85,7 @@ wxString LabelOf(wxDirection direction) {
   }
 }
 
-wxDirection DirectionOf(const wxString &label) {
-  if (label == "Top") {
-    return wxTOP;
-  } else if (label == "Bottom") {
-    return wxBOTTOM;
-  } else if (label == "Right") {
-    return wxRIGHT;
-  }
-  return wxLEFT;
-}
+constexpr wxDirection kTabPositions[] = {wxTOP, wxBOTTOM, wxLEFT, wxRIGHT};
 
 // The tab heights in the order of the choices of the dialog (the saved value of
 // a TabHeight does not follow this order, see UiPrefs.h).
@@ -120,6 +112,67 @@ void SettingsDlg::PreviewTabHeight() { SendTabHeight(GetTabHeight()); }
 void SettingsDlg::RestoreTabHeight() {
   // The prefs have the height from before the dialog until it is accepted.
   SendTabHeight(AppManager::Get().GetPrefs().tabHeight);
+}
+
+void SettingsDlg::ConfigureMainTabs(const MainNotebook &notebook) {
+  for (wxDirection direction : kTabPositions) {
+    const int index =
+        m_choiceTabPosition->FindString(wxGetTranslation(LabelOf(direction)));
+    if (index != wxNOT_FOUND && !notebook.SupportsTabPosition(direction)) {
+      m_choiceTabPosition->Delete(index);
+    }
+  }
+  const auto saved = AppManager::Get().GetPrefs().tabPosition;
+  const auto position = GetAvailableTabPosition(saved);
+  m_choiceTabPosition->SetStringSelection(wxGetTranslation(LabelOf(position)));
+  m_checkBoxCloseButtonOnTab->Enable(notebook.SupportsTabCloseButtons());
+}
+
+wxDirection SettingsDlg::GetAvailableTabPosition(wxDirection saved) const {
+  const wxString label = wxGetTranslation(LabelOf(saved));
+  return m_choiceTabPosition->FindString(label) == wxNOT_FOUND ? wxLEFT : saved;
+}
+
+void SettingsDlg::StorePrefs(UiPrefs &prefs) const {
+  StoreTerminalPrefs(prefs);
+  StoreTabPrefs(prefs);
+  prefs.appTheme = GetAppThemeName();
+  prefs.checkForUpdatesOnStartup = GetCheckForUpdatesOnStartup();
+  prefs.reviewMaxRounds = GetReviewMaxRounds();
+  prefs.reviewTimeoutMinutes = GetReviewTimeoutMinutes();
+  StoreProgressColours(prefs);
+}
+
+void SettingsDlg::StoreTerminalPrefs(UiPrefs &prefs) const {
+  prefs.terminalFontDesc = GetSelectedFont().GetNativeFontInfoDesc();
+  prefs.terminalTheme = GetTheme();
+  prefs.blockCursor = GetUseBlockCursor();
+  if (prefs.terminalLoginShell != GetDefaultLoginShell()) {
+    prefs.lastTerminalShell.clear();
+  }
+  prefs.terminalLoginShell = GetDefaultLoginShell();
+  prefs.terminalHomeDir = GetDefaultHomeDir();
+  prefs.terminalOptimizedDrawing = OptimizeTerminalDrawing();
+  prefs.scrollbackLines = GetScrollBackLines();
+  // Used by the sessions that start from now on.
+  prefs.tmuxEnabled = GetTmuxEnabled();
+  prefs.tmuxAgentSettings = GetTmuxAgentSettings();
+  prefs.tmuxTerminalSettings = GetTmuxTerminalSettings();
+}
+
+void SettingsDlg::StoreTabPrefs(UiPrefs &prefs) const {
+  prefs.tabHasCloseButton = IsCloseButtonOnTab();
+  // Preserve a hidden preference when the displayed fallback is unchanged.
+  if (const auto position = GetTabPosition();
+      position != GetAvailableTabPosition(prefs.tabPosition)) {
+    prefs.tabPosition = position;
+  }
+  prefs.tabHeight = GetTabHeight();
+  prefs.sideBarTabPosition = GetSideBarTabPosition();
+  prefs.tabOutlineColour = GetTabOutlineColour();
+  prefs.groupTabs = GetGroupTabs();
+  prefs.fileTabShowsFolder = GetFileTabShowsFolder();
+  prefs.switcherAllSessions = GetSwitcherAllSessions();
 }
 
 SettingsDlg::SettingsDlg(wxWindow *parent) : SettingsDlgBase(parent) {
@@ -327,7 +380,13 @@ void SettingsDlg::OnTabOutlineColour(wxCommandEvent &event) {
 }
 
 wxDirection SettingsDlg::GetTabPosition() const {
-  return DirectionOf(m_choiceTabPosition->GetStringSelection());
+  const wxString label = m_choiceTabPosition->GetStringSelection();
+  for (wxDirection direction : kTabPositions) {
+    if (label == wxGetTranslation(LabelOf(direction))) {
+      return direction;
+    }
+  }
+  return wxLEFT;
 }
 
 wxDirection SettingsDlg::GetSideBarTabPosition() const {

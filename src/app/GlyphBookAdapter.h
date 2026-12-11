@@ -12,7 +12,7 @@ public:
   GlyphBookAdapter(wxWindow *parent, bool transparentTabBar);
   ~GlyphBookAdapter() override;
 
-  wxWindow *GetWindow() const override;
+  wxWindow *GetWindow() override;
   bool AddPage(wxWindow *page, const wxString &title) override;
   bool DeletePage(size_t page) override;
   bool DeleteAllPages() override;
@@ -37,7 +37,7 @@ public:
   bool IsGroupCollapsed(int group) const override;
   bool IsSelectedInGroup(int group) const override;
   bool SetGroupCollapsed(int group, bool collapsed) override;
-  void SetTabPosition(wxDirection position) override;
+  void ApplyTabPosition(const UiPrefs &prefs) override;
   void SendSizeEvent() override;
   void SetTabHeight(TabHeight height) override;
   void ApplyAppearance(const UiPrefs &prefs) override;

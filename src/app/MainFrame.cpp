@@ -1252,49 +1252,18 @@ void MainFrame::OnEditHosts(wxCommandEvent &evt) {
 }
 
 void MainFrame::OnSettings(wxCommandEvent &evt) {
+  wxUnusedVar(evt);
   SettingsDlg settingsDlg{this};
+  settingsDlg.ConfigureMainTabs(*m_mainView->GetSessionsBook());
   if (settingsDlg.ShowModal() == wxID_OK) {
-    // Apply changes
     ThemeManager::Get().SetBlockCursor(settingsDlg.GetUseBlockCursor());
-
-    // Save preferences
     auto &prefs = AppManager::Get().GetPrefs();
-    prefs.terminalFontDesc =
-        settingsDlg.GetSelectedFont().GetNativeFontInfoDesc();
-    prefs.terminalTheme = settingsDlg.GetTheme();
-    prefs.appTheme = settingsDlg.GetAppThemeName();
-    prefs.blockCursor = settingsDlg.GetUseBlockCursor();
-    prefs.blockCursor = settingsDlg.GetUseBlockCursor();
-    if (prefs.terminalLoginShell != settingsDlg.GetDefaultLoginShell()) {
-      // A new default: the question for a new terminal starts with it again.
-      prefs.lastTerminalShell.clear();
-    }
-    prefs.terminalLoginShell = settingsDlg.GetDefaultLoginShell();
-    prefs.terminalHomeDir = settingsDlg.GetDefaultHomeDir();
-    prefs.terminalOptimizedDrawing = settingsDlg.OptimizeTerminalDrawing();
-    prefs.checkForUpdatesOnStartup = settingsDlg.GetCheckForUpdatesOnStartup();
-    prefs.scrollbackLines = settingsDlg.GetScrollBackLines();
-    settingsDlg.StoreProgressColours(prefs);
-    prefs.reviewMaxRounds = settingsDlg.GetReviewMaxRounds();
-    prefs.reviewTimeoutMinutes = settingsDlg.GetReviewTimeoutMinutes();
-    prefs.tabHasCloseButton = settingsDlg.IsCloseButtonOnTab();
-    prefs.tabPosition = settingsDlg.GetTabPosition();
-    prefs.tabHeight = settingsDlg.GetTabHeight();
-    prefs.sideBarTabPosition = settingsDlg.GetSideBarTabPosition();
-    prefs.tabOutlineColour = settingsDlg.GetTabOutlineColour();
-    prefs.groupTabs = settingsDlg.GetGroupTabs();
-    prefs.fileTabShowsFolder = settingsDlg.GetFileTabShowsFolder();
-    prefs.switcherAllSessions = settingsDlg.GetSwitcherAllSessions();
-    // Used by the sessions that start from now on.
-    prefs.tmuxEnabled = settingsDlg.GetTmuxEnabled();
-    prefs.tmuxAgentSettings = settingsDlg.GetTmuxAgentSettings();
-    prefs.tmuxTerminalSettings = settingsDlg.GetTmuxTerminalSettings();
+    settingsDlg.StorePrefs(prefs);
     ApplyAppTheme(prefs.appTheme);
     AppManager::Get().SavePrefs();
 
     wxCommandEvent savedEvent{wxEVT_APP_PREFS_CHANGED};
     EventNotifier::Get()->AddPendingEvent(savedEvent);
-
   } else {
     settingsDlg.RestoreThemeAndFont();
     settingsDlg.RestoreTabHeight();
