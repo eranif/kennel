@@ -156,6 +156,9 @@ public:
   std::optional<RequestID>
   GetSignatureHelpFor(IEditor *editor, int line, int character,
                       const LspSignatureContext &context);
+  // Whether the server of the file of `editor` is ready for a request now: the
+  // calls above give nothing when it is not. Never starts a server.
+  bool IsServerReady(const IEditor &editor) const;
   // The characters that open or update the signature help of the server of the
   // file of `editor`. Empty when it has no server that runs: no server is
   // started for it.

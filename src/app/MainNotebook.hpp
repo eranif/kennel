@@ -566,9 +566,15 @@ private:
 
   // ---- Context menus (MainNotebookMenus.cpp) --------------------------------
   // `on` is the view to pop the menu up on.
-  void ShowPageMenu(wxWindow *page, wxWindow *on);
-  void ShowSessionMenu(SessionPage *page, wxWindow *on);
-  void ShowBackgroundMenu(wxWindow *on);
+  void ShowPageMenu(wxWindow *page, wxWindow *on,
+                    const wxPoint &position = wxDefaultPosition);
+  void ShowSessionMenu(SessionPage *page, wxWindow *on,
+                       const wxPoint &position);
+  void ShowBackgroundMenu(wxWindow *on,
+                          const wxPoint &position = wxDefaultPosition);
+  // Where the book wants the menu of `event`, in the client coordinates of the
+  // window of the book; wxDefaultPosition: at the pointer.
+  wxPoint GetMenuPositionFrom(const wxCommandEvent &event) const;
   // Adds the commands for the group `groupName` (Start Agent, Rename, Close
   // and Refresh Group) to `menu`, under a "Group" sub menu.
   void AppendGroupMenu(wxMenu &menu, const wxString &groupName);

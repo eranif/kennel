@@ -305,12 +305,18 @@ void MainNotebook::OnTabContextMenu(wxCommandEvent &event) {
       static_cast<size_t>(index) >= m_book->GetPageCount()) {
     return;
   }
-  ShowPageMenu(GetPageAtTab(static_cast<size_t>(index)), m_book->GetWindow());
+  ShowPageMenu(GetPageAtTab(static_cast<size_t>(index)), m_book->GetWindow(),
+               GetMenuPositionFrom(event));
 }
 
 void MainNotebook::OnBarContextMenu(wxCommandEvent &event) {
-  wxUnusedVar(event);
-  ShowBackgroundMenu(m_book->GetWindow());
+  ShowBackgroundMenu(m_book->GetWindow(), GetMenuPositionFrom(event));
+}
+
+wxPoint MainNotebook::GetMenuPositionFrom(const wxCommandEvent &event) const {
+  const auto *menu = dynamic_cast<const BookContextMenuEvent *>(&event);
+  return menu ? m_book->GetWindow()->ScreenToClient(menu->GetScreenPosition())
+              : wxDefaultPosition;
 }
 
 void MainNotebook::OnPageClose(wxNotifyEvent &event) {

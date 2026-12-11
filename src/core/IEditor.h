@@ -77,10 +77,17 @@ public:
   virtual void DeleteLine() = 0;
   // Duplicates the selection, or the line of the caret without one.
   virtual void Duplicate() = 0;
+  // Whether the language server of the file is ready for a request (none for
+  // an untitled file or a language without one, or the user declined to install
+  // it). Does not start a server.
+  bool IsLanguageServerReady() const;
+  // Whether CompleteCode() can ask: the server is ready and the text can
+  // change.
+  virtual bool CanCompleteCode() const = 0;
   // Asks the language server for the completions at the caret (Ctrl+Space).
   virtual void CompleteCode() = 0;
   // Asks the language server for the signature of the call at the caret
-  // (Ctrl+Shift+Space).
+  // (Ctrl+Shift+Space). Needs a server: IsLanguageServerReady().
   virtual void ShowSignatureHelp() = 0;
   // The bookmark of the line of the caret goes on or off.
   virtual void ToggleBookmark() = 0;

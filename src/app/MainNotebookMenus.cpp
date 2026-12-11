@@ -41,14 +41,16 @@ const TabHeightEntry kTabHeights[] = {
 };
 } // namespace
 
-void MainNotebook::ShowPageMenu(wxWindow *page, wxWindow *on) {
+void MainNotebook::ShowPageMenu(wxWindow *page, wxWindow *on,
+                                const wxPoint &position) {
   // A file has no tab in the top bar: the menu of its tab is the host's.
   if (auto *session = dynamic_cast<SessionPage *>(page)) {
-    ShowSessionMenu(session, on);
+    ShowSessionMenu(session, on, position);
   }
 }
 
-void MainNotebook::ShowSessionMenu(SessionPage *page, wxWindow *on) {
+void MainNotebook::ShowSessionMenu(SessionPage *page, wxWindow *on,
+                                   const wxPoint &position) {
   CHECK_NOT_NULL_RETURN(page);
   wxMenu menu;
   AppendCloseItem(menu, page->GetSession().GetRef());
@@ -61,7 +63,7 @@ void MainNotebook::ShowSessionMenu(SessionPage *page, wxWindow *on) {
   AppendTmuxItems(menu, page);
   // Also here: with many tabs, the bar has no empty space for its own menu.
   AppendTabLayoutItems(menu);
-  on->PopupMenu(&menu);
+  on->PopupMenu(&menu, position);
 }
 
 void MainNotebook::AppendCloseItem(wxMenu &menu, const SessionRef &ref) {
@@ -248,7 +250,7 @@ void MainNotebook::AppendGroupMenu(wxMenu &menu, const wxString &groupName) {
   menu.AppendSubMenu(groupMenu, wxString::Format(_("Group \"%s\""), escaped));
 }
 
-void MainNotebook::ShowBackgroundMenu(wxWindow *on) {
+void MainNotebook::ShowBackgroundMenu(wxWindow *on, const wxPoint &position) {
   wxMenu menu;
   menu.Append(wxID_ADD, _("Start Agent..."));
   menu.Append(XRCID("start-terminal"), _("New Terminal..."));
@@ -257,7 +259,7 @@ void MainNotebook::ShowBackgroundMenu(wxWindow *on) {
       wxEVT_MENU, [this](wxCommandEvent &) { StartTerminal(); },
       XRCID("start-terminal"));
   AppendTabLayoutItems(menu);
-  on->PopupMenu(&menu);
+  on->PopupMenu(&menu, position);
 }
 
 void MainNotebook::AppendTabLayoutItems(wxMenu &menu) {

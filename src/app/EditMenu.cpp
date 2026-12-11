@@ -265,6 +265,10 @@ bool EditMenu::CanDo(Action action) const {
   case Action::kPreviousBookmark:
   case Action::kClearBookmarks:
     return editor->HasBookmarks();
+  case Action::kCompleteCode:
+    return editor->CanCompleteCode();
+  case Action::kShowSignatureHelp:
+    return editor->IsLanguageServerReady();
   default:
     return true;
   }

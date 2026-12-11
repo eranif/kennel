@@ -620,6 +620,15 @@ void LspManager::NotifyClosed(IEditor *editor) {
   }
 }
 
+bool LspManager::IsServerReady(const IEditor &editor) const {
+  const std::optional<LspServerKey> key = editor.GeLspServerKey();
+  if (m_isShutdown || !key) {
+    return false;
+  }
+  const auto it = m_entries.find(key->GetKey());
+  return it != m_entries.end() && it->second->m_state == LspServerState::kReady;
+}
+
 std::shared_ptr<LspClient> LspManager::FindClient(const IEditor &editor) const {
   const std::optional<LspServerKey> key = editor.GeLspServerKey();
   if (!key) {

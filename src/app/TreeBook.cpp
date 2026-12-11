@@ -511,15 +511,18 @@ void TreeBook::SendSelectionChanged(int selection, int previous) {
 }
 
 void TreeBook::OnTreeContextMenu(wxDataViewEvent &event) {
-  // Select the row first: the rows do not show which one has the menu.
+  // Select the row first: the rows do not show which one has the menu. The
+  // menu opens where the click was, not where the pointer is by then.
+  const wxPoint position = GetMenuScreenPosition(event);
   wxWindow *page = GetPageFromItem(event.GetItem());
   if (page != nullptr) {
     SelectPageFromItem(event.GetItem());
-    CallAfter(&TreeBook::SendTabContextMenu, page);
+    CallAfter(&TreeBook::SendTabContextMenu, page, position);
     return;
   }
   SelectGroupRow(event.GetItem());
-  CallAfter(&TreeBook::SendContextMenu, static_cast<int>(wxNOT_FOUND));
+  CallAfter(&TreeBook::SendContextMenu, static_cast<int>(wxNOT_FOUND),
+            position);
 }
 
 void TreeBook::SelectGroupRow(const wxDataViewItem &item) {
@@ -529,16 +532,24 @@ void TreeBook::SelectGroupRow(const wxDataViewItem &item) {
   }
 }
 
-void TreeBook::SendTabContextMenu(wxWindow *page) {
+wxPoint TreeBook::GetMenuScreenPosition(const wxDataViewEvent &event) const {
+  // The click, when the port gives it (GTK); the macOS port does not: the
+  // pointer is where the click was, as the menu event is sent at once.
+  const wxPoint click = event.GetPosition();
+  return click == wxDefaultPosition ? wxGetMousePosition()
+                                    : m_pageTree->ClientToScreen(click);
+}
+
+void TreeBook::SendTabContextMenu(wxWindow *page, const wxPoint &position) {
   if (const int index = FindPage(page); index != wxNOT_FOUND) {
-    SendContextMenu(index);
+    SendContextMenu(index, position);
   }
 }
 
-void TreeBook::SendContextMenu(int index) {
-  wxCommandEvent menu(index == wxNOT_FOUND ? wxEVT_BOOK_BAR_CONTEXT_MENU
-                                           : wxEVT_BOOK_TAB_CONTEXT_MENU,
-                      GetId());
+void TreeBook::SendContextMenu(int index, const wxPoint &position) {
+  BookContextMenuEvent menu(index == wxNOT_FOUND ? wxEVT_BOOK_BAR_CONTEXT_MENU
+                                                 : wxEVT_BOOK_TAB_CONTEXT_MENU,
+                            GetId(), position);
   menu.SetInt(index);
   menu.SetEventObject(this);
   menu.StopPropagation();

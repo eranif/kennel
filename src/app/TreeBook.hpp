@@ -88,9 +88,10 @@ private:
   void OnTreeSelection(wxDataViewEvent &event) override;
   bool SelectPageFromItem(const wxDataViewItem &item);
   void SendPageClickedWhenReleased();
-  void SendTabContextMenu(wxWindow *page);
+  wxPoint GetMenuScreenPosition(const wxDataViewEvent &event) const;
+  void SendTabContextMenu(wxWindow *page, const wxPoint &position);
   void SelectGroupRow(const wxDataViewItem &item);
-  void SendContextMenu(int index);
+  void SendContextMenu(int index, const wxPoint &position);
   void OnTreeContextMenu(wxDataViewEvent &event) override;
   void OnGroupCollapsing(wxDataViewEvent &event) override;
 

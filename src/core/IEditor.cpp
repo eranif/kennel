@@ -2,6 +2,13 @@
 
 #include "core/ISession.h"
 #include "core/Logger.h"
+#include "core/lsp/LspManager.h"
+
+bool IEditor::IsLanguageServerReady() const {
+  // Checked first: GeLspServerKey() logs when there is no key.
+  return GetSession() != nullptr && GetServerKind().has_value() &&
+         LspManager::Get().IsServerReady(*this);
+}
 
 std::optional<LspServerKey> IEditor::GeLspServerKey() const {
   const ISession *session = GetSession();

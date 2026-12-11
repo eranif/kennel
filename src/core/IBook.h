@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <vector>
 #include <wx/event.h>
+#include <wx/gdicmn.h>
 #include <wx/string.h>
 
 class wxBitmap;
@@ -14,6 +15,19 @@ struct UiPrefs;
 // Bind these events on IBook::GetWindow(). The app provides their definitions.
 // Close requested: GetInt() is the tab index. Veto() keeps the page open.
 wxDECLARE_EVENT(wxEVT_BOOK_TAB_CLOSE_REQUESTED, wxNotifyEvent);
+// The two context menu events below may be a BookContextMenuEvent: where the
+// click was, for a book that shows the menu after the click (the pointer may
+// have moved). Without it, the menu opens at the pointer.
+class BookContextMenuEvent : public wxCommandEvent {
+public:
+  BookContextMenuEvent(wxEventType type, int id, const wxPoint &screenPosition)
+      : wxCommandEvent(type, id), m_screenPosition(screenPosition) {}
+  wxEvent *Clone() const override { return new BookContextMenuEvent(*this); }
+  const wxPoint &GetScreenPosition() const { return m_screenPosition; }
+
+private:
+  wxPoint m_screenPosition;
+};
 // Tab context menu: GetInt() is the tab index under the pointer.
 wxDECLARE_EVENT(wxEVT_BOOK_TAB_CONTEXT_MENU, wxCommandEvent);
 // Empty bar context menu: GetInt() is wxNOT_FOUND.

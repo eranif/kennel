@@ -161,6 +161,9 @@ public:
   void SelectAll() override { m_editor->GetCtrl()->SelectAll(); }
   void DeleteLine() override { m_editor->GetCtrl()->LineDelete(); }
   void Duplicate() override { m_editor->GetCtrl()->SelectionDuplicate(); }
+  bool CanCompleteCode() const override {
+    return IsLanguageServerReady() && m_editor->GetCtrl()->IsEditable();
+  }
   void CompleteCode() override { m_completion->Complete(); }
   void ShowSignatureHelp() override { m_signatureHelp->Invoke(); }
   // Puts the caret at `line` and `column` (both from 1; the column is a byte
