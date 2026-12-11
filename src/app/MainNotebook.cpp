@@ -166,8 +166,10 @@ void MainNotebook::BindBookEvents() {
   wxWindow *book = m_book->GetWindow();
   book->Bind(wxEVT_BOOKCTRL_PAGE_CHANGED, &MainNotebook::OnPageChanged, this);
   book->Bind(wxEVT_BOOK_TAB_CLOSE_REQUESTED, &MainNotebook::OnPageClose, this);
-  book->Bind(wxEVT_BOOK_TAB_CONTEXT_MENU, &MainNotebook::OnTabContextMenu, this);
-  book->Bind(wxEVT_BOOK_BAR_CONTEXT_MENU, &MainNotebook::OnBarContextMenu, this);
+  book->Bind(wxEVT_BOOK_TAB_CONTEXT_MENU, &MainNotebook::OnTabContextMenu,
+             this);
+  book->Bind(wxEVT_BOOK_BAR_CONTEXT_MENU, &MainNotebook::OnBarContextMenu,
+             this);
   book->Bind(wxEVT_BOOK_TREE_WIDTH_CHANGED, &MainNotebook::OnTreeWidthChanged,
              this);
   // Consume child focus before the book can select a different tab.
@@ -1932,7 +1934,8 @@ void MainNotebook::CloseFiles(const std::vector<wxString> &keys) {
 
 void MainNotebook::SetTabPosition(wxDirection direction) {
   auto &prefs = AppManager::Get().GetPrefs();
-  if (prefs.tabPosition == direction || !m_book->SupportsTabPosition(direction)) {
+  if (prefs.tabPosition == direction ||
+      !m_book->SupportsTabPosition(direction)) {
     return;
   }
   prefs.tabPosition = direction;

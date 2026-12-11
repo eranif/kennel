@@ -1,15 +1,44 @@
 #include "app/TreeBook.hpp"
 
+#include "app/PopupStyle.hpp"
 #include "core/UiPrefs.h"
 
 #include <wx/bookctrl.h>
+#include <wx/dcmemory.h>
+#include <wx/graphics.h>
 #include <wx/wupdlock.h>
+
+#include <algorithm>
+#include <memory>
 
 wxDEFINE_EVENT(wxEVT_BOOK_TREE_WIDTH_CHANGED, wxCommandEvent);
 
+namespace {
+// Group icon colours, handed out in this order.
+const char *const kGroupColours[] = {
+    "#E5484D", "#F76B15", "#FFB224", "#46A758", "#12A594", "#0091FF",
+    "#3E63DD", "#8E4EC6", "#D6409F", "#978365", "#00A2C7", "#AB6400"};
+constexpr int kGroupIconDip = 12;
+} // namespace
+
 TreeBook::TreeBook(wxWindow *parent, const UiPrefs &prefs)
     : TreeBookBase(parent) {
+  AlignTreeTextLeft();
+  ApplyGlassToTreePane();
   ApplyAppearance(prefs);
+}
+
+void TreeBook::AlignTreeTextLeft() {
+  wxDataViewColumn *column = m_pageTree->GetColumn(0);
+  if (column != nullptr && column->GetRenderer() != nullptr) {
+    column->GetRenderer()->SetAlignment(wxALIGN_LEFT | wxALIGN_CENTER_VERTICAL);
+  }
+}
+
+void TreeBook::ApplyGlassToTreePane() {
+#ifdef __WXOSX__
+  SetGlassBackground(m_treePane);
+#endif
 }
 
 wxWindow *TreeBook::GetWindow() { return this; }
@@ -172,6 +201,9 @@ int TreeBook::ChangeSelection(size_t page) {
   const int index = m_pages->FindPage(GetPage(page));
   if (index != wxNOT_FOUND) {
     m_pages->ChangeSelection(index);
+    if (static_cast<int>(page) != previous) {
+      ExpandParent(GetItemAt(page));
+    }
     SyncTreeSelection();
   }
   return previous;
@@ -187,10 +219,17 @@ void TreeBook::SyncTreeSelection() {
   const wxDataViewItem item = GetItemAt(index);
   const wxDataViewItem parent = m_pageTree->GetItemParent(item);
   if (parent.IsOk() && !m_pageTree->IsExpanded(parent)) {
-    m_pageTree->Expand(parent);
+    return; // The active page is inside a collapsed group: leave it hidden.
   }
   if (m_pageTree->GetSelection() != item) {
     m_pageTree->Select(item);
+  }
+}
+
+void TreeBook::ExpandParent(const wxDataViewItem &item) {
+  const wxDataViewItem parent = m_pageTree->GetItemParent(item);
+  if (parent.IsOk() && !m_pageTree->IsExpanded(parent)) {
+    m_pageTree->Expand(parent);
   }
 }
 
@@ -284,9 +323,11 @@ int TreeBook::AddPageToNewGroup(size_t page, const wxString &name) {
   const wxDataViewItem parent = m_pageTree->GetItemParent(item);
   const int id = m_nextGroupId++;
   const int noImage = wxWithImages::NO_IMAGE;
+  const size_t colour = GetLeastUsedGroupColour();
   const wxDataViewItem group =
       m_pageTree->InsertContainer({}, parent.IsOk() ? parent : item, name,
-                                  noImage, noImage, new GroupData(id));
+                                  noImage, noImage, new GroupData(id, colour));
+  m_pageTree->SetItemIcon(group, CreateGroupIcon(colour));
   AddPageToGroup(page, id);
   m_pageTree->Expand(group);
   return id;
@@ -301,8 +342,12 @@ bool TreeBook::AddPageToGroup(size_t page, int id) {
   const wxDataViewItem parent = m_pageTree->GetItemParent(item);
   if (parent != group) {
     wxEventBlocker blockTree(m_pageTree, wxEVT_DATAVIEW_SELECTION_CHANGED);
+    const bool isCurrent = GetPageFromItem(item) == GetCurrentPage();
     MoveRow(item, group);
     DeleteEmptyGroup(parent);
+    if (isCurrent) {
+      m_pageTree->Expand(group);
+    }
     SyncTreeSelection();
   }
   return true;
@@ -326,6 +371,38 @@ int TreeBook::GetGroupId(const wxDataViewItem &item) const {
     return wxNOT_FOUND;
   }
   return static_cast<const GroupData *>(m_pageTree->GetItemData(item))->id;
+}
+
+size_t TreeBook::GetGroupColour(const wxDataViewItem &item) const {
+  return static_cast<const GroupData *>(m_pageTree->GetItemData(item))->colour;
+}
+
+// The first colour that the fewest groups use: no colour repeats until every
+// colour is taken.
+size_t TreeBook::GetLeastUsedGroupColour() const {
+  std::vector<int> uses(std::size(kGroupColours), 0);
+  for (const int id : GetGroups()) {
+    ++uses[GetGroupColour(GetGroupItem(id))];
+  }
+  return std::min_element(uses.begin(), uses.end()) - uses.begin();
+}
+
+wxBitmapBundle TreeBook::CreateGroupIcon(size_t colour) const {
+  const wxSize size(kGroupIconDip, kGroupIconDip);
+  wxBitmap bitmap;
+  bitmap.CreateWithDIPSize(size, GetContentScaleFactor(), 32);
+  bitmap.UseAlpha(true);
+  {
+    wxMemoryDC dc(bitmap);
+    const std::unique_ptr<wxGraphicsContext> gc(wxGraphicsContext::Create(dc));
+    gc->SetCompositionMode(wxCOMPOSITION_CLEAR);
+    gc->DrawRectangle(0, 0, kGroupIconDip, kGroupIconDip);
+    gc->SetCompositionMode(wxCOMPOSITION_OVER);
+    gc->SetPen(*wxTRANSPARENT_PEN);
+    gc->SetBrush(wxBrush(wxColour(kGroupColours[colour])));
+    gc->DrawEllipse(1, 1, kGroupIconDip - 2, kGroupIconDip - 2);
+  }
+  return wxBitmapBundle(bitmap);
 }
 
 wxDataViewItem TreeBook::GetGroupItem(int id) const {
@@ -386,9 +463,6 @@ bool TreeBook::SetGroupCollapsed(int id, bool collapsed) {
     return false;
   }
   if (collapsed) {
-    if (group == GetSelectedGroup()) {
-      return false;
-    }
     m_pageTree->Collapse(group);
   } else {
     m_pageTree->Expand(group);
@@ -396,13 +470,7 @@ bool TreeBook::SetGroupCollapsed(int id, bool collapsed) {
   return collapsed == !m_pageTree->IsExpanded(group);
 }
 
-void TreeBook::OnGroupCollapsing(wxDataViewEvent &event) {
-  if (event.GetItem() == GetSelectedGroup()) {
-    event.Veto();
-  } else {
-    event.Skip();
-  }
-}
+void TreeBook::OnGroupCollapsing(wxDataViewEvent &event) { event.Skip(); }
 
 void TreeBook::OnTreeSelection(wxDataViewEvent &event) {
   // Group rows stay selectable so keyboard navigation can pass through them.

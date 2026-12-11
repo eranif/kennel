@@ -57,15 +57,22 @@ private:
 
   class GroupData final : public wxClientData {
   public:
-    explicit GroupData(int group) : id(group) {}
+    GroupData(int group, size_t colourIndex) : id(group), colour(colourIndex) {}
     const int id;
+    const size_t colour;
   };
 
+  void AlignTreeTextLeft();
+  void ExpandParent(const wxDataViewItem &item);
+  void ApplyGlassToTreePane();
   wxDataViewItem GetItemAt(size_t index) const;
   wxDataViewItemArray GetPageItems() const;
   wxDataViewItem GetNextSibling(const wxDataViewItem &item) const;
   wxDataViewItem GetGroupItem(int group) const;
   int GetGroupId(const wxDataViewItem &item) const;
+  size_t GetGroupColour(const wxDataViewItem &item) const;
+  size_t GetLeastUsedGroupColour() const;
+  wxBitmapBundle CreateGroupIcon(size_t colour) const;
   wxDataViewItem GetSelectedGroup() const;
   wxWindow *GetPageFromItem(const wxDataViewItem &item) const;
   wxDataViewIconText GetRow(const wxDataViewItem &item) const;
