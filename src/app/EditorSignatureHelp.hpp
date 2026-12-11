@@ -33,6 +33,9 @@ public:
   EditorSignatureHelp(const EditorSignatureHelp &) = delete;
   EditorSignatureHelp &operator=(const EditorSignatureHelp &) = delete;
 
+  // Asks the server for the signatures at the caret, as if the user asked.
+  void Invoke();
+
   // Hides the popup, and drops the request and the refresh that wait.
   void Close();
 

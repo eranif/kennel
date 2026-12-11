@@ -77,6 +77,11 @@ public:
   virtual void DeleteLine() = 0;
   // Duplicates the selection, or the line of the caret without one.
   virtual void Duplicate() = 0;
+  // Asks the language server for the completions at the caret (Ctrl+Space).
+  virtual void CompleteCode() = 0;
+  // Asks the language server for the signature of the call at the caret
+  // (Ctrl+Shift+Space).
+  virtual void ShowSignatureHelp() = 0;
   // The bookmark of the line of the caret goes on or off.
   virtual void ToggleBookmark() = 0;
   // From the line of the caret, wrapping around.

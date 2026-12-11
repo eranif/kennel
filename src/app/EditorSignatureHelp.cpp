@@ -193,6 +193,10 @@ void EditorSignatureHelp::ShowPopup() {
   m_popup->ShowAt({m_ctrl->ClientToScreen(caret), wxSize(1, height)});
 }
 
+void EditorSignatureHelp::Invoke() {
+  Request(LspSignatureTriggerKind::kInvoked);
+}
+
 void EditorSignatureHelp::Close() {
   m_refreshTimer.Stop();
   m_requestId = 0;

@@ -15,6 +15,9 @@ class wxMenuBar;
 //   Reload File
 //   Undo, Redo
 //   Copy, Paste, Select All, Delete Line, Duplicate
+//   Code Complete (Ctrl+Space), Show Function Signature Help
+//   (Ctrl+Shift+Space): Cmd on macOS. Cmd+Space is Spotlight's shortcut by
+//   default: it needs to be changed in the system settings
 //   Bookmarks: Toggle Bookmark (Ctrl+F2), Next Bookmark (F2),
 //              Previous Bookmark (Shift+F2), Clear All (Ctrl+Shift+F2)
 //   Default Indentation: [x] Tab, [ ] Spaces; 2, 4 or 8 columns. The default,
@@ -57,6 +60,8 @@ private:
     kSelectAll,
     kDeleteLine,
     kDuplicate,
+    kCompleteCode,
+    kShowSignatureHelp,
     kToggleBookmark,
     kNextBookmark,
     kPreviousBookmark,
@@ -75,6 +80,7 @@ private:
   // events of its items.
   void AppendFileItems(wxMenu *menu);
   void AppendEditItems(wxMenu *menu);
+  void AppendCodeItems(wxMenu *menu);
   void AppendBookmarksMenu(wxMenu *menu);
   // The Default Indentation menu: Tab or Spaces, and 2, 4 or 8 columns; and
   // Editor Converter.

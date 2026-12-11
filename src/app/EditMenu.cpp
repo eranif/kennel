@@ -43,6 +43,8 @@ void EditMenu::AddTo(wxMenuBar *menuBar) {
   m_menu->AppendSeparator();
   AppendEditItems(m_menu);
   m_menu->AppendSeparator();
+  AppendCodeItems(m_menu);
+  m_menu->AppendSeparator();
   AppendBookmarksMenu(m_menu);
   m_menu->AppendSeparator();
   AppendIndentMenu(m_menu);
@@ -73,6 +75,13 @@ void EditMenu::AppendEditItems(wxMenu *menu) {
   menu->Append(XRCID("edit-duplicate"), _("Duplicate\tCtrl+D"));
   BindActions({"edit-undo", "edit-redo", "edit-copy", "edit-paste",
                "edit-select-all", "edit-delete-line", "edit-duplicate"});
+}
+
+void EditMenu::AppendCodeItems(wxMenu *menu) {
+  menu->Append(XRCID("edit-complete-code"), _("Code Complete\tCtrl+SPACE"));
+  menu->Append(XRCID("edit-signature-help"),
+               _("Show Function Signature Help\tCtrl+Shift+SPACE"));
+  BindActions({"edit-complete-code", "edit-signature-help"});
 }
 
 void EditMenu::AppendBookmarksMenu(wxMenu *menu) {
@@ -204,6 +213,8 @@ std::optional<EditMenu::Action> EditMenu::FindEditingAction(int id) const {
       {XRCID("edit-select-all"), Action::kSelectAll},
       {XRCID("edit-delete-line"), Action::kDeleteLine},
       {XRCID("edit-duplicate"), Action::kDuplicate},
+      {XRCID("edit-complete-code"), Action::kCompleteCode},
+      {XRCID("edit-signature-help"), Action::kShowSignatureHelp},
   };
   for (const auto &[actionId, action] : actions) {
     if (id == actionId) {
@@ -297,6 +308,8 @@ bool EditMenu::DoEditingAction(Action action, IEditor *editor) {
       {Action::kSelectAll, &IEditor::SelectAll},
       {Action::kDeleteLine, &IEditor::DeleteLine},
       {Action::kDuplicate, &IEditor::Duplicate},
+      {Action::kCompleteCode, &IEditor::CompleteCode},
+      {Action::kShowSignatureHelp, &IEditor::ShowSignatureHelp},
   };
   for (const auto &[candidate, function] : actions) {
     if (action == candidate) {
