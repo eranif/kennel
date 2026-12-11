@@ -7,6 +7,7 @@
 #include <vector>
 #include <wx/panel.h>
 #include <wx/stc/stc.h>
+#include <wx/timer.h>
 
 enum class EditorLang {
   kText,
@@ -328,6 +329,11 @@ private:
   // action.
   void OnKeyDown(wxKeyEvent &event);
   void OnUpdateUI(wxStyledTextEvent &event);
+  // The caret has been still for kBraceDelayMs: matches the braces.
+  void OnBraceTimer(wxTimerEvent &event);
+  // "Ln, Col" of the caret at `pos` (and the size of the selection) in the
+  // status bar.
+  void UpdateStatusText(int pos);
   // A new line (Enter) is indented (IndentNewLine()), and a brace that is typed
   // first on its line is put in its column (UnindentClosingBrace(),
   // AlignOpeningBrace()).
@@ -425,7 +431,11 @@ private:
   void DoBraceMatching();
   void ClearBraceHighlight();
 
+  // How long the caret is still before the braces are matched.
+  static constexpr int kBraceDelayMs = 50;
+
   wxStyledTextCtrl *m_ctrl{nullptr};
+  wxTimer m_braceTimer{this};
   EditorLang m_lang = EditorLang::kText;
   wxTerminalTheme m_theme;
   std::optional<wxString> m_filepath{std::nullopt};

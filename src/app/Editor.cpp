@@ -75,6 +75,7 @@ Editor::Editor(wxWindow *parent, EditorLang lang, const wxTerminalTheme &theme)
   m_ctrl->Bind(wxEVT_STC_CHARADDED, &Editor::OnCharAdded, this);
   m_ctrl->Bind(wxEVT_KEY_DOWN, &Editor::OnKeyDown, this);
   m_ctrl->Bind(wxEVT_IDLE, &Editor::OnIdle, this);
+  Bind(wxEVT_TIMER, &Editor::OnBraceTimer, this, m_braceTimer.GetId());
   EventNotifier::Get()->Bind(wxEVT_EDITOR_OPTIONS_CHANGED,
                              &Editor::OnOptionsChanged, this);
   InitEditor();
@@ -1042,28 +1043,35 @@ void Editor::OnUpdateUI(wxStyledTextEvent &event) {
   // The selection, the text or the lines that are shown changed: the words are
   // marked again when the application is idle (see OnIdle()).
   m_wordsDirty = true;
-  auto currentPos = m_ctrl->GetCurrentPos();
-  if (m_lastUpdatePosition != currentPos) {
-    m_lastUpdatePosition = currentPos;
-
-    const int pos = currentPos;
-    wxString text =
-        wxString::Format(_("Ln %d, Col %d"), m_ctrl->LineFromPosition(pos) + 1,
-                         m_ctrl->GetColumn(pos) + 1);
-    const int from = m_ctrl->GetSelectionStart();
-    const int to = m_ctrl->GetSelectionEnd();
-    if (from != to) {
-      // Characters, not bytes: the text is UTF-8.
-      text << wxString::Format(_(" (%d selected)"),
-                               m_ctrl->CountCharacters(from, to));
-    }
-
-    // Use "CallAfter" to avoid latency lags
-    GetMainFrame()->CallAfter(&MainFrame::SetEditorStatus, text);
+  // The event also comes when nothing moved (an idle editor gets it too).
+  const int pos = m_ctrl->GetCurrentPos();
+  if (m_lastUpdatePosition != pos) {
+    m_lastUpdatePosition = pos;
+    UpdateStatusText(pos);
+    // Not matched now: a caret that moves fast (a key held down) would match
+    // the braces for each line it passes. The timer starts again at each move,
+    // so the braces are matched once the caret has been still for
+    // kBraceDelayMs.
+    m_braceTimer.Stop();
+    m_braceTimer.StartOnce(kBraceDelayMs);
   }
+}
 
-  // Also when only the selection changed: it turns the highlight off.
-  DoBraceMatching();
+void Editor::OnBraceTimer(wxTimerEvent &) { DoBraceMatching(); }
+
+void Editor::UpdateStatusText(int pos) {
+  wxString text =
+      wxString::Format(_("Ln %d, Col %d"), m_ctrl->LineFromPosition(pos) + 1,
+                       m_ctrl->GetColumn(pos) + 1);
+  const int from = m_ctrl->GetSelectionStart();
+  const int to = m_ctrl->GetSelectionEnd();
+  if (from != to) {
+    // Characters, not bytes: the text is UTF-8.
+    text << wxString::Format(_(" (%d selected)"),
+                             m_ctrl->CountCharacters(from, to));
+  }
+  // Use "CallAfter" to avoid latency lags
+  GetMainFrame()->CallAfter(&MainFrame::SetEditorStatus, text);
 }
 
 void Editor::SetWrapLines(bool wrap) {
