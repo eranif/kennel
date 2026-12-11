@@ -1,5 +1,4 @@
 #pragma once
-#include "GlyphBook.h"
 #include "app/AsyncGuard.hpp"
 #include "app/PageSwitcherDlg.hpp"
 #include "app/SearchablePage.hpp"
@@ -8,6 +7,7 @@
 #include "core/AppPaths.h"
 #include "core/FileEvent.hpp"
 #include "core/FileLocation.h"
+#include "core/IBook.h"
 #include "core/Job.h"
 #include "core/NavigationHistory.h"
 #include "core/PageViewEvent.hpp"
@@ -25,7 +25,6 @@
 #include <span>
 #include <vector>
 #include <wx/arrstr.h>
-#include <wx/aui/auibook.h>
 #include <wx/bmpbndl.h>
 #include <wx/clntdata.h>
 #include <wx/panel.h>
@@ -39,6 +38,8 @@ class SessionHost;
 class SessionPage;
 class TmuxMachines;
 class WorkspaceStore;
+class wxBookCtrlEvent;
+struct wxTerminalTheme;
 
 // Outcome of a background SFTP read, handed from the worker thread to the UI
 // thread by value.
@@ -381,7 +382,7 @@ private:
   // ---- The tabs ------------------------------------------------------------
   // The window to create a file page with: it is a child of the book. A session
   // is made in a SessionHost (see AddSessionPage()).
-  wxBookCtrlBase *GetPageParent() const { return m_book; }
+  wxWindow *GetPageParent() const { return m_book->GetWindow(); }
   // The window that is the tab of `page` in the book: the host of a session,
   // the page itself for a file.
   wxWindow *GetTabWindowFrom(wxWindow *page) const;
@@ -466,15 +467,15 @@ private:
   // The user clicked a tab: its page is shown.
   void OnPageChanged(wxBookCtrlEvent &event);
   // The user clicked the close button of a tab: its page is closed.
-  void OnPageClose(GlyphBookEvent &event);
+  void OnPageClose(wxNotifyEvent &event);
   // The close button of an agent session: archives it or closes it, as the
   // preferences say (asks, by default).
   void CloseOrArchiveSession(const SessionRef &ref);
   // A right click on a tab: the menu of its page.
-  void OnTabContextMenu(GlyphBookEvent &event);
+  void OnTabContextMenu(wxCommandEvent &event);
   // A right click on the bar, where there is no tab: start an agent or a
   // terminal.
-  void OnBarContextMenu(GlyphBookEvent &event);
+  void OnBarContextMenu(wxCommandEvent &event);
   // The focus went into a page: nothing is done (see the constructor).
   void OnChildFocus(wxChildFocusEvent &event);
   // A theme was applied: the book gets its background and the tabs of the
@@ -788,9 +789,6 @@ private:
   void GroupPage(wxWindow *page);
   // The id of the tab group called `groupName`, or wxNOT_FOUND.
   int FindGroupId(const wxString &groupName) const;
-  // The colour for a new tab group: the first one that no group has; when all
-  // are taken, the one that the fewest groups have.
-  wxColour GetFreeGroupColour() const;
   // Makes the tab groups, or takes them away, as the preferences say.
   void ApplyTabGrouping();
   // Gives the tabs of the files their text again (FilePage::GetTabLabel()):
@@ -809,7 +807,23 @@ private:
   // Gives the toolbars the style of the theme of the application.
   void ApplyToolBarStyles();
 
-  GlyphBook *m_book{nullptr};
+  // Sets the panel's background style before Create() and returns whether
+  // the platform supports a glass background for this panel.
+  bool PrepareGlassBackground();
+  // Creates the book and adds its window to the notebook's sizer.
+  void CreateBook(bool glass);
+  // Loads the status icons for sessions that are waiting or finished.
+  void LoadMenuIcons();
+  // Connects selection, close, context-menu and focus events from the book.
+  void BindBookEvents();
+  // Connects session, page switcher and idle events on this panel.
+  void BindNotebookEvents();
+  // Connects application, sidebar and file events from EventNotifier.
+  void BindNotifierEvents();
+  // Connects file save, modification and path changes from EventNotifier.
+  void BindFileEvents();
+
+  std::unique_ptr<IBook> m_book;
 
   const AdapterRegistry *m_registry{nullptr};
   WorkspaceStore *m_workspaceStore{nullptr};

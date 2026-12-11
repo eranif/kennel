@@ -40,6 +40,7 @@
 #include <wx/frame.h>
 #include <wx/infobar.h>
 #include <wx/menu.h>
+#include <wx/settings.h>
 #include <wx/splitter.h>
 #include <wx/timer.h>
 #include <wx/utils.h>

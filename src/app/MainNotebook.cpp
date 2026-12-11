@@ -4,7 +4,6 @@
 #include "app/ArchiveDlg.hpp"
 #include "app/BroadcastDlg.hpp"
 
-#include "GlyphTabPainter.h"
 #include "StartAgentDialog.hpp"
 #include "ThemeLoader.h"
 #include "ThemeManager.h"
@@ -14,14 +13,13 @@
 #include "app/FilePage.hpp"
 #include "app/FileTreeCtrl.hpp"
 #include "app/GitPanel.hpp"
+#include "app/GlyphBookAdapter.h"
 #include "app/MainFrame.h"
 #include "app/PageNames.h"
 #include "app/PageSwitcherDlg.hpp"
 #include "app/SessionHost.hpp"
 #include "app/SessionPage.hpp"
-#include "app/SettingsDlg.hpp"
 #include "app/TabIcon.h"
-#include "app/TabPadding.h"
 #include "app/TmuxMachines.hpp"
 #include "app/WorkspaceSymbolDlg.hpp"
 #include "core/AdapterRegistry.h"
@@ -46,6 +44,7 @@
 #include <limits>
 #include <optional>
 #include <thread>
+#include <wx/bookctrl.h>
 #include <wx/choicdlg.h>
 #include <wx/dir.h>
 #include <wx/fontdlg.h>
@@ -53,7 +52,6 @@
 #include <wx/msgdlg.h>
 #include <wx/numdlg.h>
 #include <wx/richmsgdlg.h>
-#include <wx/settings.h>
 #include <wx/sizer.h>
 #include <wx/textdlg.h>
 #include <wx/utils.h>
@@ -112,6 +110,19 @@ MainNotebook::MainNotebook(wxWindow *parent, wxWindowID winid,
       m_paths(AppManager::Get().Paths()),
       m_archived(AppManager::Get().InitialWorkspace().archived),
       m_tmuxMachines(std::make_unique<TmuxMachines>()) {
+  const bool glass = PrepareGlassBackground();
+  Create(parent, winid, pos, size, style, name);
+  CreateBook(glass);
+  LoadMenuIcons();
+  BindBookEvents();
+  BindNotebookEvents();
+  BindNotifierEvents();
+  if (glass) {
+    SetGlassBackground(this);
+  }
+}
+
+bool MainNotebook::PrepareGlassBackground() {
   // A glass background shows through the tab bar (see below): the panel must
   // be transparent, and wx can only make it so before the window exists.
 #ifdef __WXMAC__
@@ -119,25 +130,21 @@ MainNotebook::MainNotebook(wxWindow *parent, wxWindowID winid,
   if (glass) {
     SetBackgroundStyle(wxBG_STYLE_TRANSPARENT);
   }
+  return glass;
 #else
-  const bool glass = false;
+  return false;
 #endif
+}
 
-  Create(parent, winid, pos, size, style, name);
+void MainNotebook::CreateBook(bool glass) {
   SetSizer(new wxBoxSizer(wxVERTICAL));
-  m_book = new GlyphBook(
-      this, wxID_ANY, wxDefaultPosition, wxDefaultSize,
-      wxAUI_NB_CLOSE_ON_ACTIVE_TAB | wxAUI_NB_TAB_MOVE |
-          wxAUI_NB_MIDDLE_CLICK_CLOSE | wxAUI_NB_CLOSE_ON_ALL_TABS |
-          wxAUI_NB_SCROLL_BUTTONS | wxAUI_NB_TAB_FIXED_WIDTH | wxAUI_NB_RIGHT |
-          wxBORDER_NONE,
-      wxS("GlyphBook"), /*transparentTabBar=*/glass);
-  m_book->SetTabPaddingY(TabPaddingOf(AppManager::Get().GetPrefs().tabHeight));
-
-  m_book->GetTabBar()->SetCursor(wxCURSOR_HAND);
-  GetSizer()->Add(m_book, wxSizerFlags(1).Expand());
+  m_book = std::make_unique<GlyphBookAdapter>(this, glass);
+  m_book->SetTabHeight(AppManager::Get().GetPrefs().tabHeight);
+  GetSizer()->Add(m_book->GetWindow(), wxSizerFlags(1).Expand());
   Layout();
+}
 
+void MainNotebook::LoadMenuIcons() {
   if (const wxString path = ResolveIconPath("hand.svg");
       !path.empty() && wxFileName::FileExists(path)) {
     m_handIcon = wxBitmapBundle::FromSVGFile(path, wxSize(16, 16));
@@ -146,40 +153,20 @@ MainNotebook::MainNotebook(wxWindow *parent, wxWindowID winid,
       !path.empty() && wxFileName::FileExists(path)) {
     m_checkIcon = wxBitmapBundle::FromSVGFile(path, wxSize(16, 16));
   }
+}
 
-  m_book->Bind(wxEVT_BOOKCTRL_PAGE_CHANGED, &MainNotebook::OnPageChanged, this);
+void MainNotebook::BindBookEvents() {
+  wxWindow *book = m_book->GetWindow();
+  book->Bind(wxEVT_BOOKCTRL_PAGE_CHANGED, &MainNotebook::OnPageChanged, this);
+  book->Bind(wxEVT_BOOK_TAB_CLOSE_REQUESTED, &MainNotebook::OnPageClose, this);
+  book->Bind(wxEVT_BOOK_TAB_CONTEXT_MENU, &MainNotebook::OnTabContextMenu, this);
+  book->Bind(wxEVT_BOOK_BAR_CONTEXT_MENU, &MainNotebook::OnBarContextMenu, this);
+  // Consume child focus before the book can select a different tab.
+  book->Bind(wxEVT_CHILD_FOCUS, &MainNotebook::OnChildFocus, this);
+}
+
+void MainNotebook::BindNotebookEvents() {
   Bind(wxEVT_SESSIONHOST_PAGE_SHOWN, &MainNotebook::OnHostPageShown, this);
-  m_book->Bind(wxEVT_GLYPHBOOK_PAGE_CLOSE, &MainNotebook::OnPageClose, this);
-  m_book->Bind(wxEVT_GLYPHBOOK_TAB_CONTEXT_MENU,
-               &MainNotebook::OnTabContextMenu, this);
-  m_book->Bind(wxEVT_GLYPHBOOK_BAR_CONTEXT_MENU,
-               &MainNotebook::OnBarContextMenu, this);
-  // Runs before the book's own handler, which selects the page the focus went
-  // into; not skipped, so a focus never changes the selected page.
-  m_book->Bind(wxEVT_CHILD_FOCUS, &MainNotebook::OnChildFocus, this);
-  // What the file explorer asks for, and the theme, come on the EventNotifier.
-  EventNotifier::Get()->Bind(wxEVT_THEME_APPLIED, &MainNotebook::OnThemeApplied,
-                             this);
-  EventNotifier::Get()->Bind(wxEVT_APP_CLOSING, &MainNotebook::OnAppClosing,
-                             this);
-  EventNotifier::Get()->Bind(wxEVT_ACTIVITYVIEW_SESSION_SELECTED,
-                             &MainNotebook::OnShowSessionRequested, this);
-  EventNotifier::Get()->Bind(wxEVT_SESSION_SIDE_DIR_CHANGED,
-                             &MainNotebook::OnSideDirChanged, this);
-  EventNotifier::Get()->Bind(wxEVT_FILETREE_ACTIVATED,
-                             &MainNotebook::OnFileTreeActivated, this);
-  EventNotifier::Get()->Bind(wxEVT_GITVIEW_SHOW_DIFF, &MainNotebook::OnShowDiff,
-                             this);
-  EventNotifier::Get()->Bind(wxEVT_GITVIEW_SHOW_TEXT,
-                             &MainNotebook::OnShowGitText, this);
-  EventNotifier::Get()->Bind(wxEVT_APP_PREFS_CHANGED,
-                             &MainNotebook::OnAppPrefsSaved, this);
-  EventNotifier::Get()->Bind(wxEVT_APP_TAB_HEIGHT, &MainNotebook::OnTabHeight,
-                             this);
-  EventNotifier::Get()->Bind(wxEVT_FILE_MODIFIED_CHANGED,
-                             &MainNotebook::OnFileModifiedChanged, this);
-  EventNotifier::Get()->Bind(wxEVT_FILE_PATH_CHANGED,
-                             &MainNotebook::OnFilePathChanged, this);
   Bind(wxEVT_PAGE_SWITCHER_DONE, &MainNotebook::OnPageSwitcherDone, this);
   Bind(wxEVT_SESSION_EXITED, &MainNotebook::OnSessionExited, this);
   Bind(wxEVT_SESSION_CLOSE_REQUESTED, &MainNotebook::OnSessionCloseRequested,
@@ -189,17 +176,36 @@ MainNotebook::MainNotebook(wxWindow *parent, wxWindowID winid,
   Bind(wxEVT_SESSION_CHANGED, &MainNotebook::OnSessionChanged, this);
   Bind(wxEVT_SESSION_SUMMARY_READY, &MainNotebook::OnSessionSummaryReady, this);
   Bind(wxEVT_IDLE, &MainNotebook::OnIdleEvent, this);
+}
+
+void MainNotebook::BindNotifierEvents() {
+  auto *notifier = EventNotifier::Get();
+  notifier->Bind(wxEVT_THEME_APPLIED, &MainNotebook::OnThemeApplied, this);
+  notifier->Bind(wxEVT_APP_CLOSING, &MainNotebook::OnAppClosing, this);
+  notifier->Bind(wxEVT_ACTIVITYVIEW_SESSION_SELECTED,
+                 &MainNotebook::OnShowSessionRequested, this);
+  notifier->Bind(wxEVT_SESSION_SIDE_DIR_CHANGED,
+                 &MainNotebook::OnSideDirChanged, this);
+  notifier->Bind(wxEVT_FILETREE_ACTIVATED, &MainNotebook::OnFileTreeActivated,
+                 this);
+  notifier->Bind(wxEVT_GITVIEW_SHOW_DIFF, &MainNotebook::OnShowDiff, this);
+  notifier->Bind(wxEVT_GITVIEW_SHOW_TEXT, &MainNotebook::OnShowGitText, this);
+  notifier->Bind(wxEVT_APP_PREFS_CHANGED, &MainNotebook::OnAppPrefsSaved, this);
+  notifier->Bind(wxEVT_APP_TAB_HEIGHT, &MainNotebook::OnTabHeight, this);
+  BindFileEvents();
+}
+
+void MainNotebook::BindFileEvents() {
+  EventNotifier::Get()->Bind(wxEVT_FILE_MODIFIED_CHANGED,
+                             &MainNotebook::OnFileModifiedChanged, this);
+  EventNotifier::Get()->Bind(wxEVT_FILE_PATH_CHANGED,
+                             &MainNotebook::OnFilePathChanged, this);
   // The save events of a FilePage come on the EventNotifier: the notebook does
   // its part (activity indicator, closing after a save).
   EventNotifier::Get()->Bind(wxEVT_FILE_SAVE_STARTED,
                              &MainNotebook::OnFileSaveStarted, this);
   EventNotifier::Get()->Bind(wxEVT_FILE_SAVE_DONE,
                              &MainNotebook::OnFileSaveDone, this);
-
-  // Behind the book: the blurred desktop shows where the tab bar has no tab.
-  if (glass) {
-    SetGlassBackground(this);
-  }
 }
 
 MainNotebook::~MainNotebook() {
@@ -281,24 +287,24 @@ void MainNotebook::OnChildFocus(wxChildFocusEvent &event) {
   wxUnusedVar(event);
 }
 
-void MainNotebook::OnTabContextMenu(GlyphBookEvent &event) {
-  const int index = event.GetSelection();
+void MainNotebook::OnTabContextMenu(wxCommandEvent &event) {
+  const int index = event.GetInt();
   if (index == wxNOT_FOUND ||
       static_cast<size_t>(index) >= m_book->GetPageCount()) {
     return;
   }
-  ShowPageMenu(GetPageAtTab(static_cast<size_t>(index)), m_book);
+  ShowPageMenu(GetPageAtTab(static_cast<size_t>(index)), m_book->GetWindow());
 }
 
-void MainNotebook::OnBarContextMenu(GlyphBookEvent &event) {
+void MainNotebook::OnBarContextMenu(wxCommandEvent &event) {
   wxUnusedVar(event);
-  ShowBackgroundMenu(m_book);
+  ShowBackgroundMenu(m_book->GetWindow());
 }
 
-void MainNotebook::OnPageClose(GlyphBookEvent &event) {
+void MainNotebook::OnPageClose(wxNotifyEvent &event) {
   // The page is removed by CloseFile() / CloseSession(), not by the book.
   event.Veto();
-  const int index = event.GetSelection();
+  const int index = event.GetInt();
   if (index == wxNOT_FOUND) {
     return;
   }
@@ -613,7 +619,7 @@ wxString MainNotebook::GetReadOnlyPath(const FileEvent &event,
 
 void MainNotebook::AddTab(wxWindow *page) {
   const wxString title = GetTabTitleFrom(page);
-  m_book->AddPage(GetTabWindowFrom(page), title, /*select=*/false);
+  m_book->AddPage(GetTabWindowFrom(page), title);
   if (const int index = FindTabIndex(page); index != wxNOT_FOUND) {
     m_book->SetPageBitmap(index, IconOf(page));
     // A fixed width tab can cut the title; the tooltip shows all of it.
@@ -639,8 +645,7 @@ void MainNotebook::GroupPage(wxWindow *page) {
     m_book->AddPageToGroup(static_cast<size_t>(index), group);
     return;
   }
-  m_book->AddPageToNewGroup(static_cast<size_t>(index), ref->groupName,
-                            GetFreeGroupColour());
+  m_book->AddPageToNewGroup(static_cast<size_t>(index), ref->groupName);
 }
 
 int MainNotebook::FindGroupId(const wxString &groupName) const {
@@ -650,22 +655,6 @@ int MainNotebook::FindGroupId(const wxString &groupName) const {
     }
   }
   return wxNOT_FOUND;
-}
-
-wxColour MainNotebook::GetFreeGroupColour() const {
-  std::vector<wxColour> used; // One entry for each group of the book
-  for (const int group : m_book->GetGroups()) {
-    used.push_back(m_book->GetGroupColour(group));
-  }
-  const auto &colours = GlyphBook::GetGroupColours();
-  return std::min_element(
-             colours.begin(), colours.end(),
-             [&used](const GlyphBook::GroupColour &a,
-                     const GlyphBook::GroupColour &b) {
-               return std::count(used.begin(), used.end(), a.colour) <
-                      std::count(used.begin(), used.end(), b.colour);
-             })
-      ->colour;
 }
 
 void MainNotebook::ApplyTabGrouping() {
@@ -1741,7 +1730,7 @@ void MainNotebook::ApplyTabOrder() {
   size_t place = 0;
   for (const SessionRef &ref : AppManager::Get().InitialWorkspace().tabOrder) {
     if (const int index = FindSessionTabIndex(ref); index != wxNOT_FOUND) {
-      m_book->GetTabBar()->Move(static_cast<size_t>(index), place++);
+      m_book->MovePage(static_cast<size_t>(index), place++);
     }
   }
   for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
@@ -2467,33 +2456,12 @@ void MainNotebook::ApplyToolBarStyles() {
 
 void MainNotebook::OnThemeApplied(wxCommandEvent &event) {
   wxUnusedVar(event);
-  auto theme = ThemeManager::Get().ActiveTheme().value_or(
-      wxSystemSettings::GetAppearance().IsDark()
-          ? wxTerminalTheme::MakeDarkTheme()
-          : wxTerminalTheme::MakeLightTheme());
-  const auto &prefs = AppManager::Get().GetPrefs();
-  // The book makes the tab art from the theme: its bar is the button face, and
-  // the book makes it again when the system colours change.
-  m_book->SetBackgroundColour(theme.bg);
-  m_book->SetTheme(
-      theme, SettingsDlg::GetTabOutlineColourOf(theme, prefs.tabOutlineColour));
-
-  auto flags = m_book->GetWindowStyleFlag();
-  if (prefs.tabHasCloseButton) {
-    flags |= wxAUI_NB_CLOSE_ON_ALL_TABS;
-  } else {
-    flags &= ~(wxAUI_NB_CLOSE_ON_ALL_TABS | wxAUI_NB_CLOSE_ON_ACTIVE_TAB);
-  }
-  m_book->SetWindowStyleFlag(flags);
-  m_book->SetTabPosition(prefs.tabPosition);
-  m_book->SetTabPaddingY(TabPaddingOf(prefs.tabHeight));
-  m_book->Refresh();
+  m_book->ApplyAppearance(AppManager::Get().GetPrefs());
 }
 
 void MainNotebook::OnTabHeight(wxCommandEvent &event) {
   event.Skip(); // The side bar shows it too
-  m_book->SetTabPaddingY(TabPaddingOf(static_cast<TabHeight>(event.GetInt())));
-  m_book->Refresh();
+  m_book->SetTabHeight(static_cast<TabHeight>(event.GetInt()));
 }
 
 void MainNotebook::ApplyTheme(const wxString &themeName) {

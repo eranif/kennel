@@ -413,6 +413,7 @@ set(KENNEL_APP_SOURCES
     src/app/TabIcon.cpp
     src/app/ActivityView.cpp
     src/app/MainNotebook.cpp
+    src/app/GlyphBookAdapter.cpp
     src/app/SideView.cpp
     src/app/SessionStatusEvent.cpp)
 
