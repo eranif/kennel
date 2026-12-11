@@ -3,7 +3,7 @@
 #include "UI.hpp"
 #include "core/IBook.h"
 
-class TreeBook final : public TreeBookBase, public IBook {
+class TreeBook : public TreeBookBase, public IBook {
 public:
   TreeBook(wxWindow *parent, const UiPrefs &prefs);
 
@@ -90,6 +90,8 @@ private:
   void SyncTreeSelection();
   void SendSelectionChanged(int selection, int previous);
   void OnTreeSelection(wxDataViewEvent &event) override;
+  bool SelectPageFromItem(const wxDataViewItem &item);
+  void SendPageClickedWhenReleased();
   void OnTreeContextMenu(wxDataViewEvent &event) override;
   void OnGroupCollapsing(wxDataViewEvent &event) override;
 

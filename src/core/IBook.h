@@ -20,6 +20,10 @@ wxDECLARE_EVENT(wxEVT_BOOK_TAB_CONTEXT_MENU, wxCommandEvent);
 wxDECLARE_EVENT(wxEVT_BOOK_BAR_CONTEXT_MENU, wxCommandEvent);
 // Tree pane resized: GetInt() is the width in device-independent pixels.
 wxDECLARE_EVENT(wxEVT_BOOK_TREE_WIDTH_CHANGED, wxCommandEvent);
+// A click on a page's tab is over (the mouse is released) and the page is the
+// current one: the book's own control may have taken the focus, so the page
+// can take it back now.
+wxDECLARE_EVENT(wxEVT_BOOK_PAGE_CLICKED, wxCommandEvent);
 
 class IBook {
 public:

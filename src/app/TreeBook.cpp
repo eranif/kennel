@@ -6,12 +6,14 @@
 #include <wx/bookctrl.h>
 #include <wx/dcmemory.h>
 #include <wx/graphics.h>
+#include <wx/utils.h>
 #include <wx/wupdlock.h>
 
 #include <algorithm>
 #include <memory>
 
 wxDEFINE_EVENT(wxEVT_BOOK_TREE_WIDTH_CHANGED, wxCommandEvent);
+wxDEFINE_EVENT(wxEVT_BOOK_PAGE_CLICKED, wxCommandEvent);
 
 namespace {
 // Group icon colours, handed out in this order.
@@ -473,11 +475,29 @@ bool TreeBook::SetGroupCollapsed(int id, bool collapsed) {
 void TreeBook::OnGroupCollapsing(wxDataViewEvent &event) { event.Skip(); }
 
 void TreeBook::OnTreeSelection(wxDataViewEvent &event) {
-  // Group rows stay selectable so keyboard navigation can pass through them.
-  const int index = FindPage(GetPageFromItem(event.GetItem()));
-  if (index != wxNOT_FOUND) {
-    SendSelectionChanged(index, ChangeSelection(index));
+  SelectPageFromItem(event.GetItem());
+}
+
+void TreeBook::SendPageClickedWhenReleased() {
+  // The native control handles the click until the mouse is released, and takes
+  // the focus on its way: wait for the release.
+  if (wxGetMouseState().LeftIsDown()) {
+    CallAfter(&TreeBook::SendPageClickedWhenReleased);
+    return;
   }
+  wxCommandEvent clicked(wxEVT_BOOK_PAGE_CLICKED, GetId());
+  clicked.SetEventObject(this);
+  ProcessWindowEvent(clicked);
+}
+
+bool TreeBook::SelectPageFromItem(const wxDataViewItem &item) {
+  // Group rows stay selectable so keyboard navigation can pass through them.
+  const int index = FindPage(GetPageFromItem(item));
+  if (index == wxNOT_FOUND) {
+    return false;
+  }
+  SendSelectionChanged(index, ChangeSelection(index));
+  return true;
 }
 
 void TreeBook::SendSelectionChanged(int selection, int previous) {
@@ -549,9 +569,13 @@ int TreeBook::GetTreeWidthDipFromSash(int sash) const {
 
 void TreeBook::OnSashChanged(wxSplitterEvent &event) {
   event.Skip();
+  const int width = GetTreeWidthDipFromSash(event.GetSashPosition());
+  if (width < m_pageSplitter->ToDIP(m_pageSplitter->GetMinimumPaneSize())) {
+    return; // A layout side effect (a tiny window), not a width the user chose.
+  }
   wxCommandEvent changed(wxEVT_BOOK_TREE_WIDTH_CHANGED, GetId());
   changed.SetEventObject(this);
-  changed.SetInt(GetTreeWidthDipFromSash(event.GetSashPosition()));
+  changed.SetInt(width);
   ProcessWindowEvent(changed);
 }
 

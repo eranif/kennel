@@ -45,8 +45,8 @@ static void wxCrafterFiTVkcInitBitmapResources()
         else wxFileSystem::AddHandler(new wxMemoryFSHandlerBase);
     }
 
-    XRC_ADD_FILE(wxT("XRC_resource/UI.cpp$C__msys64_home_eran_devl_kennel_src_app_UI_app_bitmaps.xrc"), xml_res_file_0, xml_res_size_0, wxT("text/xml"));
-    wxXmlResource::Get()->Load(wxT("memory:XRC_resource/UI.cpp$C__msys64_home_eran_devl_kennel_src_app_UI_app_bitmaps.xrc"));
+    XRC_ADD_FILE(wxT("XRC_resource/UI.cpp$_Users_eifrah_devl_kennel_src_app_UI_app_bitmaps.xrc"), xml_res_file_0, xml_res_size_0, wxT("text/xml"));
+    wxXmlResource::Get()->Load(wxT("memory:XRC_resource/UI.cpp$_Users_eifrah_devl_kennel_src_app_UI_app_bitmaps.xrc"));
 }
 
 
@@ -3142,7 +3142,7 @@ TreeBookBase::TreeBookBase(wxWindow* parent, wxWindowID id, const wxPoint& pos, 
     wxBoxSizer* treeBookSizer = new wxBoxSizer(wxVERTICAL);
     this->SetSizer(treeBookSizer);
     
-    m_pageSplitter = new wxSplitterWindow(this, wxID_ANY, wxDefaultPosition, wxDLG_UNIT(this, wxSize(-1,-1)), wxSP_LIVE_UPDATE|wxSP_3DSASH|wxTAB_TRAVERSAL);
+    m_pageSplitter = new wxSplitterWindow(this, wxID_ANY, wxDefaultPosition, wxDLG_UNIT(this, wxSize(-1,-1)), wxSP_LIVE_UPDATE|wxTAB_TRAVERSAL|wxBORDER_NONE);
     m_pageSplitter->SetSashGravity(0);
     m_pageSplitter->SetMinimumPaneSize(100);
     

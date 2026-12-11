@@ -172,6 +172,7 @@ void MainNotebook::BindBookEvents() {
              this);
   book->Bind(wxEVT_BOOK_TREE_WIDTH_CHANGED, &MainNotebook::OnTreeWidthChanged,
              this);
+  book->Bind(wxEVT_BOOK_PAGE_CLICKED, &MainNotebook::OnPageClicked, this);
   // Consume child focus before the book can select a different tab.
   book->Bind(wxEVT_CHILD_FOCUS, &MainNotebook::OnChildFocus, this);
 }
@@ -2445,6 +2446,11 @@ void MainNotebook::OnTabHeight(wxCommandEvent &event) {
   if (m_book->SupportsTabHeight()) {
     m_book->SetTabHeight(static_cast<TabHeight>(event.GetInt()));
   }
+}
+
+void MainNotebook::OnPageClicked(wxCommandEvent &event) {
+  wxUnusedVar(event);
+  FocusPage(GetCurrentPage());
 }
 
 void MainNotebook::OnTreeWidthChanged(wxCommandEvent &event) {
