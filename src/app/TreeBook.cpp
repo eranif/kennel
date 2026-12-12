@@ -1,5 +1,6 @@
 #include "app/TreeBook.hpp"
 
+#include "app/DataViewUtils.hpp"
 #include "app/PopupStyle.hpp"
 #include "core/UiPrefs.h"
 
@@ -29,6 +30,7 @@ TreeBook::TreeBook(wxWindow *parent, const UiPrefs &prefs)
   AlignTreeTextLeft();
   ApplyGlassToTreePane();
   ApplyAppearance(prefs);
+  dv::StylePageView(m_pageTree);
 }
 
 void TreeBook::AlignTreeTextLeft() {
