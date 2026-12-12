@@ -14,9 +14,11 @@ inline void AutoSizeColumns(wxDataViewCtrl *ctrl) {
 inline void ApplyAlternateRowColour([[maybe_unused]] wxDataViewCtrl *ctrl) {
 #ifdef __WXMSW__
   const bool isDark = wxSystemSettings::GetAppearance().IsDark();
-  const wxColour bg = wxSystemSettings::GetColour(isDark ? wxSYS_COLOUR_3DFACE
-                                                         : wxSYS_COLOUR_WINDOW);
-  ctrl->SetAlternateRowColour(bg.ChangeLightness(isDark ? 103 : 97));
+  const wxColour bg = wxSystemSettings::GetColour(
+      isDark ? wxSYS_COLOUR_3DFACE : wxSYS_COLOUR_WINDOW);
+  if ((ctrl->GetWindowStyleFlag() & wxDV_ROW_LINES) != 0) {
+    ctrl->SetAlternateRowColour(bg.ChangeLightness(isDark ? 103 : 97));
+  }
   ctrl->SetBackgroundColour(bg);
   ctrl->Refresh();
 #endif
@@ -32,9 +34,6 @@ inline void OnSysColourChanged(wxSysColourChangedEvent &event) {
 }
 
 inline void StylePageView(wxDataViewCtrl *ctrl) {
-  if ((ctrl->GetWindowStyleFlag() & wxDV_ROW_LINES) == 0) {
-    return;
-  }
   ApplyAlternateRowColour(ctrl);
   // Called again for the same view (a style that is applied again): one
   // handler only.

@@ -11,6 +11,13 @@
 
 #include <algorithm>
 
+#ifdef __WXMSW__
+#include "app/ThemeManager.h"
+#include <wx/dc.h>
+#include <wx/msw/wrapwin.h>
+#include <wx/renderer.h>
+#endif
+
 wxDEFINE_EVENT(wxEVT_BOOK_TREE_SASH_CHANGED, wxCommandEvent);
 wxDEFINE_EVENT(wxEVT_BOOK_PAGE_CLICKED, wxCommandEvent);
 
@@ -21,6 +28,103 @@ const char *const kGroupColours[] = {
     "#E5484D", "#F76B15", "#FFB224", "#46A758", "#12A594", "#0091FF",
     "#3E63DD", "#8E4EC6", "#D6409F", "#978365", "#00A2C7", "#AB6400"};
 } // namespace
+
+#ifdef __WXMSW__
+class TreeBook::SelectionRenderer final : public wxDelegateRendererNative {
+public:
+  SelectionRenderer() : wxDelegateRendererNative(GetDefault()) {}
+
+  void DrawItemSelectionRect(wxWindow *window, wxDC &dc, const wxRect &rect,
+                             int flags) override {
+    const auto colours = GetSelectionColours(window, flags);
+    if (!colours) {
+      m_rendererNative.DrawItemSelectionRect(window, dc, rect, flags);
+      return;
+    }
+    const bool focused = (flags & wxCONTROL_FOCUSED) != 0;
+    const wxColour fill =
+        focused ? colours->background : GetUnfocusedFill(*colours);
+    wxDCBrushChanger brush(dc, wxBrush(fill));
+    wxDCPenChanger pen(dc, *wxTRANSPARENT_PEN);
+    dc.DrawRectangle(rect);
+    if (focused && (flags & wxCONTROL_CURRENT)) {
+      m_rendererNative.DrawFocusRect(window, dc, rect, flags);
+    }
+  }
+
+  void DrawItemText(wxWindow *window, wxDC &dc, const wxString &text,
+                    const wxRect &rect, int align, int flags,
+                    wxEllipsizeMode ellipsize) override {
+    if (const auto colours = GetSelectionColours(window, flags)) {
+      wxDCTextColourChanger foreground(dc, colours->text);
+      // The native renderer reads the DC colour when its selection flag is clear.
+      m_rendererNative.DrawItemText(window, dc, text, rect, align,
+                                    flags & ~wxCONTROL_SELECTED, ellipsize);
+    } else {
+      m_rendererNative.DrawItemText(window, dc, text, rect, align, flags,
+                                    ellipsize);
+    }
+  }
+
+private:
+  struct SelectionColours {
+    wxColour background;
+    wxColour text;
+  };
+
+  std::optional<SelectionColours> GetSelectionColours(wxWindow *window,
+                                                      int flags) const {
+    if (!(flags & wxCONTROL_SELECTED) || !IsTreeBookView(window) ||
+        IsHighContrastEnabled()) {
+      return std::nullopt;
+    }
+    if (const auto theme = ThemeManager::Get().ActiveTheme()) {
+      return SelectionColours{theme->selectionBg, theme->selectionFg};
+    }
+    return std::nullopt;
+  }
+
+  bool IsTreeBookView(wxWindow *window) const {
+    if (window == nullptr) {
+      return false;
+    }
+    // The generic data view passes its client window for the row background
+    // and the outer control for its label.
+    auto *tree = dynamic_cast<wxDataViewTreeCtrl *>(window);
+    if (tree == nullptr) {
+      tree = dynamic_cast<wxDataViewTreeCtrl *>(window->GetParent());
+      if (tree == nullptr || tree->GetMainWindow() != window) {
+        return false;
+      }
+    }
+    for (wxWindow *parent = tree->GetParent(); parent;
+         parent = parent->GetParent()) {
+      if (auto *book = dynamic_cast<TreeBook *>(parent)) {
+        return book->m_pageTree == tree;
+      }
+    }
+    return false;
+  }
+
+  wxColour GetUnfocusedFill(const SelectionColours &colours) const {
+    // Move away from the label colour to retain contrast.
+    return colours.background.ChangeLightness(
+        colours.text.GetLuminance() < 0.5 ? 118 : 82);
+  }
+
+  bool IsHighContrastEnabled() const {
+    HIGHCONTRASTW contrast{};
+    contrast.cbSize = sizeof(contrast);
+    return ::SystemParametersInfoW(SPI_GETHIGHCONTRAST, contrast.cbSize,
+                                   &contrast, 0) &&
+           (contrast.dwFlags & HCF_HIGHCONTRASTON);
+  }
+};
+
+wxRendererNative *TreeBook::CreateSelectionRenderer() {
+  return new SelectionRenderer;
+}
+#endif
 
 TreeBook::TreeBook(wxWindow *parent, const UiPrefs &prefs)
     : TreeBookBase(parent) {
@@ -580,4 +684,7 @@ void TreeBook::SendSizeEvent() { TreeBookBase::SendSizeEvent(); }
 
 void TreeBook::ApplyAppearance(const UiPrefs &prefs) {
   ApplyTabPosition(prefs);
+#ifdef __WXMSW__
+  m_pageTree->GetMainWindow()->Refresh();
+#endif
 }

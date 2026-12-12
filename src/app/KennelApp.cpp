@@ -16,6 +16,19 @@
 #include "core/SessionFolderCleaner.h"
 #include "core/lsp/LspManager.h"
 
+#ifdef __WXMSW__
+#include "app/TreeBook.hpp"
+#include <wx/apptrait.h>
+
+namespace {
+class KennelAppTraits final : public wxGUIAppTraits {
+  wxRendererNative *CreateRenderer() override {
+    return TreeBook::CreateSelectionRenderer();
+  }
+};
+} // namespace
+#endif
+
 // wxWidgets application entry point. Creates and shows the main window.
 class KennelApp : public wxApp {
 public:
@@ -85,6 +98,10 @@ public:
   }
 
 private:
+#ifdef __WXMSW__
+  wxAppTraits *CreateTraits() override { return new KennelAppTraits; }
+#endif
+
   bool CreateDataDirectories(const AppPaths &paths) const {
     wxString error;
     if (!paths.EnsureDirectories(&error)) {

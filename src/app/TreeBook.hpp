@@ -3,9 +3,15 @@
 #include "UI.hpp"
 #include "core/IBook.h"
 
+class wxRendererNative;
+
 class TreeBook : public TreeBookBase, public IBook {
 public:
   TreeBook(wxWindow *parent, const UiPrefs &prefs);
+
+#ifdef __WXMSW__
+  static wxRendererNative *CreateSelectionRenderer();
+#endif
 
   wxWindow *GetWindow() override;
   wxWindow *GetPageParent() override;
@@ -47,6 +53,10 @@ public:
   void ApplyAppearance(const UiPrefs &prefs) override;
 
 private:
+#ifdef __WXMSW__
+  class SelectionRenderer;
+#endif
+
   // The tree owns the visible order. A row links to the matching simplebook
   // page.
   class PageData final : public wxClientData {
