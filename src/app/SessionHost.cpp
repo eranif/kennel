@@ -33,7 +33,15 @@ const int kIdCloseOtherFiles = wxWindow::NewControlId();
 const int kIdRevealInExplorer = wxWindow::NewControlId();
 } // namespace
 
-SessionHost::SessionHost(wxWindow *parent) : SessionHostBase(parent) {
+SessionHost::SessionHost(wxWindow *parent)
+    :
+#ifdef __WXMAC__
+      SessionHostBase(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize,
+                      wxTAB_TRAVERSAL | wxBORDER_NONE)
+#else
+      SessionHostBase(parent)
+#endif
+{
   CreateBook();
   PrepareTerminalSplitter();
   ApplyPrefs(AppManager::Get().GetPrefs().tabHeight);

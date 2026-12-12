@@ -25,7 +25,15 @@
 #include <wx/sizer.h>
 #include <wx/wupdlock.h>
 
-SideView::SideView(wxWindow *parent) : SideViewBase(parent) {
+SideView::SideView(wxWindow *parent)
+    :
+#ifdef __WXMAC__
+      SideViewBase(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize,
+                   wxTAB_TRAVERSAL | wxBORDER_NONE)
+#else
+      SideViewBase(parent)
+#endif
+{
   m_explorerBook = new wxSimplebook(GetPanelFileExplorer());
   GetPanelFileExplorer()->GetSizer()->Add(m_explorerBook,
                                           wxSizerFlags(1).Expand());
