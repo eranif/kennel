@@ -63,6 +63,8 @@ MainView::MainView(wxWindow *parent) : MainViewBase(parent) {
   m_panelOutputView->GetSizer()->Add(m_outputView, wxSizerFlags(1).Expand());
   m_panelSideView->GetSizer()->Add(m_sideView, wxSizerFlags(1).Expand());
 
+  // No frame around the panes (the default art draws a dark one).
+  m_auimgr->GetArtProvider()->SetMetric(wxAUI_DOCKART_PANE_BORDER_SIZE, 0);
   // The side bar has no caption to drag it by: it stays docked, left or right.
   m_auimgr->GetPane(kSidePane).Floatable(false);
   // The Output View shows when something writes to it (a git command).
