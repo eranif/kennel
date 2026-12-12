@@ -4,14 +4,12 @@
 #include "app/PopupStyle.hpp"
 #include "core/UiPrefs.h"
 
+#include <wx/bmpbndl.h>
 #include <wx/bookctrl.h>
-#include <wx/dcmemory.h>
-#include <wx/graphics.h>
 #include <wx/utils.h>
 #include <wx/wupdlock.h>
 
 #include <algorithm>
-#include <memory>
 
 wxDEFINE_EVENT(wxEVT_BOOK_TREE_SASH_CHANGED, wxCommandEvent);
 wxDEFINE_EVENT(wxEVT_BOOK_PAGE_CLICKED, wxCommandEvent);
@@ -22,7 +20,6 @@ constexpr int kTreeIndent = 16;
 const char *const kGroupColours[] = {
     "#E5484D", "#F76B15", "#FFB224", "#46A758", "#12A594", "#0091FF",
     "#3E63DD", "#8E4EC6", "#D6409F", "#978365", "#00A2C7", "#AB6400"};
-constexpr int kGroupIconDip = 12;
 } // namespace
 
 TreeBook::TreeBook(wxWindow *parent, const UiPrefs &prefs)
@@ -396,21 +393,16 @@ size_t TreeBook::GetLeastUsedGroupColour() const {
 }
 
 wxBitmapBundle TreeBook::CreateGroupIcon(size_t colour) const {
-  const wxSize size(kGroupIconDip, kGroupIconDip);
-  wxBitmap bitmap;
-  bitmap.CreateWithDIPSize(size, GetContentScaleFactor(), 32);
-  bitmap.UseAlpha(true);
-  {
-    wxMemoryDC dc(bitmap);
-    const std::unique_ptr<wxGraphicsContext> gc(wxGraphicsContext::Create(dc));
-    gc->SetCompositionMode(wxCOMPOSITION_CLEAR);
-    gc->DrawRectangle(0, 0, kGroupIconDip, kGroupIconDip);
-    gc->SetCompositionMode(wxCOMPOSITION_OVER);
-    gc->SetPen(*wxTRANSPARENT_PEN);
-    gc->SetBrush(wxBrush(wxColour(kGroupColours[colour])));
-    gc->DrawEllipse(1, 1, kGroupIconDip - 2, kGroupIconDip - 2);
-  }
-  return wxBitmapBundle(bitmap);
+  const int sizeDip =
+      std::max(1, m_pageTree->ToDIP(m_pageTree->GetCharHeight()));
+  constexpr char folderSvg[] =
+      R"(<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">
+        <path d="M13.5 13.5H2.5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1H6l2 2.5h5.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1Z"
+              fill="none" stroke="%s" stroke-width="1.75" stroke-linejoin="round"/>
+      </svg>)";
+  const wxString svg = wxString::Format(folderSvg, kGroupColours[colour]);
+  return wxBitmapBundle::FromSVG(svg.utf8_str().data(),
+                                 wxSize(sizeDip, sizeDip));
 }
 
 wxDataViewItem TreeBook::GetGroupItem(int id) const {
