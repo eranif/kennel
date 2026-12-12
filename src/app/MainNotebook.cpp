@@ -406,10 +406,16 @@ void MainNotebook::StopAndCloseSession(const SessionRef &ref) {
   if (page == nullptr || !CloseFilesOf(page->GetHost())) {
     return; // Before anything is stopped: the user may say Cancel
   }
-  if (auto *current = FindSession(ref)) {
-    StopTmux(current->GetSession()); // Close = stop, Archive keeps it
-  }
+  SessionPage *current = FindSession(ref); // The dialogs ran events
+  CHECK_NOT_NULL_RETURN(current);
+  const Session closed = current->GetSession();
+  StopTmux(closed); // Close = stop, Archive keeps it
   CloseSession(ref);
+  if (FindSession(ref) == nullptr) {
+    // The user closed it (not OnSessionExited(): a detached tmux session
+    // still runs in its folder).
+    RemoveClosedSessionFolders({closed});
+  }
 }
 
 bool MainNotebook::ChooseCloseAction(const wxString &sessionName,
@@ -2796,8 +2802,9 @@ void MainNotebook::DeleteAll() {
     return; // The user said Cancel on a file
   }
   ForgetPendingFiles();
-  for (const SessionPage *page : GetSessions()) {
-    StopTmux(page->GetSession()); // Closing all sessions stops them
+  const std::vector<Session> closed = GetSessionCopies(GetSessions());
+  for (const Session &session : closed) {
+    StopTmux(session); // Closing all sessions stops them
   }
   DeleteAllTabs();
 
@@ -2807,6 +2814,53 @@ void MainNotebook::DeleteAll() {
 
   ClearAfterClosingAll();
   SyncWorkspaceToDisk();
+  RemoveClosedSessionFolders(closed);
+}
+
+void MainNotebook::StopAndDeleteTabs(const std::vector<SessionPage *> &pages) {
+  for (auto *page : pages) {
+    StopTmux(page->GetSession()); // Closing a group stops its sessions
+    DeleteSessionTab(page);
+  }
+}
+
+std::vector<Session>
+MainNotebook::GetSessionCopies(const std::vector<SessionPage *> &pages) const {
+  std::vector<Session> sessions;
+  for (const SessionPage *page : pages) {
+    sessions.push_back(page->GetSession());
+  }
+  return sessions;
+}
+
+std::vector<wxString> MainNotebook::GetUsedFolders() const {
+  std::vector<wxString> used;
+  for (const SessionHost *host : GetSessionHosts()) {
+    for (const SessionPage *page :
+         {host->GetSessionPage(), host->GetTerminalPage()}) {
+      if (page != nullptr) {
+        const std::vector<wxString> folders = page->GetSession().GetFolders();
+        used.insert(used.end(), folders.begin(), folders.end());
+        used.push_back(page->GetCurrentDir());
+      }
+    }
+  }
+  for (const ArchivedSession &archived : m_archived) {
+    const std::vector<wxString> folders = archived.session.GetFolders();
+    used.insert(used.end(), folders.begin(), folders.end());
+  }
+  return used;
+}
+
+void MainNotebook::RemoveClosedSessionFolders(
+    const std::vector<Session> &closed) {
+  const std::vector<wxString> used = GetUsedFolders();
+  for (const Session &session : closed) {
+    // A folder on a remote host or in WSL is not one of this machine.
+    if (session.IsOnThisMachine(*m_registry)) {
+      m_folderCleaner.RemoveSessionFolder(session.workingDir, used);
+    }
+  }
 }
 
 void MainNotebook::ClearAfterClosingAll() {
@@ -2835,11 +2889,10 @@ void MainNotebook::DeleteGroupByName(const wxString &name) {
     return; // The user said Cancel on a file
   }
   ShowPageBeforeClosing(sessions);
-  for (auto *page : sessions) {
-    StopTmux(page->GetSession()); // Closing a group stops its sessions
-    DeleteSessionTab(page);
-  }
+  const std::vector<Session> closed = GetSessionCopies(sessions);
+  StopAndDeleteTabs(sessions);
   SyncWorkspaceToDisk();
+  RemoveClosedSessionFolders(closed);
   if (GetPageCount() == 0) {
     wxTheApp->GetTopWindow()->SetLabel(_("Kennel"));
   }
@@ -3157,8 +3210,10 @@ void MainNotebook::DeleteArchived(size_t index) {
   // The tmux session of an archived session is still running: deleting the
   // session stops it.
   StopTmux(m_archived[index].session);
+  const Session deleted = m_archived[index].session;
   m_archived.erase(m_archived.begin() + index);
   SyncWorkspaceToDisk();
+  RemoveClosedSessionFolders({deleted});
 }
 
 void MainNotebook::ShowArchiveDialog() {

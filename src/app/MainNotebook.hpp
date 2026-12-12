@@ -11,6 +11,7 @@
 #include "core/Job.h"
 #include "core/NavigationHistory.h"
 #include "core/PageViewEvent.hpp"
+#include "core/SessionFolderCleaner.h"
 #include "core/SessionUID.h"
 #include "core/Spinner.h"
 #include "core/TmuxCommands.h"
@@ -739,6 +740,17 @@ private:
 
   void DeleteGroupByName(const wxString &name);
   void DeleteAll();
+  // Stops the tmux sessions of `pages` and deletes their tabs.
+  void StopAndDeleteTabs(const std::vector<SessionPage *> &pages);
+  // The data of `pages` (kept to clean up after the pages are gone).
+  std::vector<Session>
+  GetSessionCopies(const std::vector<SessionPage *> &pages) const;
+  // The folders that the open and the archived sessions use (their folders,
+  // and where their terminals are now).
+  std::vector<wxString> GetUsedFolders() const;
+  // After `closed` were closed (or deleted from the archive): deletes their
+  // folders in the sessions folder that no other session uses.
+  void RemoveClosedSessionFolders(const std::vector<Session> &closed);
   void RenameGroup(const wxString &oldName);
   void RenameSession(SessionPage *page);
   // The agent sessions: not the plain terminals, not the jobs.
@@ -852,6 +864,9 @@ private:
   std::vector<SessionFile> m_restoringFiles;
   // The archive (see ArchiveSession()); loaded from workspace.json.
   std::vector<ArchivedSession> m_archived;
+  // Deletes the folders of the closed sessions (~/.kennel/sessions), on a
+  // worker thread.
+  SessionFolderCleaner m_folderCleaner;
   // Knows the machines that sessions run in tmux on, and prepares each one once
   // (the pages ask it with events).
   std::unique_ptr<TmuxMachines> m_tmuxMachines;

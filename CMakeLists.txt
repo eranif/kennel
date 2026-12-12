@@ -280,6 +280,7 @@ add_library(
   src/core/AgentScanner.cpp
   src/core/SftpClient.cpp
   src/core/LaunchScriptWriter.cpp
+  src/core/SessionFolderCleaner.cpp
   src/core/PromptFileRemover.cpp
   src/core/SshClient.cpp
   src/core/SshSession.cpp

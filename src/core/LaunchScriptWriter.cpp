@@ -80,9 +80,9 @@ bool LaunchScriptWriter::IsStopping() {
 Status LaunchScriptWriter::WriteScript(const Job &job) const {
   const std::string content = GetContent(job);
   // The file deletes itself when it runs: the log keeps what it held.
-  KLOG_DEBUG() << "Launch script " << job.path << " on "
-               << job.account.GetName() << ":\n"
-               << wxString::FromUTF8(content);
+  KLOG_INFO() << "Launch script " << job.path << " on " << job.account.GetName()
+              << ":\n"
+              << wxString::FromUTF8(content);
   return SftpClient::PutFile(job.account.GetName(), job.account.GetUser(),
                              job.path, content, /*exclusive=*/true, 0600);
 }

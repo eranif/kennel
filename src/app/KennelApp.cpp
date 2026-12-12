@@ -13,6 +13,7 @@
 #include "core/Globals.hpp"
 #include "core/Logger.h"
 #include "core/PromptFileRemover.h"
+#include "core/SessionFolderCleaner.h"
 #include "core/lsp/LspManager.h"
 
 // wxWidgets application entry point. Creates and shows the main window.
@@ -25,6 +26,7 @@ public:
     // delete (PromptFileRemover). Not longer than a few seconds: a host that
     // does not answer does not keep Kennel open.
     PromptFileRemover::Get().Flush(std::chrono::seconds(5));
+    m_folderCleaner.Stop(); // Before wxWidgets cleans up
     return wxApp::OnExit();
   }
 
@@ -77,6 +79,7 @@ public:
     DisableWxLogging();
     StartFileLogging(paths);
     InitServices(paths);
+    RemoveUnusedSessionFolders();
     ShowMainFrame();
     return true;
   }
@@ -135,6 +138,26 @@ private:
     ApplyAppTheme(AppManager::Get().GetPrefs().appTheme);
   }
 
+  // Deletes the folders of ~/.kennel/sessions that no session of the workspace
+  // (open or archived) uses, on a worker thread. Not for an empty workspace:
+  // it may be one that could not be read, and every folder would go.
+  void RemoveUnusedSessionFolders() {
+    const Workspace &ws = AppManager::Get().InitialWorkspace();
+    if (ws.sessions.empty() && ws.archived.empty()) {
+      return;
+    }
+    std::vector<wxString> used;
+    for (const Session &session : ws.sessions) {
+      const std::vector<wxString> folders = session.GetFolders();
+      used.insert(used.end(), folders.begin(), folders.end());
+    }
+    for (const ArchivedSession &archived : ws.archived) {
+      const std::vector<wxString> folders = archived.session.GetFolders();
+      used.insert(used.end(), folders.begin(), folders.end());
+    }
+    m_folderCleaner.RemoveUnused(used);
+  }
+
   void ShowMainFrame() {
     auto *frame = new MainFrame();
     frame->Show(true);
@@ -142,6 +165,8 @@ private:
   }
 
   KennelManager m_manager;
+  // The startup scan of ~/.kennel/sessions (RemoveUnusedSessionFolders()).
+  SessionFolderCleaner m_folderCleaner;
   wxString m_homeOverride;
   LogLevel m_logLevel{LogLevel::kInfo};
 };

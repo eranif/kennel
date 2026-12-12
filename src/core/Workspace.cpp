@@ -12,6 +12,24 @@ ClientKind Session::GetClientKind(const AdapterRegistry &agents) const {
                           : ClientKind::Unknown;
 }
 
+std::vector<wxString> Session::GetFolders() const {
+  std::vector<wxString> folders;
+  for (const wxString &folder : {workingDir, sideDir}) {
+    if (!folder.empty()) {
+      folders.push_back(folder);
+    }
+  }
+  return folders;
+}
+
+bool Session::IsOnThisMachine(const AdapterRegistry &agents) const {
+  if (plainTerminal) {
+    return remoteHost.empty();
+  }
+  const AgentDef *agent = agents.FindAgent(agentName);
+  return agent != nullptr && !agent->IsRemote() && !agent->IsWSL();
+}
+
 void Workspace::CompleteRefs() {
   for (SessionRef &ref : recentSessions) {
     CompleteRef(ref);

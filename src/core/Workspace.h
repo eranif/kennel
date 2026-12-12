@@ -94,6 +94,13 @@ struct Session {
   // an agent that is not in `agents`. Sessions of one kind share the chat
   // history of a folder, so their names must differ within a group.
   ClientKind GetClientKind(const AdapterRegistry &agents) const;
+  // The folders that the session uses: its working folder and its side folder
+  // (the ones that are set).
+  std::vector<wxString> GetFolders() const;
+  // Whether its folders are folders of this machine: a terminal that is not on
+  // a remote host, or an agent that is not remote or in WSL. False for an
+  // agent that is not in `agents` (where it ran is not known).
+  bool IsOnThisMachine(const AdapterRegistry &agents) const;
   // Whether this session is a one-shot job run (a scheduled job, or "Run Now"):
   // a terminal tab that types the commands of the job (`jobCommands`) as they
   // are, and not the launch command of an agent. The user did not start it by
