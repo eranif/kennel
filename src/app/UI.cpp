@@ -4046,7 +4046,7 @@ TreeBookBase::TreeBookBase(wxWindow *parent, wxWindowID id, const wxPoint &pos,
 
   m_pageSplitter = new wxSplitterWindow(
       this, wxID_ANY, wxDefaultPosition, wxDLG_UNIT(this, wxSize(-1, -1)),
-      wxSP_LIVE_UPDATE | wxTAB_TRAVERSAL | wxBORDER_NONE);
+      wxSP_LIVE_UPDATE | wxSP_3DSASH | wxTAB_TRAVERSAL | wxBORDER_NONE);
   m_pageSplitter->SetSashGravity(0);
   m_pageSplitter->SetMinimumPaneSize(100);
 
@@ -4059,10 +4059,10 @@ TreeBookBase::TreeBookBase(wxWindow *parent, wxWindowID id, const wxPoint &pos,
   wxBoxSizer *treePaneSizer = new wxBoxSizer(wxVERTICAL);
   m_treePane->SetSizer(treePaneSizer);
 
-  m_pageTree = new wxDataViewTreeCtrl(m_treePane, wxID_ANY, wxDefaultPosition,
-                                      wxDLG_UNIT(m_treePane, wxSize(-1, -1)),
-                                      wxDV_NO_HEADER | wxDV_ROW_LINES |
-                                          wxDV_SINGLE | wxBORDER_NONE);
+  m_pageTree =
+      new wxDataViewTreeCtrl(m_treePane, wxID_ANY, wxDefaultPosition,
+                             wxDLG_UNIT(m_treePane, wxSize(-1, -1)),
+                             wxDV_NO_HEADER | wxDV_ROW_LINES | wxDV_SINGLE);
 
   treePaneSizer->Add(m_pageTree, 1, wxEXPAND, WXC_FROM_DIP(0));
 

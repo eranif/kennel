@@ -42029,6 +42029,7 @@
               "gbPosition": "0,0",
               "m_styles": [
                 "wxSP_LIVE_UPDATE",
+                "wxSP_3DSASH",
                 "wxTAB_TRAVERSAL",
                 "wxBORDER_NONE"
               ],
@@ -42275,8 +42276,7 @@
                           "m_styles": [
                             "wxDV_NO_HEADER",
                             "wxDV_ROW_LINES",
-                            "wxDV_SINGLE",
-                            "wxBORDER_NONE"
+                            "wxDV_SINGLE"
                           ],
                           "m_sizerFlags": [
                             "wxEXPAND"
