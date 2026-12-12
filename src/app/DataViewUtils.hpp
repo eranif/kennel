@@ -10,21 +10,31 @@ inline void AutoSizeColumns(wxDataViewCtrl *ctrl) {
   }
 }
 
-inline void StylePageView(wxDataViewCtrl *ctrl) {
-#if 0
-  if (ctrl->GetWindowStyleFlag() & wxDV_ROW_LINES) {
-    const wxColour bg = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
-    const bool isDark = wxSystemSettings::GetAppearance().IsDark();
-    const auto alternateColour = bg.ChangeLightness(isDark ? 105 : 95);
-    ctrl->SetAlternateRowColour(alternateColour);
-    ctrl->Refresh();
-    // The system colours change with the theme of the application.
-    ctrl->Bind(wxEVT_SYS_COLOUR_CHANGED,
-               [ctrl, alternateColour](wxSysColourChangedEvent &event) {
-                 event.Skip();
-                 ctrl->SetAlternateRowColour(alternateColour);
-               });
+// The alternate row colour from the system colours as they are now.
+inline void ApplyAlternateRowColour(wxDataViewCtrl *ctrl) {
+  const wxColour bg = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
+  const bool isDark = wxSystemSettings::GetAppearance().IsDark();
+  ctrl->SetAlternateRowColour(bg.ChangeLightness(isDark ? 105 : 95));
+  ctrl->Refresh();
+}
+
+// The system colours changed with the theme of the application: the colour is
+// worked out again, it is not the one of the time the view was styled.
+inline void OnSysColourChanged(wxSysColourChangedEvent &event) {
+  event.Skip();
+  if (auto *ctrl = dynamic_cast<wxDataViewCtrl *>(event.GetEventObject())) {
+    ApplyAlternateRowColour(ctrl);
   }
-#endif
+}
+
+inline void StylePageView(wxDataViewCtrl *ctrl) {
+  if ((ctrl->GetWindowStyleFlag() & wxDV_ROW_LINES) == 0) {
+    return;
+  }
+  ApplyAlternateRowColour(ctrl);
+  // Called again for the same view (a style that is applied again): one
+  // handler only.
+  ctrl->Unbind(wxEVT_SYS_COLOUR_CHANGED, &OnSysColourChanged);
+  ctrl->Bind(wxEVT_SYS_COLOUR_CHANGED, &OnSysColourChanged);
 }
 } // namespace dv
