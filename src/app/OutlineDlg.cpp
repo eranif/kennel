@@ -41,7 +41,6 @@ OutlineDlg::OutlineDlg(wxWindow *parent, wxEvtHandler *sink,
 }
 
 void OutlineDlg::StyleControls() {
-  dv::StylePageView(m_dvListCtrl);
   m_searchCtrl->SetDescriptiveText(_("Type to search..."));
 }
 
