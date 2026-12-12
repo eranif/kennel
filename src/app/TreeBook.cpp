@@ -16,6 +16,7 @@ wxDEFINE_EVENT(wxEVT_BOOK_TREE_SASH_CHANGED, wxCommandEvent);
 wxDEFINE_EVENT(wxEVT_BOOK_PAGE_CLICKED, wxCommandEvent);
 
 namespace {
+constexpr int kTreeIndent = 16;
 // Group icon colours, handed out in this order.
 const char *const kGroupColours[] = {
     "#E5484D", "#F76B15", "#FFB224", "#46A758", "#12A594", "#0091FF",
@@ -38,8 +39,11 @@ void TreeBook::AlignTreeTextLeft() {
 }
 
 void TreeBook::ApplyGlassToTreePane() {
-#ifdef __WXOSX__
+#if 0
   SetGlassBackground(m_treePane);
+#else
+  m_pageTree->SetIndent(FromDIP(kTreeIndent));
+  m_pageTree->Refresh();
 #endif
 }
 
