@@ -266,8 +266,12 @@ void MainNotebook::AppendTabLayoutItems(wxMenu &menu) {
   menu.AppendSeparator();
   if (m_book->SupportsTabGroups()) {
     AppendTabGroupsItems(menu);
+  }
+
+  if (HasTabPositionChoice() || m_book->SupportsTabHeight()) {
     menu.AppendSeparator();
   }
+
   if (HasTabPositionChoice()) {
     menu.AppendSubMenu(CreateTabPositionMenu(), _("Tab Position"));
   }
