@@ -589,7 +589,8 @@
       "gbSpan": "1,1",
       "gbPosition": "0,0",
       "m_styles": [
-        "wxTAB_TRAVERSAL"
+        "wxTAB_TRAVERSAL",
+        "wxBORDER_THEME"
       ],
       "m_sizerFlags": [
         "wxALL",
@@ -30112,7 +30113,8 @@
       "gbSpan": "1,1",
       "gbPosition": "0,0",
       "m_styles": [
-        "wxTAB_TRAVERSAL"
+        "wxTAB_TRAVERSAL",
+        "wxBORDER_THEME"
       ],
       "m_sizerFlags": [
         "wxALL",
@@ -35301,7 +35303,8 @@
       "gbSpan": "1,1",
       "gbPosition": "0,0",
       "m_styles": [
-        "wxTAB_TRAVERSAL"
+        "wxTAB_TRAVERSAL",
+        "wxBORDER_THEME"
       ],
       "m_sizerFlags": [
         "wxALL",

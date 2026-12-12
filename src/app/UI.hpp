@@ -102,7 +102,7 @@ public:
     wxPanel* GetPagesPanel() { return m_pagesPanel; }
     wxPanel* GetTerminalPanel() { return m_terminalPanel; }
     wxSplitterWindow* GetSplitterTerminal() { return m_splitterTerminal; }
-    SessionHostBase(wxWindow* parent, wxWindowID id = wxID_ANY, const wxPoint& pos = wxDefaultPosition, const wxSize& size = wxSize(500,500), long style = wxTAB_TRAVERSAL);
+    SessionHostBase(wxWindow* parent, wxWindowID id = wxID_ANY, const wxPoint& pos = wxDefaultPosition, const wxSize& size = wxSize(500,500), long style = wxTAB_TRAVERSAL|wxBORDER_THEME);
     virtual ~SessionHostBase();
 };
 
@@ -736,7 +736,7 @@ public:
     wxPanel* GetPanelActivity() { return m_panelActivity; }
     wxPanel* GetBookPageActivity() { return m_bookPageActivity; }
     wxAuiNotebook* GetAuiSideBook() { return m_auiSideBook; }
-    SideViewBase(wxWindow* parent, wxWindowID id = wxID_ANY, const wxPoint& pos = wxDefaultPosition, const wxSize& size = wxSize(500,300), long style = wxTAB_TRAVERSAL);
+    SideViewBase(wxWindow* parent, wxWindowID id = wxID_ANY, const wxPoint& pos = wxDefaultPosition, const wxSize& size = wxSize(500,300), long style = wxTAB_TRAVERSAL|wxBORDER_THEME);
     virtual ~SideViewBase();
 };
 
@@ -874,7 +874,7 @@ public:
     wxPanel* GetPanelLSPLogBook() { return m_panelLSPLogBook; }
     wxPanel* GetBookPageLanguageServers() { return m_bookPageLanguageServers; }
     wxAuiNotebook* GetAuiOutputBook() { return m_auiOutputBook; }
-    OutputViewBase(wxWindow* parent, wxWindowID id = wxID_ANY, const wxPoint& pos = wxDefaultPosition, const wxSize& size = wxSize(500,300), long style = wxTAB_TRAVERSAL);
+    OutputViewBase(wxWindow* parent, wxWindowID id = wxID_ANY, const wxPoint& pos = wxDefaultPosition, const wxSize& size = wxSize(500,300), long style = wxTAB_TRAVERSAL|wxBORDER_THEME);
     virtual ~OutputViewBase();
 };
 
