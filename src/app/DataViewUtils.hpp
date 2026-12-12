@@ -11,11 +11,15 @@ inline void AutoSizeColumns(wxDataViewCtrl *ctrl) {
 }
 
 // The alternate row colour from the system colours as they are now.
-inline void ApplyAlternateRowColour(wxDataViewCtrl *ctrl) {
-  const wxColour bg = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
+inline void ApplyAlternateRowColour([[maybe_unused]] wxDataViewCtrl *ctrl) {
+#ifdef __WXMSW__
   const bool isDark = wxSystemSettings::GetAppearance().IsDark();
-  ctrl->SetAlternateRowColour(bg.ChangeLightness(isDark ? 105 : 95));
+  const wxColour bg = wxSystemSettings::GetColour(isDark ? wxSYS_COLOUR_3DFACE
+                                                         : wxSYS_COLOUR_WINDOW);
+  ctrl->SetAlternateRowColour(bg.ChangeLightness(isDark ? 103 : 97));
+  ctrl->SetBackgroundColour(bg);
   ctrl->Refresh();
+#endif
 }
 
 // The system colours changed with the theme of the application: the colour is
