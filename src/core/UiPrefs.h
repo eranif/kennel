@@ -118,7 +118,7 @@ struct UiPrefs {
   TabHeight tabHeight{TabHeight::Short};
 #endif
   // Where the tabs of the side bar (file explorer, git) are.
-  wxDirection sideBarTabPosition{wxDirection::wxTOP};
+  wxDirection sideBarTabPosition{wxDirection::wxBOTTOM};
   // The last Find in Files: what its dialog shows when it opens. The folder is
   // the one of the last search; the dialog starts with the folder of the page
   // that is showing, and takes this one when the page has none.

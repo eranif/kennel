@@ -16,15 +16,17 @@
 #include <wx/settings.h>
 #include <wx/sizer.h>
 
-OutputView::OutputView(wxWindow *parent)
-    :
+namespace {
 #ifdef __WXMAC__
-      OutputViewBase(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize,
-                     wxTAB_TRAVERSAL | wxBORDER_NONE)
+constexpr int kStyle = wxTAB_TRAVERSAL | wxBORDER_NONE;
 #else
-      OutputViewBase(parent)
+constexpr int kStyle = wxTAB_TRAVERSAL | wxBORDER_THEME;
 #endif
-      ,
+} // namespace
+
+OutputView::OutputView(wxWindow *parent)
+    : OutputViewBase(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize,
+                     kStyle),
       m_gitTerminals(std::make_unique<GitTerminals>(m_bookGitTerminals)) {
   if (const int page = m_auiOutputBook->FindPage(m_pageGit);
       page != wxNOT_FOUND) {

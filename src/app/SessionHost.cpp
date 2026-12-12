@@ -31,17 +31,16 @@ const int kIdCopyPath = wxWindow::NewControlId();
 const int kIdCopyNativePath = wxWindow::NewControlId();
 const int kIdCloseOtherFiles = wxWindow::NewControlId();
 const int kIdRevealInExplorer = wxWindow::NewControlId();
+#ifdef __WXMAC__
+constexpr int kStyle = wxTAB_TRAVERSAL | wxBORDER_NONE;
+#else
+constexpr int kStyle = wxTAB_TRAVERSAL | wxBORDER_THEME;
+#endif
 } // namespace
 
 SessionHost::SessionHost(wxWindow *parent)
-    :
-#ifdef __WXMAC__
-      SessionHostBase(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize,
-                      wxTAB_TRAVERSAL | wxBORDER_NONE)
-#else
-      SessionHostBase(parent)
-#endif
-{
+    : SessionHostBase(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize,
+                      kStyle) {
   CreateBook();
   PrepareTerminalSplitter();
   ApplyPrefs(AppManager::Get().GetPrefs().tabHeight);
