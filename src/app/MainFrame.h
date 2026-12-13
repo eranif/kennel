@@ -15,6 +15,7 @@
 #include <wx/toolbar.h>
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 // Top-level application window. Hosts a menu bar (File, Launch), a toolbar with
@@ -28,6 +29,11 @@ class LspManagerEvent;
 class ReviewBuddyMenu;
 class SessionPage;
 struct GotoItem;
+struct SshHostEntry;
+namespace agentscan {
+struct WslTarget;
+}
+
 class MainFrame : public wxFrame {
 public:
   MainFrame();
@@ -184,7 +190,24 @@ private:
   void StartLocalAgentScan();
   // Then the user is asked, once, whether to look in WSL and on the SSH hosts.
   void OfferRemoteAgentScan();
+  bool TryStartRemoteAgentScan();
+  wxArrayString
+  GetRemoteScanChoices(const std::vector<agentscan::WslTarget> &distros,
+                       const std::vector<SshHostEntry> &hosts) const;
+  wxArrayInt ChooseRemoteScanTargets(const wxArrayString &choices,
+                                     size_t distroCount);
+  void RememberRemoteScanOffer();
+  void StartRemoteAgentScan(const std::vector<agentscan::WslTarget> &distros,
+                            const std::vector<SshHostEntry> &hosts,
+                            const wxArrayInt &selected);
   void OnAgentScan(AgentScanEvent &e);
+  void ReportAgentScanProgress(const AgentScanEvent &e);
+  void CollectAgentScanResult(const AgentScanEvent &e);
+  void FinishAgentScan(bool local);
+  void FinishLocalAgentScan(const wxString &summary);
+  void ShowFirstAgentTip();
+  int GetFirstAgentTipToolId(const wxString &agent) const;
+  wxString GetFirstAgentTipMessage(int toolId) const;
   // A language server is not on the machine: asks the user if Kennel may
   // install it (see LspManager).
   void OnLspInstallNeeded(LspManagerEvent &event);
@@ -193,6 +216,8 @@ private:
   wxArrayString AddFoundAgents(const std::vector<AgentDef> &agents);
   // What the scan found, a line for each machine (shown when it ends).
   wxArrayString m_scanSummary;
+  // A pending first-run tip carries the first agent added by the scan, if any.
+  std::optional<wxString> m_firstAgentTip;
   void OnCloseAction(wxCommandEvent &e);
   void OnCloseActionUI(wxUpdateUIEvent &e);
   // Ctrl+Shift+P: a search box over the menu items, the pages and the actions

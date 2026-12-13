@@ -40,6 +40,7 @@
 #include "terminal_view.h"
 #include <algorithm>
 #include <optional>
+#include <utility>
 #include <wx/app.h>
 #include <wx/artprov.h>
 #include <wx/bmpbndl.h>
@@ -50,6 +51,7 @@
 #include <wx/menu.h>
 #include <wx/msgdlg.h>
 #include <wx/richmsgdlg.h>
+#include <wx/richtooltip.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/toolbar.h>
@@ -742,22 +744,39 @@ void MainFrame::StartLocalAgentScan() {
     CallAfter(&MainFrame::OfferRemoteAgentScan);
     return;
   }
+  m_firstAgentTip.emplace();
   SetActivityText(_("Looking for AI agents on this computer..."));
   StartActivityIndicator();
   AgentScan::StartLocal();
 }
 
 void MainFrame::OfferRemoteAgentScan() {
-  auto &prefs = AppManager::Get().GetPrefs();
-  if (prefs.remoteScanOffered) {
-    return;
+  if (!TryStartRemoteAgentScan()) {
+    ShowFirstAgentTip();
+  }
+}
+
+bool MainFrame::TryStartRemoteAgentScan() {
+  if (AppManager::Get().GetPrefs().remoteScanOffered) {
+    return false;
   }
   const auto distros = agentscan::ListWslDistros();
   const auto hosts = agentscan::ListRemoteHosts();
   if (distros.empty() && hosts.empty()) {
-    return; // Nothing to offer (asked again when there is)
+    return false; // Nothing to offer (asked again when there is)
   }
+  const auto selected = ChooseRemoteScanTargets(
+      GetRemoteScanChoices(distros, hosts), distros.size());
+  if (selected.empty()) {
+    return false;
+  }
+  StartRemoteAgentScan(distros, hosts, selected);
+  return true;
+}
 
+wxArrayString MainFrame::GetRemoteScanChoices(
+    const std::vector<agentscan::WslTarget> &distros,
+    const std::vector<SshHostEntry> &hosts) const {
   wxArrayString choices;
   for (const auto &distro : distros) {
     choices.Add(_("WSL: ") + distro.distro);
@@ -768,7 +787,11 @@ void MainFrame::OfferRemoteAgentScan() {
             ? _("SSH: ") + host.address
             : wxString::Format(_("SSH: %s (%s)"), host.name, host.address));
   }
+  return choices;
+}
 
+wxArrayInt MainFrame::ChooseRemoteScanTargets(const wxArrayString &choices,
+                                              size_t distroCount) {
   wxMultiChoiceDialog dlg(
       this,
       _("Kennel can look for AI agents (claude, codex, kiro-cli, opencode) on "
@@ -778,33 +801,35 @@ void MainFrame::OfferRemoteAgentScan() {
   // The distros of this machine are checked; the SSH hosts are the user's to
   // choose (a jump host or a git server is not a place for agents).
   wxArrayInt preselected;
-  for (size_t i = 0; i < distros.size(); ++i) {
+  for (size_t i = 0; i < distroCount; ++i) {
     preselected.Add(static_cast<int>(i));
   }
   dlg.SetSelections(preselected);
   const bool accepted = dlg.ShowModal() == wxID_OK;
+  RememberRemoteScanOffer();
+  return accepted ? dlg.GetSelections() : wxArrayInt{};
+}
 
+void MainFrame::RememberRemoteScanOffer() {
   // Asked once, whatever the answer.
-  prefs.remoteScanOffered = true;
+  AppManager::Get().GetPrefs().remoteScanOffered = true;
   if (Status st = AppManager::Get().SavePrefs(); !st.ok()) {
     KLOG_WARN() << "Could not save the preferences: " << st.message();
   }
-  if (!accepted) {
-    return;
-  }
+}
 
+void MainFrame::StartRemoteAgentScan(
+    const std::vector<agentscan::WslTarget> &distros,
+    const std::vector<SshHostEntry> &hosts, const wxArrayInt &selected) {
   std::vector<agentscan::WslTarget> chosenDistros;
   std::vector<SshHostEntry> chosenHosts;
-  for (int index : dlg.GetSelections()) {
+  for (int index : selected) {
     const size_t i = static_cast<size_t>(index);
     if (i < distros.size()) {
       chosenDistros.push_back(distros[i]);
     } else {
       chosenHosts.push_back(hosts[i - distros.size()]);
     }
-  }
-  if (chosenDistros.empty() && chosenHosts.empty()) {
-    return;
   }
   SetActivityText(_("Looking for AI agents on the selected machines..."));
   StartActivityIndicator();
@@ -859,52 +884,111 @@ void MainFrame::OnLspInstallNeeded(LspManagerEvent &event) {
 
 void MainFrame::OnAgentScan(AgentScanEvent &e) {
   if (e.starting) {
-    // Where the search is now: it can take a while for a host.
-    SetActivityText(
-        wxString::Format(_("Looking for AI agents on %s (%zu/%zu)..."), e.where,
-                         e.index, e.total));
-    KLOG_INFO() << "Agent scan: looking on " << e.where;
+    ReportAgentScanProgress(e);
     return;
   }
-
   if (!e.last || e.local) {
-    const wxString where = e.local ? _("this computer") : e.where;
-    const wxArrayString names = AddFoundAgents(e.agents);
-    KLOG_INFO() << "Agent scan: " << where << ": found " << e.agents.size()
-                << ", added " << names.size();
-    if (!names.empty()) {
-      m_scanSummary.Add(
-          wxString::Format(_("%s: added %s"), where, JoinNames(names)));
-    } else if (e.agents.empty()) {
-      m_scanSummary.Add(wxString::Format(_("%s: no agents found"), where));
-    } else {
-      m_scanSummary.Add(wxString::Format(_("%s: already defined"), where));
-    }
-    if (!e.last) {
-      return;
-    }
+    CollectAgentScanResult(e);
   }
+  if (e.last) {
+    FinishAgentScan(e.local);
+  }
+}
 
+void MainFrame::ReportAgentScanProgress(const AgentScanEvent &e) {
+  SetActivityText(
+      wxString::Format(_("Looking for AI agents on %s (%zu/%zu)..."), e.where,
+                       e.index, e.total));
+  KLOG_INFO() << "Agent scan: looking on " << e.where;
+}
+
+void MainFrame::CollectAgentScanResult(const AgentScanEvent &e) {
+  const wxString where = e.local ? _("this computer") : e.where;
+  const wxArrayString names = AddFoundAgents(e.agents);
+  if (m_firstAgentTip && m_firstAgentTip->empty() && !names.empty()) {
+    *m_firstAgentTip = names.front();
+  }
+  KLOG_INFO() << "Agent scan: " << where << ": found " << e.agents.size()
+              << ", added " << names.size();
+  if (!names.empty()) {
+    m_scanSummary.Add(
+        wxString::Format(_("%s: added %s"), where, JoinNames(names)));
+  } else if (e.agents.empty()) {
+    m_scanSummary.Add(wxString::Format(_("%s: no agents found"), where));
+  } else {
+    m_scanSummary.Add(wxString::Format(_("%s: already defined"), where));
+  }
+}
+
+void MainFrame::FinishAgentScan(bool local) {
   StopActivityIndicator();
   ClearActivityText();
   const wxString summary = wxJoin(m_scanSummary, '\n', '\0');
   m_scanSummary.Clear();
-  if (e.local) {
-    // Never again, even if nothing was found: the user can add agents by hand.
-    auto &prefs = AppManager::Get().GetPrefs();
-    prefs.localAgentsScanned = true;
-    if (Status st = AppManager::Get().SavePrefs(); !st.ok()) {
-      KLOG_WARN() << "Could not save the preferences: " << st.message();
-    }
-    SetActivityText(summary);
-    // After the event: it shows a dialog.
-    CallAfter(&MainFrame::OfferRemoteAgentScan);
+  if (local) {
+    FinishLocalAgentScan(summary);
     return;
   }
   // The scan of the selected machines is over: tell what happened.
   SetActivityText(_("Looking for AI agents: done"));
   ::wxMessageBox(summary, _("Looking for AI agents"), wxOK | wxICON_INFORMATION,
                  this);
+  CallAfter(&MainFrame::ShowFirstAgentTip);
+}
+
+void MainFrame::FinishLocalAgentScan(const wxString &summary) {
+  auto &prefs = AppManager::Get().GetPrefs();
+  prefs.localAgentsScanned = true;
+  if (Status st = AppManager::Get().SavePrefs(); !st.ok()) {
+    KLOG_WARN() << "Could not save the preferences: " << st.message();
+  }
+  SetActivityText(summary);
+  CallAfter(&MainFrame::OfferRemoteAgentScan);
+}
+
+#if wxUSE_RICHTOOLTIP
+void MainFrame::ShowFirstAgentTip() {
+  const auto agent = std::exchange(m_firstAgentTip, std::nullopt);
+  if (!agent || IsBeingDeleted() || !m_toolBar->IsShownOnScreen() ||
+      m_mainView->GetSessionsBook()->GetPageCount() != 0) {
+    return;
+  }
+  const int toolId = GetFirstAgentTipToolId(*agent);
+  if (!m_toolBar->GetToolFits(toolId)) {
+    return;
+  }
+  const wxRect button = m_toolBar->GetToolRect(toolId);
+  const bool hasAgents = !AppManager::Get().Config().agents.empty();
+  wxRichToolTip tip(hasAgents ? _("Start your first agent")
+                             : _("Set up your first agent"),
+                    GetFirstAgentTipMessage(toolId));
+  tip.SetTimeout(0);
+  tip.ShowFor(m_toolBar, &button);
+}
+#else
+void MainFrame::ShowFirstAgentTip() {}
+#endif
+
+int MainFrame::GetFirstAgentTipToolId(const wxString &agent) const {
+  if (!agent.empty()) {
+    const int toolId = XRCID(agent);
+    if (m_clientToolIdToName.contains(toolId) && m_toolBar->GetToolFits(toolId)) {
+      return toolId;
+    }
+  }
+  return XRCID("start-agent");
+}
+
+wxString MainFrame::GetFirstAgentTipMessage(int toolId) const {
+  const auto agent = m_clientToolIdToName.find(toolId);
+  if (agent != m_clientToolIdToName.end()) {
+    return wxString::Format(_("Click %s to choose a project folder."),
+                            agent->second);
+  }
+  if (AppManager::Get().Config().agents.empty()) {
+    return _("Click the button to set up an AI agent.");
+  }
+  return _("Click the button to choose an agent and a project folder.");
 }
 
 wxArrayString MainFrame::AddFoundAgents(const std::vector<AgentDef> &agents) {
