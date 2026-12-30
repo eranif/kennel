@@ -154,6 +154,15 @@ if(WIN32)
   set(MSYS2_BASE $ENV{MSYS2_BASE})
   string(TOLOWER "$ENV{MSYSTEM}" MSYSTEM)
 
+  # The CPU that Kennel is built for. The MSYS2 environment says it:
+  # CMAKE_SYSTEM_PROCESSOR can be AMD64 on Windows on ARM, where the MSYS2 shell
+  # is an emulated x64 program.
+  if(MSYSTEM STREQUAL "clangarm64")
+    set(KENNEL_WINDOWS_ARM64 ON)
+  else()
+    set(KENNEL_WINDOWS_ARM64 OFF)
+  endif()
+
   set(_WXWIN_PATH "${WXWIN}")
   message(STATUS "WXWIN is set to : ${_WXWIN_PATH}")
 
@@ -567,7 +576,7 @@ if(NOT APPLE)
     # The newer ConPTY (conpty.dll and OpenConsole.exe) from wxTerminalEmulator.
     # The terminal loads conpty.dll from the folder of the executable, and falls
     # back to the ConPTY of Windows when it is missing.
-    if(CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64|aarch64")
+    if(KENNEL_WINDOWS_ARM64)
       set(KENNEL_CONPTY_ARCH "arm64")
     else()
       set(KENNEL_CONPTY_ARCH "x64")
@@ -804,12 +813,16 @@ if(WIN32)
 
   set(INSTALLER_SOURCE_DIR "${CMAKE_BINARY_DIR}/installer")
 
-  # Detect processor architecture for installer filename
-  if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
-    set(PROCESSOR_ARCHITECTURE "amd64")
-  elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64|aarch64")
+  # The architecture: in the file name of the installer, and (as Inno Setup
+  # names it) the machines that it installs on
+  if(KENNEL_WINDOWS_ARM64)
     set(PROCESSOR_ARCHITECTURE "arm64")
+    set(INNO_SETUP_ARCHITECTURE "arm64")
+  elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+    set(PROCESSOR_ARCHITECTURE "amd64")
+    set(INNO_SETUP_ARCHITECTURE "x64")
   else()
+    set(INNO_SETUP_ARCHITECTURE "x64")
     set(PROCESSOR_ARCHITECTURE "unknown")
   endif()
 

@@ -30,8 +30,8 @@ AllowNoIcons=yes
 ; UI and behavior
 DisableProgramGroupPage=no
 PrivilegesRequired=lowest
-ArchitecturesAllowed=x64
-ArchitecturesInstallIn64BitMode=x64
+ArchitecturesAllowed=@INNO_SETUP_ARCHITECTURE@
+ArchitecturesInstallIn64BitMode=@INNO_SETUP_ARCHITECTURE@
 
 ; Output
 OutputDir=.

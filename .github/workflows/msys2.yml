@@ -33,9 +33,9 @@ jobs:
         arch:
           - msystem: clang64
             runs-on: windows-latest
-          # Windows on ARM (msystem clangarm64, runs-on windows-11-arm) is off for
-          # now: CMakeLists.txt copies libcrypto-3-x64.dll (a name that only exists
-          # on x64), and installer.iss.in allows x64 only.
+          # Windows on ARM: a native build, on an ARM runner
+          - msystem: clangarm64
+            runs-on: windows-11-arm
     steps:
       - uses: msys2/setup-msys2@v2
         id: msys2
